@@ -146,7 +146,10 @@ public sealed class UploadIntentService(
             or UploadOwnerType.TITLE_IMAGE
             or UploadOwnerType.EDITION_IMAGE
             or UploadOwnerType.BOOK_COPY_IMAGE
-            or UploadOwnerType.EMPLOYEE_AVATAR;
+            or UploadOwnerType.EMPLOYEE_AVATAR
+            or UploadOwnerType.HR_REQUEST_PROOF
+            or UploadOwnerType.PAYSLIP_DISPUTE_PROOF
+            or UploadOwnerType.PAYROLL_PAYOUT_PROOF;
 
     private static string? NormalizeOptional(string? value, int maxLength, string fieldName)
     {

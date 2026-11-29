@@ -102,11 +102,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, [clearSession, navigate, requestLogout])
 
+  const { id: sessionUserId, employeeCode: sessionEmployeeCode } = session?.user ?? {}
   const updateSessionUser = useCallback<AuthContextValue['updateSessionUser']>((user) => {
-    if (!user.id || user.id !== session?.user?.id) return
-    if (user.roleCode) persistStoredUser({ ...user, roleCode: user.roleCode })
-    setSession((current) => current?.user?.id === user.id ? { authenticated: true, user } : current)
-  }, [session?.user?.id])
+    if (!user.id || user.id !== sessionUserId) return
+    const updatedUser = { ...user, employeeCode: user.employeeCode ?? sessionEmployeeCode }
+    if (updatedUser.roleCode) persistStoredUser({ ...updatedUser, roleCode: updatedUser.roleCode })
+    setSession((current) => current?.user?.id === user.id ? { authenticated: true, user: updatedUser } : current)
+  }, [sessionUserId, sessionEmployeeCode])
 
   const value = useMemo<AuthContextValue>(
     () => ({

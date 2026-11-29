@@ -522,7 +522,7 @@ public class AuthService(
         await using var transaction = await BeginEmployeeMutationAsync(employeeId);
         var employee = await dbContext.Employees.FindAsync(employeeId);
         if (employee is null ||
-            employee.Status != EmployeeStatus.ACTIVE ||
+            employee.Status is not (EmployeeStatus.ACTIVE or EmployeeStatus.INVITED) ||
             !string.Equals(employee.Email, email, StringComparison.OrdinalIgnoreCase) ||
             !MatchesTokenHash(employee.PasswordResetTokenHash, request.Token))
         {
@@ -536,6 +536,7 @@ public class AuthService(
         employee.FailedLoginAttempts = 0;
         employee.LockoutEndUtc = null;
         employee.PasswordResetTokenHash = null;
+        employee.Status = EmployeeStatus.ACTIVE;
         var revokedDevices = await RevokeActiveDevicesAsync(employeeId, null, now);
         await AppendAuditAsync("RESET_PASSWORD", employeeId, employeeId, "Password reset by email verification.");
         await dbContext.SaveChangesAsync();
@@ -780,7 +781,7 @@ public class AuthService(
         employee.AvatarUrl, employee.CreatedAt, employee.PasswordChangedAt);
 
     private static BrowserSessionUser ToSessionUser(EmployeeModel employee) => new(employee.Id,
-        employee.Email, employee.FullName, employee.Role.RoleName.ToString(), employee.AvatarUrl);
+        employee.Email, employee.FullName, employee.Role.RoleName.ToString(), employee.AvatarUrl, employee.EmployeeCode);
 
     private string GenerateEmailToken(Guid employeeId, string email, TokenType type)
     {
