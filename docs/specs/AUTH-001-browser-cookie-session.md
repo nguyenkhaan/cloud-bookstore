@@ -14,6 +14,7 @@ Người dùng giữ phiên liên tục khi access token hết hạn; phiên h�
 - `ADR-003` - Xác thực trình duyệt bằng JWT trong cookie HttpOnly
 - `OQ-002` - Resolved by `ADR-003`
 - `AUTH-001`
+- [`ADR-005`](../decisions/ADR-005-stable-session-csrf-token-and-csrf-scope.md) - Stable synchronizer CSRF token and tab-scoped storage
 - [`ADR-008`](../decisions/ADR-008-recoverable-session-outage-503.md) - Retryable infrastructure failures during session validation and refresh
 - [`ADR-009`](../decisions/ADR-009-remove-bearer-fallback.md) - Cookie-only access authentication and removal of bearer fallback
 
@@ -31,7 +32,7 @@ Người dùng giữ phiên liên tục khi access token hết hạn; phiên h�
 - Frontend HTTP policy stays in `src/api`; auth session state, hooks and service stay under `src/features/auth`; cross-feature auth context stays in `src/context`.
 - Generated `app/frontend/src/contract/api-contract.ts` is never manually edited.
 - C# uses async controller/service methods and typed DTOs.
-  TypeScript uses `@/` imports, typed service boundaries, and no auth token persistence.
+  TypeScript uses `@/` imports and typed service boundaries and never persists JWTs in web storage.
 
 ## Actors and Permissions
 
@@ -51,7 +52,8 @@ Người dùng giữ phiên liên tục khi access token hết hạn; phiên h�
 
 1. FE posts credentials to `POST /api/auth/login` with credentials enabled.
 2. BE validates credentials and account state, creates access/refresh JWTs, records JTI state, sets HttpOnly cookies, creates a CSRF session token, and returns `{ csrfToken, user }`.
-3. FE retains `csrfToken` in memory and marks the session authenticated; no token is written to localStorage/sessionStorage.
+3. FE retains `csrfToken` in memory and in tab-scoped `sessionStorage` under `cloud-bookstore.csrf-token` and marks the session authenticated.
+   FE clears both copies on logout or terminal session failure.
 4. After page reload, FE calls `GET /api/auth/session`; BE authenticates from access cookie and returns a valid CSRF token for the active session.
 
 ### Protected request and refresh
@@ -97,8 +99,9 @@ Người dùng giữ phiên liên tục khi access token hết hạn; phiên h�
   The degraded `503` response uses `LogoutIncompleteResponse` and expires both auth cookies.
 - Auth cookies are `HttpOnly`; access cookie path is `/api`, refresh cookie path is `/api/auth`; expiry matches the JWT lifetime.
   Cookie names and production policy are configuration, not hard-coded deployment domains.
-- The CSRF token is returned in JSON to allowed frontend origins and is stored server-side with bounded lifetime tied to the active session.
-  It is not an authentication credential and must never be logged.
+  `cloudbook_access` and `cloudbook_refresh` carry JWTs exclusively in `HttpOnly` cookies, never in `localStorage`, `sessionStorage`, or JSON responses.
+- The CSRF token is returned in JSON to allowed frontend origins, and the server stores only its hash with a lifetime tied to the active session.
+  The synchronizer token sent as `X-CSRF-Token` is not an authentication credential and must never be logged.
 - CORS allows exact configured origins, `Content-Type`, `Accept`, and `X-CSRF-Token`, and permits credentials.
   No wildcard origin is valid with credentials.
 - OpenAPI declares `CookieAuth` for protected operations and `CookieAuth` and `CsrfToken` together for protected unsafe operations.
@@ -131,21 +134,24 @@ Người dùng giữ phiên liên tục khi access token hết hạn; phiên h�
 
 ## Testing Strategy
 
-- Backend unit/integration tests cover cookie issuance/expiry, mixed-credential requests using the cookie identity, rejection of bearer-only requests, CSRF acceptance/rejection, refresh rotation, and logout revocation.
-- Frontend unit tests cover `withCredentials`, CSRF header attachment, one refresh/retry, refresh failure cleanup, and absence of localStorage auth persistence.
+- Hosted `StartAuthPipelineAsync` tests provide auth-pipeline component coverage using EF InMemory and fake Redis by default.
+  They cover cookie issuance and expiry, mixed credentials using the cookie identity, rejection of bearer-only requests, CSRF, refresh rotation, and logout revocation.
+- The authoritative real-store integration gate runs `app/frontend/tests/e2e/auth-hardening.api.mjs` and `app/frontend/tests/e2e/auth-hardening.verification.mjs` against the isolated `verify-cloudbook` stack with real PostgreSQL and Redis.
+  The gate also runs the PostgreSQL-dependent backend checks with `CLOUDBOOK_AUTH_TEST_POSTGRES` set to the disposable database; that setting replaces EF InMemory but does not replace the hosted Redis fake.
+- Frontend unit tests cover `withCredentials`, CSRF header attachment, one refresh/retry, refresh failure cleanup, and absence of JWTs in web storage.
 - Live contract checks verify OpenAPI cookie and CSRF requirements and CORS preflight/header policy.
-- Browser/manual check confirms `Set-Cookie` attributes, no auth values in localStorage, credentials requests, and no console/network errors across login, reload, refresh and logout.
+- Browser/manual checks confirm `Set-Cookie` attributes, no JWTs in web storage, tab-scoped CSRF cleanup, credentialed requests, and no unexpected console or network errors across login, reload, refresh and logout.
 
 ## Boundaries
 
 - Always: HTTPS in production, explicit CORS origins, HttpOnly auth cookies, CSRF validation, refresh rotation, tests before delivery, regenerated contract after API changes.
 - Ask first: changing production origins, cookie domain/path/lifetime policy, JWT secrets, or rate-limit policy.
-- Never: put auth tokens in browser storage or JSON responses, use CORS wildcard with credentials, log token/cookie/CSRF values, or hand-edit generated API contract.
+- Never: put JWTs in web storage or JSON responses, use CORS wildcard with credentials, log JWT/cookie/CSRF values, or hand-edit generated API contract.
 
 ## Acceptance Criteria
 
 - Given a successful login, when FE receives the response, then the browser receives two HttpOnly auth cookies and FE receives `{ csrfToken, user }` without JWTs in JSON.
-- Given a page reload with valid cookies, when FE calls session, then protected routes remain available without any token in browser storage.
+- Given a page reload with valid cookies, when FE calls session, then protected routes remain available without JWTs in web storage and the tab can resume using its CSRF token.
 - Given an unsafe cookie-authenticated request without a valid CSRF header, when BE receives it, then it returns `403` and does not change data.
 - Given a valid cookie session, when the access JWT expires, then FE performs at most one refresh and retries the failed request once with rotated cookies.
 - Given a transient Redis or PostgreSQL outage during access-token validation, when a protected request cannot be authenticated, then BE returns `503` without expiring auth cookies.

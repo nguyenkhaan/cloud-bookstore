@@ -4,9 +4,12 @@
 
 1. Gọi `POST /api/auth/login` với email, mật khẩu và chế độ gửi thông tin xác thực (`withCredentials` trên Axios).
 2. Trình duyệt lưu `cloudbook_access` và `cloudbook_refresh` từ `Set-Cookie`.
-   Hai cookie là `HttpOnly`; phản hồi JSON chỉ chứa `{ csrfToken, user }`.
-3. Giữ `csrfToken` trong bộ nhớ và gửi nó qua `X-CSRF-Token` khi gọi các API thay đổi dữ liệu yêu cầu phiên đăng nhập.
+   Hai JWT chỉ nằm trong cookie `HttpOnly`, không được ghi vào `localStorage`, `sessionStorage` hoặc phản hồi JSON.
+   Phản hồi JSON chứa `{ csrfToken, user }`.
+3. Frontend giữ `csrfToken` trong bộ nhớ và lưu bản sao trong `sessionStorage` riêng của từng tab với khóa `cloud-bookstore.csrf-token`.
+   Token đồng bộ này không phải là thông tin xác thực và được gửi qua `X-CSRF-Token` khi gọi các API thay đổi dữ liệu yêu cầu phiên đăng nhập.
    Yêu cầu này phải đến từ `Origin` được cấu hình cho frontend.
+   Frontend xóa cả hai bản sao khi đăng xuất hoặc khi phiên không thể khôi phục.
 
 API được bảo vệ chỉ xác thực bằng access cookie.
 Header `Authorization` không xác thực người dùng; nếu không có access cookie hợp lệ, API trả `401` mà không gửi `WWW-Authenticate: Bearer`.

@@ -998,6 +998,8 @@ public sealed class AuthServiceTests : IAsyncLifetime
         return request;
     }
 
+    // Component coverage uses EF InMemory by default and fake Redis. The verify-cloudbook API and
+    // browser suites, plus the CLOUDBOOK_AUTH_TEST_POSTGRES checks, form the real-store gate.
     private async Task<WebApplication> StartAuthPipelineAsync(DbContextOptions<AppDbContext>? databaseOptions = null)
     {
         var builder = WebApplication.CreateBuilder();

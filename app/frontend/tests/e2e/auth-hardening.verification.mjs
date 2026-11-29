@@ -222,13 +222,37 @@ test('expired access still allows clean and degraded browser logout on desktop a
   const container = stack.containers.redisRest
   assert.match(container, /^cloudbook-verify-/)
   const viewports = [[desktop, 'desktop'], [mobile, 'mobile']]
+  const permissionsUrl = `${stack.beUrl}/api/settings/my-permissions`
+  const guardSession = await client(testCase)
+  const guardStaff = await createActiveEmployee(guardSession)
+  const guard = await login(guardSession, guardStaff)
+  const { cookies: guardCookies } = await guardSession.storageState()
+  const guardRefresh = guardCookies.find(({ name }) => name === 'cloudbook_refresh')
+  assert.ok(guardRefresh)
   const guardClient = await client(testCase)
   const replay = await client(testCase)
 
   async function signInForLogout(viewport, label) {
     const page = await openPage(testCase, viewport)
+    const pendingPermissions = new Set()
+    const trackPermissions = (request) => {
+      if (request.url() === permissionsUrl) pendingPermissions.add(request)
+    }
+    const finishPermissions = (request) => pendingPermissions.delete(request)
+    page.on('request', trackPermissions)
+    page.on('requestfinished', finishPermissions)
+    page.on('requestfailed', finishPermissions)
     const staff = await signIn(page, testCase)
     await page.waitForLoadState('networkidle')
+    await page.route(permissionsUrl, (route) => route.fulfill({
+      json: [],
+      headers: { 'access-control-allow-origin': stack.feUrl, 'access-control-allow-credentials': 'true' },
+    }))
+    // Drain any live permissions request that started before the interception was installed.
+    await Promise.all([...pendingPermissions].map(async (request) => (await request.response())?.finished()))
+    page.off('request', trackPermissions)
+    page.off('requestfinished', finishPermissions)
+    page.off('requestfailed', finishPermissions)
     assert.equal((await browserAuthCookies(page.context())).length, 2)
     if (viewport === mobile) await page.getByRole('button', { name: 'Toggle Sidebar' }).click()
     return { page, staff, label }
@@ -245,17 +269,19 @@ test('expired access still allows clean and degraded browser logout on desktop a
     return { ...session, cookieHeader: `${refresh.name}=${refresh.value}`, token }
   }
 
-  async function assertLogoutGuards({ cookieHeader, token, staff }, redisUnavailable) {
+  async function assertLogoutGuards(redisUnavailable) {
     for (const [variant, headers, code] of [
       ['missing-csrf', {}, 'CSRF_TOKEN_INVALID'],
       ['invalid-csrf', { 'X-CSRF-Token': 'invalid' }, 'CSRF_TOKEN_INVALID'],
-      ['disallowed-origin', { 'X-CSRF-Token': token, Origin: 'https://disallowed.example.test' }, undefined],
+      ['disallowed-origin', { ...guard.headers, Origin: 'https://disallowed.example.test' }, undefined],
     ]) {
-      const rejected = await guardClient.post(logoutPath, { headers: { ...headers, Cookie: cookieHeader } })
+      const rejected = await guardClient.post(logoutPath, {
+        headers: { ...headers, Cookie: `${guardRefresh.name}=${guardRefresh.value}` },
+      })
       expectStatus(rejected, 403, `Refresh-only logout guard: redisUnavailable=${redisUnavailable}, proof=${variant}`)
       assert.equal(rejected.headers()['set-cookie'], undefined)
       if (code) assert.equal((await rejected.json()).code, code)
-      assert.equal(revocationCount(staff.email), 0)
+      assert.equal(revocationCount(guardStaff.email), 0)
     }
   }
 
@@ -297,18 +323,18 @@ test('expired access still allows clean and degraded browser logout on desktop a
   }
 
   async function assertRefreshReplayRejected({ page, cookieHeader, token }) {
+    await page.unroute(permissionsUrl)
     await page.reload()
-    await page.getByRole('heading', { name: 'Đăng nhập hệ thống', exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Đăng nhập hệ thống', exact: true }).waitFor({ timeout: 25_000 })
     await page.goto('/dashboard')
     await page.waitForURL((url) => url.pathname === '/login')
     assert.deepEqual(await browserAuthCookies(page.context()), [])
     expectStatus(await replay.post(`${auth}/refresh`, { headers: { Cookie: cookieHeader, 'X-CSRF-Token': token } }), 401)
   }
 
-  // A permissions poll can rotate the refresh cookie when access is missing and Redis is healthy.
+  await assertLogoutGuards(false)
   for (const [viewport, label] of viewports) {
     const session = await clearAccessCookie(await signInForLogout(viewport, label))
-    if (viewport === desktop) await assertLogoutGuards(session, false)
     await assertRefreshOnlyLogout(session, false)
     await assertRefreshReplayRejected(session)
   }
@@ -318,8 +344,8 @@ test('expired access still allows clean and degraded browser logout on desktop a
   const refreshOnly = []
   try {
     execFileSync('docker', ['stop', '--timeout', '2', container], { timeout: 60_000 })
+    await assertLogoutGuards(true)
     for (const session of signedIn) refreshOnly.push(await clearAccessCookie(session))
-    await assertLogoutGuards(refreshOnly[0], true)
     for (const session of refreshOnly) await assertRefreshOnlyLogout(session, true)
   } finally {
     execFileSync('docker', ['start', container], { timeout: 60_000 })
