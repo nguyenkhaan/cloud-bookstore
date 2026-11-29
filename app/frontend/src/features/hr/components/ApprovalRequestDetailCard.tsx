@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { notify } from '@/components/common/Toast'
@@ -13,10 +14,11 @@ import type { HrRequestRecord } from '../hr-requests.type'
 export interface ApprovalRequestDetailCardProps {
   request: HrRequestRecord | null
   isAdmin: boolean
+  onClose: () => void
   onReviewed?: (updated: HrRequestRecord) => void
 }
 
-function DetailFieldBox({ label, value }: { label: string; value: string }) {
+function DetailFieldBox({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
       <div className="text-[11px] font-semibold text-slate-500">{label}</div>
@@ -28,6 +30,7 @@ function DetailFieldBox({ label, value }: { label: string; value: string }) {
 export function ApprovalRequestDetailCard({
   request,
   isAdmin,
+  onClose,
   onReviewed,
 }: ApprovalRequestDetailCardProps) {
   const noteId = useId()
@@ -36,13 +39,7 @@ export function ApprovalRequestDetailCard({
   const reviewMutation = useReviewHrRequestMutation()
 
   if (!request) {
-    return (
-      <Card padding="lg" title="Chi tiết yêu cầu cần duyệt">
-        <p className="py-6 text-center text-xs text-slate-500">
-          Chọn một đơn trong danh sách để xem chi tiết và xét duyệt.
-        </p>
-      </Card>
-    )
+    return null
   }
 
   const isOwnRequest = request.isOwnedByCurrentUser
@@ -77,12 +74,23 @@ export function ApprovalRequestDetailCard({
   }
 
   return (
-    <Card padding="lg">
-      <div>
-        <h3 className="text-base font-bold text-slate-900">Chi tiết yêu cầu cần duyệt</h3>
-        <p className="mt-0.5 text-sm font-bold text-slate-900">
-          {request.code} · {request.requesterName}
-        </p>
+    <Card className="h-full overflow-y-auto rounded-l-2xl rounded-r-none shadow-2xl" padding="lg">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-slate-900">Chi tiết yêu cầu cần duyệt</h3>
+          <p className="mt-0.5 text-sm font-bold text-slate-900">
+            {request.code} · {request.requesterName}
+          </p>
+        </div>
+        <button
+          aria-label="Đóng chi tiết đơn cần duyệt"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+          data-testid="hrm04-close-detail-btn"
+          onClick={onClose}
+          type="button"
+        >
+          <X aria-hidden="true" className="size-5" />
+        </button>
       </div>
 
       <div className="mt-4 space-y-3">
@@ -107,10 +115,23 @@ export function ApprovalRequestDetailCard({
 
         <DetailFieldBox label="Lý do *" value={request.reason} />
 
-        {request.attachmentLabel && (
+        {(request.attachmentLabel || request.proofUrl) && (
           <DetailFieldBox
             label="Bằng chứng / Tệp đính kèm"
-            value={request.proofUrl ? `${request.attachmentLabel} - ${request.proofUrl}` : request.attachmentLabel}
+            value={
+              request.proofUrl ? (
+                <a
+                  className="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800"
+                  href={request.proofUrl}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  Link
+                </a>
+              ) : (
+                request.attachmentLabel
+              )
+            }
           />
         )}
 

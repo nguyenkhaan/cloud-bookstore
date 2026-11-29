@@ -79,7 +79,7 @@ export default function HrRequestsPage() {
   )
 
   const selectedRequest =
-    approvalQueue.find((item) => item.id === selectedRequestId) ?? approvalQueue[0] ?? null
+    approvalQueue.find((item) => item.id === selectedRequestId) ?? null
 
   const navigateFromSidebar = (id: string) => {
     const targetPath = workspacePathFor(id)
@@ -142,7 +142,10 @@ export default function HrRequestsPage() {
                 : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900',
             )}
             data-testid="hrm04-tab-mine"
-            onClick={() => setActiveTab('mine')}
+            onClick={() => {
+              setSelectedRequestId('')
+              setActiveTab('mine')
+            }}
             role="tab"
             type="button"
           >
@@ -159,7 +162,10 @@ export default function HrRequestsPage() {
                   : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900',
               )}
               data-testid="hrm04-tab-pending"
-              onClick={() => setActiveTab('pending')}
+              onClick={() => {
+                setSelectedRequestId('')
+                setActiveTab('pending')
+              }}
               role="tab"
               type="button"
             >
@@ -331,124 +337,150 @@ export default function HrRequestsPage() {
             <CreateHrRequestCard onCreated={() => setMinePage(1)} />
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
-              <div className="space-y-5 min-w-0">
-                <Card padding="lg" title="Yêu cầu cần xét duyệt">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <div className="relative min-w-0 flex-1">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500">
-                        <SearchIcon size={16} />
-                      </div>
-                      <input
-                        aria-label="Tìm mã đơn hoặc lý do cần duyệt"
-                        className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-indigo-50/40 py-2.5 pr-4 pl-10 text-xs text-slate-800 placeholder:text-slate-500 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/15"
-                        onChange={(event) => setApprovalSearch(event.target.value)}
-                        placeholder="Tìm mã đơn hoặc lý do..."
-                        type="text"
-                        value={approvalSearch}
-                      />
-                    </div>
-
-                    <div className="w-full shrink-0 sm:w-40">
-                      <SelectBox
-                        hideLabel
-                        label="Lọc theo tháng"
-                        onChange={setApprovalMonth}
-                        options={monthOptions}
-                        searchable={false}
-                        value={approvalMonth}
-                      />
-                    </div>
-
-                    <div className="w-full shrink-0 sm:w-44">
-                      <SelectBox
-                        hideLabel
-                        label="Lọc theo trạng thái"
-                        onChange={(value) => setApprovalStatus(value as HrRequestStatus | '')}
-                        options={HR_REQUEST_STATUS_OPTIONS}
-                        searchable={false}
-                        value={approvalStatus}
-                      />
-                    </div>
+          <div className="space-y-5">
+            <Card padding="lg" title="Yêu cầu cần xét duyệt">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="relative min-w-0 flex-1">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500">
+                    <SearchIcon size={16} />
                   </div>
+                  <input
+                    aria-label="Tìm mã đơn hoặc lý do cần duyệt"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-indigo-50/40 py-2.5 pr-4 pl-10 text-xs text-slate-800 placeholder:text-slate-500 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/15"
+                    onChange={(event) => {
+                      setSelectedRequestId('')
+                      setApprovalSearch(event.target.value)
+                    }}
+                    placeholder="Tìm mã đơn hoặc lý do..."
+                    type="text"
+                    value={approvalSearch}
+                  />
+                </div>
 
-                  <div className="mt-5 overflow-x-auto">
-                    <table className="w-full min-w-[600px] text-left text-xs">
-                      <thead>
-                        <tr className="bg-indigo-50/50 text-[11px] font-semibold text-slate-500">
-                          <th className="rounded-l-lg px-3 py-3">Mã đơn / Loại</th>
-                          <th className="px-3 py-3">Ngày / Ca</th>
-                          <th className="px-3 py-3">Người thay thế</th>
-                          <th className="rounded-r-lg px-3 py-3">Trạng thái</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {approvalQueue.length === 0 ? (
-                          <tr>
-                            <td className="py-10 text-center text-slate-500" colSpan={4}>
-                              Không có đơn nào phù hợp bộ lọc.
-                            </td>
-                          </tr>
-                        ) : (
-                          approvalQueue.map((item) => {
-                            const isSelected = selectedRequest?.id === item.id
-                            return (
-                              <tr
-                                key={item.id}
-                                className={cn(
-                                  'cursor-pointer transition-colors',
-                                  isSelected ? 'bg-indigo-50/70' : 'hover:bg-slate-50/70',
-                                )}
-                                onClick={() => setSelectedRequestId(item.id)}
-                              >
-                                <td className="px-3 py-3.5 align-top">
-                                  <button
-                                    className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 rounded"
-                                    onClick={(event) => {
-                                      event.stopPropagation()
-                                      setSelectedRequestId(item.id)
-                                    }}
-                                    type="button"
-                                  >
-                                    <div className="font-semibold text-slate-900">{item.code}</div>
-                                    <div className="mt-0.5 text-[11px] font-medium text-slate-700">
-                                      {HR_REQUEST_TYPE_SHORT_LABELS[item.type]} · {item.requesterName}
-                                    </div>
-                                  </button>
-                                </td>
-                                <td className="px-3 py-3.5 align-top text-slate-600">
-                                  {item.dateShiftSummary}
-                                </td>
-                                <td className="px-3 py-3.5 align-top text-slate-600">
-                                  {item.replacementName}
-                                </td>
-                                <td className="px-3 py-3.5 align-top text-slate-600">
-                                  {HR_REQUEST_STATUS_LABELS[item.status]}
-                                </td>
-                              </tr>
-                            )
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                <div className="w-full shrink-0 sm:w-40">
+                  <SelectBox
+                    hideLabel
+                    label="Lọc theo tháng"
+                    onChange={(value) => {
+                      setSelectedRequestId('')
+                      setApprovalMonth(value)
+                    }}
+                    options={monthOptions}
+                    searchable={false}
+                    value={approvalMonth}
+                  />
+                </div>
 
-                  <div className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                    Hiển thị {approvalQueue.length === 0 ? 0 : 1}–{approvalQueue.length} trong {approvalQueue.length} đơn cần duyệt
-                  </div>
-                </Card>
-
-                <ApprovalHistoryCard request={selectedRequest} />
+                <div className="w-full shrink-0 sm:w-44">
+                  <SelectBox
+                    hideLabel
+                    label="Lọc theo trạng thái"
+                    onChange={(value) => {
+                      setSelectedRequestId('')
+                      setApprovalStatus(value as HrRequestStatus | '')
+                    }}
+                    options={HR_REQUEST_STATUS_OPTIONS}
+                    searchable={false}
+                    value={approvalStatus}
+                  />
+                </div>
               </div>
 
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead>
+                    <tr className="bg-indigo-50/50 text-[11px] font-semibold text-slate-500">
+                      <th className="rounded-l-lg px-3 py-3">Mã đơn / Loại</th>
+                      <th className="px-3 py-3">Ngày / Ca</th>
+                      <th className="px-3 py-3">Người thay thế</th>
+                      <th className="rounded-r-lg px-3 py-3">Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {approvalQueue.length === 0 ? (
+                      <tr>
+                        <td className="py-10 text-center text-slate-500" colSpan={4}>
+                          Không có đơn nào phù hợp bộ lọc.
+                        </td>
+                      </tr>
+                    ) : (
+                      approvalQueue.map((item) => {
+                        const isSelected = selectedRequest?.id === item.id
+                        return (
+                          <tr
+                            key={item.id}
+                            className={cn(
+                              'cursor-pointer transition-colors',
+                              isSelected ? 'bg-indigo-50/70' : 'hover:bg-slate-50/70',
+                            )}
+                            onClick={() => setSelectedRequestId(item.id)}
+                          >
+                            <td className="px-3 py-3.5 align-top">
+                              <button
+                                className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 rounded"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  setSelectedRequestId(item.id)
+                                }}
+                                type="button"
+                              >
+                                <div className="font-semibold text-slate-900">{item.code}</div>
+                                <div className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                  {HR_REQUEST_TYPE_SHORT_LABELS[item.type]} · {item.requesterName}
+                                </div>
+                              </button>
+                            </td>
+                            <td className="px-3 py-3.5 align-top text-slate-600">
+                              {item.dateShiftSummary}
+                            </td>
+                            <td className="px-3 py-3.5 align-top text-slate-600">
+                              {item.replacementName}
+                            </td>
+                            <td className="px-3 py-3.5 align-top text-slate-600">
+                              {HR_REQUEST_STATUS_LABELS[item.status]}
+                            </td>
+                          </tr>
+                        )
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                Hiển thị {approvalQueue.length === 0 ? 0 : 1}–{approvalQueue.length} trong {approvalQueue.length} đơn cần duyệt
+              </div>
+            </Card>
+
+            <ApprovalHistoryCard request={selectedRequest} />
+
+            {selectedRequest && (
+              <button
+                aria-label="Đóng chi tiết yêu cầu cần duyệt"
+                className="fixed inset-0 z-40 cursor-default bg-slate-900/25"
+                onClick={() => setSelectedRequestId('')}
+                tabIndex={-1}
+                type="button"
+              />
+            )}
+
+            <aside
+              aria-hidden={!selectedRequest}
+              aria-label="Chi tiết yêu cầu cần duyệt"
+              className={cn(
+                'fixed inset-y-0 right-0 z-50 w-full max-w-[390px] transform transition-transform duration-300 ease-out motion-reduce:transition-none',
+                selectedRequest ? 'translate-x-0' : 'pointer-events-none translate-x-full',
+              )}
+              inert={!selectedRequest}
+            >
               <ApprovalRequestDetailCard
                 isAdmin={isAdmin}
                 key={selectedRequest?.id ?? 'none'}
+                onClose={() => setSelectedRequestId('')}
                 onReviewed={(updated) => setSelectedRequestId(updated.id)}
                 request={selectedRequest}
               />
-            </div>
+            </aside>
           </div>
         )}
       </div>

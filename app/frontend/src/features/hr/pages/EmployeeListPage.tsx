@@ -195,7 +195,7 @@ export default function EmployeeListPage() {
             </div>
           </div>
 
-          <div className="mt-5 max-w-5xl overflow-x-auto">
+          <div className="mt-5 w-full overflow-x-auto">
             <table className="w-full min-w-[700px] text-left text-xs">
               <thead>
                 <tr className="bg-indigo-50/50 text-[11px] font-semibold text-slate-500">

@@ -12,6 +12,7 @@ let Routes
 let QueryClient
 let QueryClientProvider
 let AuthContext
+let PermissionsProvider
 let apiClient
 let exportMod
 let presentationMod
@@ -140,6 +141,7 @@ before(async () => {
   ;({ MemoryRouter, Route, Routes } = await import('react-router-dom'))
   ;({ QueryClient, QueryClientProvider } = await import('@tanstack/react-query'))
   ;({ AuthContext } = await viteServer.ssrLoadModule('/src/context/AuthProvider.ts'))
+  ;({ PermissionsProvider } = await viteServer.ssrLoadModule('/src/context/PermissionsProvider.tsx'))
   apiClient = await viteServer.ssrLoadModule('/src/api/client.ts')
   exportMod = await viteServer.ssrLoadModule('/src/features/customers/customers.export.ts')
   presentationMod = await viteServer.ssrLoadModule('/src/features/customers/customers.presentation.ts')
@@ -450,7 +452,7 @@ describe('AC 2 & AC 4: CustomerListPage rendering & cleanup contracts', { concur
         el(
           QueryClientProvider,
           { client: queryClient },
-          el(AuthContext.Provider, { value: createAuthValue() }, el(CustomerListPage)),
+          el(AuthContext.Provider, { value: createAuthValue() }, el(PermissionsProvider, null, el(CustomerListPage))),
         ),
       ),
     )
@@ -605,7 +607,7 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
           el(
             AuthContext.Provider,
             { value: { session: null, isInitializing: false, login: async () => {}, signOut: () => {} } },
-            el(AppRoutes),
+            el(PermissionsProvider, null, el(AppRoutes)),
           ),
         ),
       ),
@@ -631,7 +633,7 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
           el(
             AuthContext.Provider,
             { value: createAuthValue() },
-            el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) })),
+            el(PermissionsProvider, null, el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) }))),
           ),
         ),
       ),
@@ -661,7 +663,7 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
           el(
             AuthContext.Provider,
             { value: createAuthValue() },
-            el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) })),
+            el(PermissionsProvider, null, el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) }))),
           ),
         ),
       ),
@@ -691,7 +693,7 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
           el(
             AuthContext.Provider,
             { value: createAuthValue() },
-            el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) })),
+            el(PermissionsProvider, null, el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) }))),
           ),
         ),
       ),
@@ -757,7 +759,7 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
           el(
             AuthContext.Provider,
             { value: createAuthValue() },
-            el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) })),
+            el(PermissionsProvider, null, el(Routes, null, el(Route, { path: '/customers/:id', element: el(CustomerDetailPage) }))),
           ),
         ),
       ),
