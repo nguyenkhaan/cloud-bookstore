@@ -19,7 +19,8 @@ OpenApiOperationTransformerContext context,
                 return Task.CompletedTask;
             }
 
-            var requiresAuthorization = metadata.OfType<IAuthorizeData>().Any();
+            var requiresAuthorization = metadata.OfType<IAuthorizeData>().Any() ||
+                metadata.OfType<DegradedLogoutEndpointAttribute>().Any();
 
             if (!requiresAuthorization)
             {

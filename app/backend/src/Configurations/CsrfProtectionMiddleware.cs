@@ -26,14 +26,30 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, AuthCookieSet
 
         var accessJti = context.User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
         var presentedToken = context.Request.Headers[settings.CsrfHeaderName].ToString();
+        if (string.IsNullOrWhiteSpace(accessJti))
+        {
+            await RejectAsync(context, StatusCodes.Status403Forbidden);
+            return;
+        }
+
         try
         {
-            if (string.IsNullOrWhiteSpace(accessJti) ||
-                !await csrfTokenService.IsValidAsync(accessJti, presentedToken, context.RequestAborted))
+            if (!await csrfTokenService.IsValidAsync(accessJti, presentedToken, context.RequestAborted))
             {
                 await RejectAsync(context, StatusCodes.Status403Forbidden);
                 return;
             }
+        }
+        catch (Exception exception) when (DegradedLogoutEndpointAttribute.AppliesTo(context) &&
+            RedisService.IsUnavailable(exception, context.RequestAborted))
+        {
+            if (!csrfTokenService.IsSignatureValid(accessJti, presentedToken))
+            {
+                await RejectAsync(context, StatusCodes.Status403Forbidden);
+                return;
+            }
+
+            context.Items[AccessTokenValidation.TokenStateUnavailableItem] = true;
         }
         catch
         {
@@ -50,8 +66,8 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, AuthCookieSet
     private static bool RequiresAuthorization(HttpContext context)
     {
         var metadata = context.GetEndpoint()?.Metadata;
-        return metadata?.GetMetadata<IAuthorizeData>() is not null &&
-            metadata.GetMetadata<IAllowAnonymous>() is null;
+        return metadata?.GetMetadata<DegradedLogoutEndpointAttribute>() is not null ||
+            (metadata?.GetMetadata<IAuthorizeData>() is not null && metadata.GetMetadata<IAllowAnonymous>() is null);
     }
 
     private static bool IsCookieAuthenticated(HttpContext context)

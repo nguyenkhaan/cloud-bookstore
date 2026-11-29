@@ -33,6 +33,15 @@ internal sealed class BearerSecuritySchemeTransformer(
                 };
         }
 
+        components.SecuritySchemes["CookieAuth"] =
+            new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Cookie,
+                Name = authCookieSettings.AccessCookieName,
+                Description = "Browser access cookie; logout also accepts a refresh cookie with valid Origin and CSRF."
+            };
+
         components.SecuritySchemes["CsrfToken"] =
             new OpenApiSecurityScheme
             {

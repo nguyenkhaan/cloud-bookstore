@@ -14,7 +14,27 @@ let storageWriteFails = false
 
 const csrfStorage = new Map()
 const originalWindow = globalThis.window
+const csrfChannelMessages = []
+let csrfChannel
+
+class TestBroadcastChannel extends EventTarget {
+  constructor(name) {
+    super()
+    assert.equal(name, 'cloud-bookstore.csrf-rotation')
+    csrfChannel = this
+  }
+
+  postMessage(data) {
+    csrfChannelMessages.push(data)
+  }
+}
+
+function receiveCsrfRotation(data) {
+  csrfChannel.dispatchEvent(new MessageEvent('message', { data }))
+}
+
 const browserWindow = {
+  BroadcastChannel: TestBroadcastChannel,
   sessionStorage: {
     getItem(key) {
       return csrfStorage.get(key) ?? null
@@ -50,6 +70,7 @@ function recordRequest(client) {
 
     const failure = failures.shift()
     if (failure) {
+      failure.beforeReject?.()
       const error = new Error('Request failed')
       error.config = config
       error.isAxiosError = true
@@ -92,6 +113,7 @@ describe('auth service', { concurrency: false }, () => {
 
   beforeEach(() => {
     requests.length = 0
+    csrfChannelMessages.length = 0
     failures = []
     csrfStorage.clear()
     storageWriteFails = false
@@ -322,10 +344,65 @@ describe('auth service', { concurrency: false }, () => {
       requests.map(({ client, csrfToken, method, url }) => ({ client, csrfToken, method, url })),
       [
         { client: 'public', csrfToken: 'csrf-token', method: 'post', url: '/auth/logout' },
-        { client: 'private', csrfToken: undefined, method: 'get', url: '/auth/session' },
+        { client: 'public', csrfToken: undefined, method: 'get', url: '/auth/session' },
         { client: 'public', csrfToken: 'session-csrf-token', method: 'post', url: '/auth/logout' },
       ],
     )
+    assert.equal(apiClient.getCsrfToken(), null)
+  })
+
+  test('logout does not start refresh when its CSRF retry cannot read the session', { timeout: 2000 }, async () => {
+    await authApi.login({ email: 'reader@example.com', password: 'password-123' })
+    requests.length = 0
+    failures = [
+      { status: 403, data: { code: 'CSRF_TOKEN_INVALID' } },
+      { status: 401, message: 'Invalid session' },
+    ]
+
+    await assert.rejects(authApi.logout(), { name: 'ApiError', status: 401 })
+    assert.deepEqual(requests.map(({ url }) => url), ['/auth/logout', '/auth/session'])
+    assert.equal(apiClient.getCsrfToken(), null)
+  })
+
+  test('only a successful refresh publishes a CSRF rotation', async () => {
+    await authApi.login({ email: 'reader@example.com', password: 'password-123' })
+    await authApi.getSession()
+    assert.deepEqual(csrfChannelMessages, [])
+
+    await authApi.refreshSession()
+
+    assert.deepEqual(csrfChannelMessages, [{ previousToken: 'session-csrf-token', token: 'refreshed-csrf-token' }])
+  })
+
+  test('a tab applies a valid rotation only if it holds the previous CSRF token', () => {
+    receiveCsrfRotation({ previousToken: 'csrf-token', token: 'refreshed-csrf-token' })
+    assert.equal(apiClient.getCsrfToken(), null)
+    apiClient.setCsrfToken('csrf-token')
+
+    receiveCsrfRotation({ previousToken: 'another-session', token: 'unrelated-token' })
+    receiveCsrfRotation({ previousToken: 'csrf-token', token: '' })
+    assert.equal(apiClient.getCsrfToken(), 'csrf-token')
+
+    receiveCsrfRotation({ previousToken: 'csrf-token', token: 'refreshed-csrf-token' })
+    receiveCsrfRotation({ previousToken: 'csrf-token', token: 'delayed-token' })
+    assert.equal(apiClient.getCsrfToken(), 'refreshed-csrf-token')
+    assert.deepEqual(csrfChannelMessages, [])
+  })
+
+  test('logout retries with cross-tab proof that arrives while the first request is in flight', async () => {
+    apiClient.setCsrfToken('csrf-token')
+    failures = [{
+      status: 403,
+      data: { code: 'CSRF_TOKEN_INVALID' },
+      beforeReject: () => receiveCsrfRotation({ previousToken: 'csrf-token', token: 'refreshed-csrf-token' }),
+    }]
+
+    await assert.doesNotReject(authApi.logout())
+
+    assert.deepEqual(requests.map(({ url, csrfToken }) => [url, csrfToken]), [
+      ['/auth/logout', 'csrf-token'],
+      ['/auth/logout', 'refreshed-csrf-token'],
+    ])
     assert.equal(apiClient.getCsrfToken(), null)
   })
 
@@ -346,6 +423,27 @@ describe('auth service', { concurrency: false }, () => {
     assert.equal(onSessionExpiredCalls, 1)
     assert.equal(requests.filter((request) => request.url === '/auth/refresh').length, 1)
     assert.equal(apiClient.getCsrfToken(), null)
+  })
+
+  test('a 503 during refresh preserves CSRF and leaves session bootstrap retryable', async () => {
+    await authApi.login({ email: 'reader@example.com', password: 'password-123' })
+    requests.length = 0
+    failures = [
+      { status: 401, message: 'Expired access token' },
+      { status: 503, message: 'Token state is temporarily unavailable.' },
+    ]
+
+    await assert.rejects(authApi.getSession(), { name: 'ApiError', status: 503 })
+    assert.equal(onSessionExpiredCalls, 0)
+    assert.equal(apiClient.getCsrfToken(), 'csrf-token')
+    assert.equal(csrfStorage.get('cloud-bookstore.csrf-token'), 'csrf-token')
+
+    failures = [{ status: 401, message: 'Expired access token' }]
+    assert.equal((await authApi.getSession()).csrfToken, 'session-csrf-token')
+    assert.deepEqual(requests.map(({ url }) => url), [
+      '/auth/session', '/auth/refresh', '/auth/session', '/auth/refresh', '/auth/session',
+    ])
+    assert.equal(onSessionExpiredCalls, 0)
   })
 
   test('network failures use status zero in ApiError', async () => {
