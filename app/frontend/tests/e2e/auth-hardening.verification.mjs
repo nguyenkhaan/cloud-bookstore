@@ -221,97 +221,111 @@ test('expired access still allows clean and degraded browser logout on desktop a
     WHERE employee."Email" = ${sqlLiteral(email)} AND session."RevokedAt" IS NOT NULL`))
   const container = stack.containers.redisRest
   assert.match(container, /^cloudbook-verify-/)
+  const viewports = [[desktop, 'desktop'], [mobile, 'mobile']]
+  const guardClient = await client(testCase)
+  const replay = await client(testCase)
 
-  for (const redisUnavailable of [false, true]) {
-    const sessions = []
-    for (const [viewport, label] of [[desktop, 'desktop'], [mobile, 'mobile']]) {
-      const page = await openPage(testCase, viewport)
-      const staff = await signIn(page, testCase)
-      await page.waitForLoadState('networkidle')
-      const context = page.context()
-      const token = await page.evaluate(() => sessionStorage.getItem('cloud-bookstore.csrf-token'))
-      assert.ok(token)
-      assert.equal((await browserAuthCookies(context)).length, 2)
-      await context.clearCookies({ name: 'cloudbook_access' })
-      const [refresh] = await browserAuthCookies(context)
-      assert.deepEqual((await browserAuthCookies(context)).map(({ name }) => name), ['cloudbook_refresh'])
-      if (viewport === mobile) await page.getByRole('button', { name: 'Toggle Sidebar' }).click()
-      sessions.push({ page, staff, label, cookieHeader: `${refresh.name}=${refresh.value}`, token })
-    }
+  async function signInForLogout(viewport, label) {
+    const page = await openPage(testCase, viewport)
+    const staff = await signIn(page, testCase)
+    await page.waitForLoadState('networkidle')
+    assert.equal((await browserAuthCookies(page.context())).length, 2)
+    if (viewport === mobile) await page.getByRole('button', { name: 'Toggle Sidebar' }).click()
+    return { page, staff, label }
+  }
 
-    try {
-      if (redisUnavailable)
-        execFileSync('docker', ['stop', '--timeout', '2', container], { timeout: 60_000 })
+  async function clearAccessCookie(session) {
+    const context = session.page.context()
+    await context.clearCookies({ name: 'cloudbook_access' })
+    const cookies = await browserAuthCookies(context)
+    assert.deepEqual(cookies.map(({ name }) => name), ['cloudbook_refresh'])
+    const [refresh] = cookies
+    const token = await session.page.evaluate(() => sessionStorage.getItem('cloud-bookstore.csrf-token'))
+    assert.ok(token)
+    return { ...session, cookieHeader: `${refresh.name}=${refresh.value}`, token }
+  }
 
-      const guardClient = await client(testCase)
-      const guard = sessions[0]
-      for (const [headers, code] of [
-        [{}, 'CSRF_TOKEN_INVALID'],
-        [{ 'X-CSRF-Token': 'invalid' }, 'CSRF_TOKEN_INVALID'],
-        [{ 'X-CSRF-Token': guard.token, Origin: 'https://disallowed.example.test' }, undefined],
-      ]) {
-        const rejected = await guardClient.post(logoutPath, {
-          headers: { ...headers, Cookie: guard.cookieHeader },
-        })
-        expectStatus(rejected, 403)
-        assert.equal(rejected.headers()['set-cookie'], undefined)
-        if (code) assert.equal((await rejected.json()).code, code)
-        assert.equal(revocationCount(guard.staff.email), 0)
-      }
-
-      for (const { page, staff, label } of sessions) {
-        const pending = responseFor(page, 'POST', logoutPath)
-        await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click()
-        const response = await pending
-        assert.equal(response.status(), redisUnavailable ? 503 : 204)
-        const sentCookies = await response.request().headerValue('cookie')
-        assert.match(sentCookies, /\bcloudbook_refresh=/)
-        assert.doesNotMatch(sentCookies, /\bcloudbook_access=/)
-        if (redisUnavailable) {
-          const { code, cookiesCleared, revocationCompleted } = await response.json()
-          assert.deepEqual({ code, cookiesCleared, revocationCompleted }, {
-            code: 'LOGOUT_REVOCATION_INCOMPLETE', cookiesCleared: true, revocationCompleted: false,
-          })
-        }
-        const expired = await response.headerValues('set-cookie')
-        for (const [name, path] of [['cloudbook_access', '/api'], ['cloudbook_refresh', '/api/auth']]) {
-          assert.ok(expired.some((value) => value.startsWith(`${name}=`) &&
-            /expires=Thu, 01 Jan 1970/i.test(value) && value.split('; ').includes(`path=${path}`)))
-        }
-
-        const search = redisUnavailable ? '?logout=partial' : ''
-        await page.waitForURL((url) => url.pathname === '/login' && url.search === search)
-        await page.getByRole('heading', { name: 'Đăng nhập hệ thống', exact: true }).waitFor()
-        if (redisUnavailable) await assertLogoutWarning(page, 'Đã xóa cookie đăng nhập')
-        else {
-          assert.equal(await page.getByRole('status').count(), 0)
-          await assertLoginLayout(page)
-        }
-        assert.deepEqual(await page.context().cookies().then((cookies) => cookies.filter(({ name }) => name.startsWith('cloudbook_'))), [])
-        assert.deepEqual(await page.evaluate(() => [
-          sessionStorage.getItem('cloud-bookstore.csrf-token'),
-          sessionStorage.getItem('cloud-bookstore.user-info'),
-        ]), [null, null])
-        assert.equal(revocationCount(staff.email), 1)
-        await capture(page, `${redisUnavailable ? '02-expired-access-logout-partial' : '01-expired-access-logout-clean'}-${label}`)
-      }
-    } finally {
-      if (redisUnavailable) {
-        execFileSync('docker', ['start', container], { timeout: 60_000 })
-        await waitForBackendReadiness()
-      }
-    }
-
-    const replay = await client(testCase)
-    for (const { page, cookieHeader, token } of sessions) {
-      await page.reload()
-      await page.getByRole('heading', { name: 'Đăng nhập hệ thống', exact: true }).waitFor()
-      await page.goto('/dashboard')
-      await page.waitForURL((url) => url.pathname === '/login')
-      assert.deepEqual(await browserAuthCookies(page.context()), [])
-      expectStatus(await replay.post(`${auth}/refresh`, { headers: { Cookie: cookieHeader, 'X-CSRF-Token': token } }), 401)
+  async function assertLogoutGuards({ cookieHeader, token, staff }, redisUnavailable) {
+    for (const [variant, headers, code] of [
+      ['missing-csrf', {}, 'CSRF_TOKEN_INVALID'],
+      ['invalid-csrf', { 'X-CSRF-Token': 'invalid' }, 'CSRF_TOKEN_INVALID'],
+      ['disallowed-origin', { 'X-CSRF-Token': token, Origin: 'https://disallowed.example.test' }, undefined],
+    ]) {
+      const rejected = await guardClient.post(logoutPath, { headers: { ...headers, Cookie: cookieHeader } })
+      expectStatus(rejected, 403, `Refresh-only logout guard: redisUnavailable=${redisUnavailable}, proof=${variant}`)
+      assert.equal(rejected.headers()['set-cookie'], undefined)
+      if (code) assert.equal((await rejected.json()).code, code)
+      assert.equal(revocationCount(staff.email), 0)
     }
   }
+
+  async function assertRefreshOnlyLogout({ page, staff, label }, redisUnavailable) {
+    const pending = responseFor(page, 'POST', logoutPath)
+    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click()
+    const response = await pending
+    assert.equal(response.status(), redisUnavailable ? 503 : 204)
+    const sentCookies = await response.request().headerValue('cookie')
+    assert.match(sentCookies, /\bcloudbook_refresh=/)
+    assert.doesNotMatch(sentCookies, /\bcloudbook_access=/)
+    if (redisUnavailable) {
+      const { code, cookiesCleared, revocationCompleted } = await response.json()
+      assert.deepEqual({ code, cookiesCleared, revocationCompleted }, {
+        code: 'LOGOUT_REVOCATION_INCOMPLETE', cookiesCleared: true, revocationCompleted: false,
+      })
+    }
+    const expired = await response.headerValues('set-cookie')
+    for (const [name, path] of [['cloudbook_access', '/api'], ['cloudbook_refresh', '/api/auth']]) {
+      assert.ok(expired.some((value) => value.startsWith(`${name}=`) &&
+        /expires=Thu, 01 Jan 1970/i.test(value) && value.split('; ').includes(`path=${path}`)))
+    }
+
+    const search = redisUnavailable ? '?logout=partial' : ''
+    await page.waitForURL((url) => url.pathname === '/login' && url.search === search)
+    await page.getByRole('heading', { name: 'Đăng nhập hệ thống', exact: true }).waitFor()
+    if (redisUnavailable) await assertLogoutWarning(page, 'Đã xóa cookie đăng nhập')
+    else {
+      assert.equal(await page.getByRole('status').count(), 0)
+      await assertLoginLayout(page)
+    }
+    assert.deepEqual(await page.context().cookies().then((cookies) => cookies.filter(({ name }) => name.startsWith('cloudbook_'))), [])
+    assert.deepEqual(await page.evaluate(() => [
+      sessionStorage.getItem('cloud-bookstore.csrf-token'),
+      sessionStorage.getItem('cloud-bookstore.user-info'),
+    ]), [null, null])
+    assert.equal(revocationCount(staff.email), 1)
+    await capture(page, `${redisUnavailable ? '02-expired-access-logout-partial' : '01-expired-access-logout-clean'}-${label}`)
+  }
+
+  async function assertRefreshReplayRejected({ page, cookieHeader, token }) {
+    await page.reload()
+    await page.getByRole('heading', { name: 'Đăng nhập hệ thống', exact: true }).waitFor()
+    await page.goto('/dashboard')
+    await page.waitForURL((url) => url.pathname === '/login')
+    assert.deepEqual(await browserAuthCookies(page.context()), [])
+    expectStatus(await replay.post(`${auth}/refresh`, { headers: { Cookie: cookieHeader, 'X-CSRF-Token': token } }), 401)
+  }
+
+  // A permissions poll can rotate the refresh cookie when access is missing and Redis is healthy.
+  for (const [viewport, label] of viewports) {
+    const session = await clearAccessCookie(await signInForLogout(viewport, label))
+    if (viewport === desktop) await assertLogoutGuards(session, false)
+    await assertRefreshOnlyLogout(session, false)
+    await assertRefreshReplayRejected(session)
+  }
+
+  const signedIn = []
+  for (const [viewport, label] of viewports) signedIn.push(await signInForLogout(viewport, label))
+  const refreshOnly = []
+  try {
+    execFileSync('docker', ['stop', '--timeout', '2', container], { timeout: 60_000 })
+    for (const session of signedIn) refreshOnly.push(await clearAccessCookie(session))
+    await assertLogoutGuards(refreshOnly[0], true)
+    for (const session of refreshOnly) await assertRefreshOnlyLogout(session, true)
+  } finally {
+    execFileSync('docker', ['start', container], { timeout: 60_000 })
+    await waitForBackendReadiness()
+  }
+  for (const session of refreshOnly) await assertRefreshReplayRejected(session)
 })
 
 async function assertLogoutWaitsForRefresh(testCase, crossTab) {
