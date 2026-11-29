@@ -50,7 +50,6 @@ builder.Services.AddCors(options =>
             .WithOrigins(authCookieSettings.AllowedOrigins)
             .WithHeaders(
                 "Content-Type",
-                "Authorization",
                 "Accept",
                 authCookieSettings.CsrfHeaderName
             )
@@ -69,8 +68,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiHandlerException>();
 builder.Services.AddOpenApi(options =>
 {
-    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
-    options.AddOperationTransformer<BearerSecurityOperation>();
+    options.AddDocumentTransformer<CookieSecuritySchemeTransformer>();
+    options.AddOperationTransformer<CookieSecurityOperation>();
 });
 
 builder.Services
@@ -141,31 +140,8 @@ builder.Services
         };
         options.Events = new JwtBearerEvents
         {
-            OnMessageReceived = context =>
-            {
-                var selection = AuthTokenSelector.Select(
-                    context.Request,
-                    authCookieSettings.AccessCookieName);
-                if (selection.AccessCookiePresent)
-                {
-                    context.HttpContext.Items[AuthTokenSelector.CookieAuthenticationItem] = true;
-                    if (string.IsNullOrWhiteSpace(selection.Token))
-                    {
-                        context.Fail("Access cookie is invalid.");
-                        return Task.CompletedTask;
-                    }
-
-                    context.Token = selection.Token;
-                    return Task.CompletedTask;
-                }
-
-                if (!string.IsNullOrWhiteSpace(selection.Token))
-                {
-                    context.Token = selection.Token;
-                }
-
-                return Task.CompletedTask;
-            },
+            OnMessageReceived = context => AuthTokenSelector.HandleMessageReceived(context, authCookieSettings.AccessCookieName),
+            OnChallenge = AuthTokenSelector.HandleChallenge,
             OnTokenValidated = context => context.HttpContext.RequestServices
                 .GetRequiredService<AccessTokenValidation>().ValidateAsync(context)
         };

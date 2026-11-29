@@ -1,93 +1,38 @@
-# HƯỚNG DẪN CƠ CHẾ ĐĂNG NHẬP VÀ CHỐNG CSRF ATTACK
+# Hướng dẫn xác thực bằng cookie và chống CSRF
 
-## 1. Cơ chế xử lý request
+## Đăng nhập và gửi yêu cầu
 
-Hệ thống Backend sử dụng `CsrfProtectionMiddleware` để kiểm tra tính hợp lệ của các request có nguy cơ bị CSRF attack.
+1. Gọi `POST /api/auth/login` với email, mật khẩu và chế độ gửi thông tin xác thực (`withCredentials` trên Axios).
+2. Trình duyệt lưu `cloudbook_access` và `cloudbook_refresh` từ `Set-Cookie`.
+   Hai cookie là `HttpOnly`; phản hồi JSON chỉ chứa `{ csrfToken, user }`.
+3. Giữ `csrfToken` trong bộ nhớ và gửi nó qua `X-CSRF-Token` khi gọi các API thay đổi dữ liệu yêu cầu phiên đăng nhập.
+   Yêu cầu này phải đến từ `Origin` được cấu hình cho frontend.
 
-Middleware được đặt sau `AuthenticationMiddleware` (`UseAuthentication()`) và trước `AuthorizationMiddleware` (`UseAuthorization()`).
+API được bảo vệ chỉ xác thực bằng access cookie.
+Header `Authorization` không xác thực người dùng; nếu không có access cookie hợp lệ, API trả `401` mà không gửi `WWW-Authenticate: Bearer`.
+Khi gọi API bằng công cụ ngoài trình duyệt, dùng cookie jar để nhận và gửi cookie, cùng `Origin` và `X-CSRF-Token` hợp lệ cho yêu cầu thay đổi dữ liệu.
+Không ghi cookie, JWT hoặc CSRF token vào nhật ký.
 
-Cơ chế xử lý:
+## Kiểm tra CSRF
 
-- **Safe HTTP methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`):** Bỏ qua kiểm tra CSRF và tiếp tục xử lý request.
-- **Unsafe HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE - các HTTP tạo ra sự thay đổi dữ liệu`):** Kiểm tra CSRF nếu người dùng đã login thành công **và endpoint yêu cầu đăng nhập** (`[Authorize]`, không có `[AllowAnonymous]`).
+`CsrfProtectionMiddleware` chạy sau `UseAuthentication()` và trước `UseAuthorization()`.
+Nó kiểm tra `Origin` và CSRF token của phiên đối với yêu cầu đã xác thực trên các endpoint được bảo vệ sử dụng `POST`, `PUT`, `PATCH` hoặc `DELETE`.
+Các phương thức `GET`, `HEAD`, `OPTIONS` và `TRACE` không cần CSRF token.
+Các luồng công khai như đăng nhập, đăng ký và đặt lại mật khẩu không yêu cầu CSRF token của phiên cũ; luồng refresh tự kiểm tra cookie và CSRF.
 
-**Tóm gọn**: Bạn sẽ bypass qua được middleware nếu request method là (`GET, HEAD, OPTIONS, TRACE`), không cung cấp cookie trên Header của request, hoặc endpoint không cần đăng nhập (login, register, verify, quên/đặt lại mật khẩu, refresh). Xem [`ADR-005`](../decisions/ADR-005-stable-session-csrf-token-and-csrf-scope.md).
+Khi thiếu hoặc sai CSRF token, backend trả `403` với `code: "CSRF_TOKEN_INVALID"`.
+Frontend đọc lại token qua `GET /api/auth/session` và thử lại đúng một lần.
+Token không thay đổi giữa các lần đọc trong cùng một phiên; đăng nhập hoặc refresh tạo token mới.
+Xem [`ADR-005`](../decisions/ADR-005-stable-session-csrf-token-and-csrf-scope.md) về phạm vi CSRF.
 
-## 2. Cơ chế xác thực và kiểm tra CSRF
+## Làm mới và đăng xuất
 
-Hệ thống hỗ trợ hai cách xác thực:
+`POST /api/auth/refresh` xác minh refresh cookie và `X-CSRF-Token` trước khi đổi cả hai cookie và CSRF token.
+`POST /api/auth/logout` vẫn nhận refresh cookie nếu access cookie không còn sử dụng được, nhưng chỉ thu hồi phiên khi xác minh được `Origin` và CSRF token.
+Xem [đặc tả AUTH-001](../specs/AUTH-001-browser-cookie-session.md) về cách xử lý `401`, `403` và `503`.
 
-1. **Bearer Token:** Dùng `Authorization: Bearer <access_token>`.
-2. **Cookie + CSRF Token:** Dùng access token được lưu trong cookie kết hợp với CSRF token hợp lệ.
+## OpenAPI và CORS
 
-Trong implementation hiện tại, **cookie được ưu tiên hơn Bearer token**. Nếu request có `access_cookie`, hệ thống sẽ chọn token từ cookie trước và không fallback sang `Bearer token`, kể cả khi `access_cookie` không hợp lệ. Hai cơ chế được hỗ trợ **đồng thờ**i nhằm phục vụ cả việc kiểm thử API và quá trình sử dụng ứng dụng trên trình duyệt nhanh chóng hơn. Trong môi trường production, chỉ sử dụng cơ chế xác thực cookie + CSRF.
-
-### 2.1. Cookie + CSRF Token
-
-Sau khi đăng nhập thành công, trình duyệt sẽ tự lưu hai cookie:
-
-- `cloudbook_access`: Chứa access token.
-- `cloudbook_refresh`: Chứa refresh token.
-
-Endpoint login còn trả thêm một CSRF token tương ứng với phiên đăng nhập. CSRF token được **lưu trữ và kiểm tra** thông qua **Redis**. Client sẽ chủ động gửi CSRF token này về phía Backend.
-
-Khi gửi request bằng cookie authentication, trình duyệt tự động đính kèm các cookie. Với các unsafe HTTP methods, Backend thực hiện các bước:
-
-1. Lấy claim `jti` từ access token đã được xác thực.
-2. Đọc CSRF token từ header được cấu hình trong `appsettings.json:CsrfHeaderName`.
-3. Đối chiếu CSRF token với `jti` được lưu trong Redis
-
-Request chỉ được tiếp tục nếu CSRF token hợp lệ. Nếu kiểm tra CSRF thất bại, Backend trả về `403 Forbidden` kèm body `{"code":"CSRF_TOKEN_INVALID"}`; frontend dùng mã này để đọc lại token qua `GET /api/auth/session` và gửi lại request đúng một lần.
-
-CSRF token **ổn định trong suốt một phiên**: gọi `GET /api/auth/session` nhiều lần (nhiều tab, tải lại trang) luôn trả cùng một token, không làm token đang giữ ở tab khác hết hiệu lực. Token chỉ đổi khi access token đổi (login hoặc refresh).
-
-Trong API docs, có thể nhập CSRF token vào ô `Authorize` để Swagger tự động gửi CSRF Token này về phía Backend.
-
-**Response đăng nhập minh họa:**
-
-```json
-{
-  "access_token": "...",
-  "refresh_token": "...",
-  "csrf_token": "..."
-}
-```
-
-Trong đó:
-
-- `access_token`: Dùng cho cơ chế xác thực Bearer khi cần.
-- `refresh_token`: Dùng cho cơ chế refresh token; không nên mặc định sử dụng nó để truy cập các authenticated endpoint.
-- `csrf_token`: Dùng để xác minh request khi sử dụng cookie authentication.
-
-### 2.2. Bearer Token
-
-Cách sử dụng:
-
-1. Thực hiện endpoint `/login` để lấy `access_token`.
-2. Nhập access token vào nút `Authorize` trên API docs theo định dạng mà Swagger UI yêu cầu.
-3. Gửi request đến các endpoint cần xác thực.
-
-Nếu request không có access cookie, hệ thống sẽ sử dụng Bearer token trong header `Authorization` để xác thực. Request sử dụng Bearer sẽ bỏ qua bước kiểm tra CSRF. Nếu trình duyệt vẫn gửi access cookie, cookie sẽ được ưu tiên. Vì vậy, chỉ nhập Bearer token vào `Authorize` chưa chắc đã khiến request sử dụng cơ chế Bearer.
-
-> Lý do tôi nói cơ chế này  phế, là vì khi bạn login trên API docs, mặc định login sẽ trả về cookie và trình duyệt sẽ lưu cookie này, chứ chúng ta không nắm. Cookie được trình duyệt gửi tự động => Mọi request sau khi login đều có cookie => 100% cookie + csrf token luôn được ưu tiên :v
-
-## 3. Một số lưu ý
-
-### 3.1. Endpoint không có ổ khóa (unauthenticated endpoint) không còn bị CSRF chặn
-
-Trước `ADR-005`, cookie phiên cũ khiến cả các endpoint không cần đăng nhập (ví dụ `/login`) bị `403` nếu thiếu CSRF token; một lần logout thất bại có thể khiến người dùng không đăng nhập lại được. Từ `ADR-005`, middleware chỉ kiểm tra CSRF với endpoint yêu cầu đăng nhập, nên các endpoint này luôn chạy tới controller (vẫn qua kiểm tra Origin).
-
-**Với endpoint cần đăng nhập** trên API docs:
-
-- Cung cấp đúng CSRF token do endpoint `/login` trả về vào nút `Authorize`. Swagger sẽ tự động gửi CSRF Token về bên BE.
-- Nếu đã làm mất CSRF Token, gọi SAFE endpoint `GET: /api/auth/session` để lấy lại. Endpoint này trả **cùng token** của phiên hiện tại, không cấp token mới.
-
-
-
-
-
-
-**Note không quan trọng, không đọc cũng được**: 
-
-- Unauthenticated endpoint thì trên giao diện Swagger không được có ổ khóa. Còn trong trường hợp ăn `403 Forbidden`mặc dù đây là unauthenticated endpoint, đó là do cơ chế xác thực của CSRF Token, sau khi login thì phải cung cấp CSRF Token để minh chúng tính hợp lệ của request.
-- Tóm gọn lại những gì đã xây dựng là: `CFRSMiddleware`(kiêm tra tính hợp lệ của Request), `CSRFTokenManager` (Quản lý CSRF Token), `CookieService` (Quản lý cơ chế Cookie - tạo/lưu/xóa/kiểm tra...), `AuthenticatedMiddleware` (hỗ trợ thêm cơ chế trích xuất và kiểm tra access_token trong cookie), `BearerSchemeTransformer`(Tinh chỉnh giao diện API docs, endpoint unauthenticated thì không được có ổ khóa, thêm trường cung cấp CSRF Token trong Dialog Authorize), `OpenAPIInterceptor`(thêm interceptor để API docs gửi CSRF Token khi người dùng cung cấp vào trong Dialog Authorize).
+OpenAPI khai báo `CookieAuth` cho endpoint được bảo vệ và yêu cầu thêm `CsrfToken` cho các thao tác thay đổi dữ liệu.
+CORS giới hạn theo origin được cấu hình, cho phép gửi cookie và chấp nhận `Content-Type`, `Accept` và `X-CSRF-Token`.
+Xem [`ADR-009`](../decisions/ADR-009-remove-bearer-fallback.md) về quyết định loại bỏ Bearer fallback.

@@ -11,7 +11,6 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, AuthCookieSet
     {
         if (IsSafeMethod(context.Request.Method) ||
             !RequiresAuthorization(context) ||
-            !IsCookieAuthenticated(context) ||
             context.User.Identity?.IsAuthenticated is not true)
         {
             await next(context);
@@ -70,9 +69,6 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, AuthCookieSet
             (metadata?.GetMetadata<IAuthorizeData>() is not null && metadata.GetMetadata<IAllowAnonymous>() is null);
     }
 
-    private static bool IsCookieAuthenticated(HttpContext context)
-        => context.Items.TryGetValue(AuthTokenSelector.CookieAuthenticationItem, out var source) &&
-            source is true;
     //endpoint -> unsafe method -> thuc hien kiem tra request co hop le khong (POST, PUT, PATCH, DELETE)
     //endpoint -> safe method -> Cho bypass middleware 
     private static bool IsSafeMethod(string method)

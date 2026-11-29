@@ -98,9 +98,8 @@ public class AuthController(
         }
 
         var (employeeId, accessJti) = GetIdentity();
-        var cookieAuthenticated = HttpContext.Items[AuthTokenSelector.CookieAuthenticationItem] is true;
         bool revocationCompleted;
-        if (cookieAuthenticated && !string.IsNullOrWhiteSpace(refreshToken))
+        if (!string.IsNullOrWhiteSpace(refreshToken))
         {
             try
             {

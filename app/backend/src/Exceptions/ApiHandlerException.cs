@@ -66,11 +66,6 @@ public sealed class ApiHandlerException(ILogger<ApiHandlerException> logger) : I
             );
         }
 
-        if (statusCode == StatusCodes.Status401Unauthorized)
-        {
-            context.Response.Headers.WWWAuthenticate = "Bearer";
-        }
-
         context.Response.StatusCode = statusCode;
         await context.Response.WriteAsJsonAsync(new
         {

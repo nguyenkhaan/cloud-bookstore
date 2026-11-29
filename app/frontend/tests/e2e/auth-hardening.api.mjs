@@ -531,6 +531,76 @@ test('AUTH-001 login and refresh keep JWTs out of live JSON', async (testCase) =
   assert.equal(refreshBody.user.email, email)
 })
 
+test('ADR-009 mixed credentials use the cookie identity and enforce CSRF', async (testCase) => {
+  const cashier = await client(testCase)
+  const admin = await client(testCase)
+  const cookieSession = await login(cashier, stack.accounts.cashier)
+  const headerSession = await login(admin, stack.accounts.admin)
+  const { cookies } = await admin.storageState()
+  const accessCookie = cookies.find(({ name }) => name === 'cloudbook_access')
+  assert.ok(accessCookie)
+  const headers = { Authorization: `Bearer ${accessCookie.value}` }
+
+  const profile = await cashier.get(profilePath, { headers })
+  expectStatus(profile, 200)
+  assert.notEqual(cookieSession.user.id, headerSession.user.id)
+  assert.equal((await profile.json()).id, cookieSession.user.id)
+
+  const update = await cashier.put(profilePath, { headers, data: { fullName: 'New Name', phone: '0980000058' } })
+  expectStatus(update, 403)
+  assert.equal((await update.json()).code, 'CSRF_TOKEN_INVALID')
+})
+
+test('ADR-009 rejects header credentials without a valid access cookie or revoking the session', async (testCase) => {
+  const signedIn = await client(testCase)
+  const guest = await client(testCase)
+  await login(signedIn, stack.accounts.inventory)
+  const { cookies } = await signedIn.storageState()
+  const accessCookie = cookies.find(({ name }) => name === 'cloudbook_access')
+  assert.ok(accessCookie)
+  const Authorization = `Bearer ${accessCookie.value}`
+
+  for (const [method, path, cookie] of [
+    ['get', profilePath], ['get', `${auth}/session`], ['post', `${auth}/logout`],
+    ['get', profilePath, 'cloudbook_access='], ['get', profilePath, 'cloudbook_access=invalid'],
+    ['post', `${auth}/logout`, 'cloudbook_access=invalid'],
+  ]) {
+    const headers = cookie ? { Authorization, Cookie: cookie } : { Authorization }
+    const response = await guest[method](path, { headers })
+    expectStatus(response, 401)
+    assert.equal(response.headers()['www-authenticate'], undefined)
+    assert.equal(response.headers()['set-cookie'], undefined)
+  }
+  expectStatus(await signedIn.get(`${auth}/session`), 200)
+})
+
+test('ADR-009 live OpenAPI and CORS expose cookie and CSRF only', async (testCase) => {
+  const guest = await client(testCase)
+  const response = await guest.get('/openapi/v1.json')
+  expectStatus(response, 200)
+  const { components, paths } = await response.json()
+  assert.deepEqual(Object.keys(components.securitySchemes).sort(), ['CookieAuth', 'CsrfToken'])
+  assert.equal(components.securitySchemes.CookieAuth.in, 'cookie')
+  assert.equal(components.securitySchemes.CsrfToken.in, 'header')
+  assert.deepEqual(paths[profilePath].get.security, [{ CookieAuth: [] }])
+  assert.deepEqual(paths[profilePath].put.security, [{ CookieAuth: [], CsrfToken: [] }])
+  assert.deepEqual(paths[`${auth}/logout`].post.security, [{ CookieAuth: [], CsrfToken: [] }])
+  assert.deepEqual(paths[`${auth}/login`].post.security ?? [], [])
+
+  const preflight = await guest.fetch(profilePath, {
+    method: 'OPTIONS',
+    headers: {
+      'Access-Control-Request-Method': 'PUT',
+      'Access-Control-Request-Headers': 'content-type,x-csrf-token',
+    },
+  })
+  expectStatus(preflight, 204)
+  assert.equal(preflight.headers()['access-control-allow-origin'], stack.feUrl)
+  const allowedHeaders = preflight.headers()['access-control-allow-headers'].toLowerCase().split(',').map((header) => header.trim())
+  assert.ok(allowedHeaders.includes('x-csrf-token'))
+  assert.ok(!allowedHeaders.includes('authorization'))
+})
+
 test('AC7 running OpenAPI describes every changed auth entrypoint and avatar owner type', async (testCase) => {
   const guest = await client(testCase)
   const response = await guest.get('/openapi/v1.json')

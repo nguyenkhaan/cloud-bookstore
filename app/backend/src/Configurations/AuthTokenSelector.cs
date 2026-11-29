@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 
 namespace backend.src.Configurations;
@@ -11,12 +11,6 @@ public static class AuthTokenSelector
 
     public static AuthTokenSelection Select(HttpRequest request, string accessCookieName)
     {
-        if (AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var authorization) &&
-            string.Equals(authorization.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
-        {
-            return new AuthTokenSelection(false, authorization.Parameter);
-        }
-
         if (request.Cookies.TryGetValue(accessCookieName, out var accessCookie))
         {
             return new AuthTokenSelection(true, accessCookie);
@@ -28,6 +22,34 @@ public static class AuthTokenSelector
         }
 
         return new AuthTokenSelection(false, null);
+    }
+
+    public static Task HandleMessageReceived(MessageReceivedContext context, string accessCookieName)
+    {
+        var selection = Select(context.Request, accessCookieName);
+        if (!selection.AccessCookiePresent)
+        {
+            // Stop the JWT handler from checking the Authorization header.
+            context.NoResult();
+        }
+        else if (string.IsNullOrWhiteSpace(selection.Token))
+        {
+            context.Fail("Access cookie is invalid.");
+        }
+        else
+        {
+            context.HttpContext.Items[CookieAuthenticationItem] = true;
+            context.Token = selection.Token;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public static Task HandleChallenge(JwtBearerChallengeContext context)
+    {
+        context.HandleResponse();
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
     }
 
     private static bool HasCookieNamed(string cookieHeader, string cookieName)

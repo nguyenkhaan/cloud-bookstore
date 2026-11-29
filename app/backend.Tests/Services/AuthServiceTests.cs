@@ -286,11 +286,8 @@ public sealed class AuthServiceTests : IAsyncLifetime
             };
             jwt.Events = new JwtBearerEvents
             {
-                OnMessageReceived = context =>
-                {
-                    context.Token = AuthTokenSelector.Select(context.Request, new AuthCookieSettings().AccessCookieName).Token;
-                    return Task.CompletedTask;
-                },
+                OnMessageReceived = context => AuthTokenSelector.HandleMessageReceived(context, new AuthCookieSettings().AccessCookieName),
+                OnChallenge = AuthTokenSelector.HandleChallenge,
                 OnTokenValidated = context =>
                 {
                     Interlocked.Increment(ref tokenValidationCalls);
@@ -905,7 +902,7 @@ public sealed class AuthServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Logout_without_access_requires_a_known_refresh_cookie_but_still_accepts_bearer()
+    public async Task Logout_without_access_requires_a_known_refresh_cookie_and_rejects_bearer()
     {
         var employeeId = await SeedEmployeeAsync();
         await using var db = new AppDbContext(options);
@@ -925,8 +922,59 @@ public sealed class AuthServiceTests : IAsyncLifetime
         using var bearerRequest = CreateSessionRequest(HttpMethod.Post, "logout", cookies: null, origin: null);
         bearerRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", session.AccessToken);
         using var bearerResponse = await client.SendAsync(bearerRequest);
-        Assert.Equal(HttpStatusCode.NoContent, bearerResponse.StatusCode);
-        Assert.NotNull((await GetDeviceAsync(db, session)).RevokedAt);
+        Assert.Equal(HttpStatusCode.Unauthorized, bearerResponse.StatusCode);
+        Assert.Empty(bearerResponse.Headers.WwwAuthenticate);
+        Assert.False(bearerResponse.Headers.Contains("Set-Cookie"));
+        Assert.Null((await GetDeviceAsync(db, session)).RevokedAt);
+    }
+
+    [Fact]
+    public async Task Mixed_credentials_keep_the_cookie_identity_and_require_csrf()
+    {
+        var cookieEmployee = await SeedEmployeeAsync();
+        const string otherEmail = "other@example.test";
+        var headerEmployee = await SeedEmployeeAsync(address: otherEmail, addRole: false);
+        await using var db = new AppDbContext(options);
+        var service = CreateService(db);
+        var cookieSession = await LoginAsync(service);
+        var headerSession = await service.Login(new LoginRequest(otherEmail, CurrentPassword), UserAgent);
+        await using var app = await StartAuthPipelineAsync();
+        using var client = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+        var cookies = $"cloudbook_access={cookieSession.AccessToken}";
+        using var read = CreateSessionRequest(HttpMethod.Get, "profile", cookies);
+        read.Headers.Authorization = new("Bearer", headerSession.AccessToken);
+        using var readResponse = await client.SendAsync(read);
+        readResponse.EnsureSuccessStatusCode();
+        var profile = await readResponse.Content.ReadFromJsonAsync<EmployeeProfileResponse>();
+        Assert.Equal(cookieEmployee, Assert.IsType<EmployeeProfileResponse>(profile).Id);
+        Assert.NotEqual(headerEmployee, profile.Id);
+
+        using var update = CreateSessionRequest(HttpMethod.Put, "profile", cookies);
+        update.Headers.Authorization = new("Bearer", headerSession.AccessToken);
+        update.Content = JsonContent.Create(new { fullName = "Different Name", phone = "0901234567" });
+        using var updateResponse = await client.SendAsync(update);
+        Assert.Equal(HttpStatusCode.Forbidden, updateResponse.StatusCode);
+        var error = await updateResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(CsrfProtectionMiddleware.CsrfRejectedCode, error.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, "profile")]
+    [InlineData(null, "session")]
+    [InlineData("cloudbook_access=", "profile")]
+    [InlineData("cloudbook_access=invalid", "profile")]
+    public async Task Protected_endpoints_never_use_header_credentials(string? cookies, string path)
+    {
+        await SeedEmployeeAsync();
+        await using var db = new AppDbContext(options);
+        var session = await LoginAsync(CreateService(db));
+        await using var app = await StartAuthPipelineAsync();
+        using var client = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+        using var request = CreateSessionRequest(HttpMethod.Get, path, cookies);
+        request.Headers.Authorization = new("Bearer", session.AccessToken);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(response.Headers.WwwAuthenticate);
     }
 
     private static async Task AssertIncompleteLogoutAsync(HttpResponseMessage response)
@@ -978,14 +1026,8 @@ public sealed class AuthServiceTests : IAsyncLifetime
             };
             jwt.Events = new JwtBearerEvents
             {
-                OnMessageReceived = context =>
-                {
-                    var selection = AuthTokenSelector.Select(context.Request, settings.AccessCookieName);
-                    context.Token = selection.Token;
-                    if (selection.AccessCookiePresent)
-                        context.HttpContext.Items[AuthTokenSelector.CookieAuthenticationItem] = true;
-                    return Task.CompletedTask;
-                },
+                OnMessageReceived = context => AuthTokenSelector.HandleMessageReceived(context, settings.AccessCookieName),
+                OnChallenge = AuthTokenSelector.HandleChallenge,
                 OnTokenValidated = context => context.HttpContext.RequestServices
                     .GetRequiredService<AccessTokenValidation>().ValidateAsync(context),
             };
