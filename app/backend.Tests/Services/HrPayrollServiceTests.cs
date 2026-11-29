@@ -179,6 +179,27 @@ public sealed class HrPayrollServiceTests
     }
 
     [Fact]
+    public async Task Approve_rejects_an_initialized_period_without_employees()
+    {
+        await using var db = CreateDbContext();
+        var roles = SeedRoles(db);
+        var admin = NewEmployee(roles[RoleName.ADMIN], "Admin", "admin@cloud.io", "NV-0001");
+        db.Employees.Add(admin);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        var context = new AuditLogContext(admin.Id, null);
+
+        var initialized = await service.InitializeAsync(admin.Id, "10/2026", context);
+
+        Assert.True(initialized.Exists);
+        Assert.Empty(initialized.Rows);
+        var exception = await Assert.ThrowsAsync<ConflictException>(
+            () => service.ApproveAsync(admin.Id, "10/2026", context));
+        Assert.Equal("Bảng lương chưa có nhân viên. Vui lòng khởi tạo từ chấm công trước khi duyệt.", exception.Message);
+    }
+
+    [Fact]
     public async Task Batch_payout_creates_payments_syncs_work_records_for_reports_and_blocks_double_payout_or_missing_bank_ref()
     {
         await using var db = CreateDbContext();

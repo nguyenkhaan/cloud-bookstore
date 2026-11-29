@@ -10,6 +10,7 @@ import { resolve } from 'node:path'
 
 let server
 let AuthContext
+let PermissionsProvider
 let RoleGuard
 let routesSource
 
@@ -19,6 +20,7 @@ before(async () => {
     server: { hmr: false, middlewareMode: true },
   })
   ;({ AuthContext } = await server.ssrLoadModule('/src/context/AuthProvider.ts'))
+  ;({ PermissionsProvider } = await server.ssrLoadModule('/src/context/PermissionsProvider.tsx'))
   ;({ RoleGuard } = await server.ssrLoadModule('/src/routes/RoleGuard.tsx'))
   routesSource = readFileSync(resolve(import.meta.dirname, '..', 'src', 'routes', 'AppRoutes.tsx'), 'utf8')
 })
@@ -45,9 +47,13 @@ function renderGuard(role, screenId) {
             },
           },
           React.createElement(
-            RoleGuard,
-            { screenId },
-            React.createElement('span', { 'data-testid': 'protected-child' }, 'protected content'),
+            PermissionsProvider,
+            null,
+            React.createElement(
+              RoleGuard,
+              { screenId },
+              React.createElement('span', { 'data-testid': 'protected-child' }, 'protected content'),
+            ),
           ),
         ),
       ),

@@ -130,7 +130,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-ATT-001 | Accepted | Một bản ghi công là một ca/lần làm; một nhân viên có thể có nhiều ca trong một ngày, phân biệt bằng thứ tự ca. |
 | BR-ATT-002 | Accepted | Ca có đủ check-in và check-out mới tính giờ công; thiếu một đầu được ghi nhận là thiếu chấm công. |
 | BR-ATT-003 | Accepted | Mọi sửa chấm công cần lý do, Admin duyệt và lưu giá trị trước/sau. |
-| BR-PAYROLL-001 | Accepted | Lương được ghi nhận và duyệt theo từng ca; không có bảng công hoặc bảng lương theo kỳ trong MVP. |
+| BR-PAYROLL-001 | Superseded by BR-PAYROLL-004 / PDR-009 | Quy tắc MVP lịch sử: lương được ghi nhận và duyệt theo từng ca; không có bảng công hoặc bảng lương theo kỳ. PDR-009 đã mở rộng phạm vi sang bảng lương theo kỳ. |
 | BR-PAYROLL-002 | Accepted | Admin duyệt điều chỉnh lương ca; điều chỉnh thủ công phải có lý do. |
 | BR-PAYROLL-003 | Accepted | Hệ thống chỉ ghi nhận chi lương; không tự động chuyển tiền qua ngân hàng. |
 | BR-HR-004 | Accepted | Admin tạo tài khoản nhân viên trực tiếp; tài khoản bắt đầu ở trạng thái `INVITED` và được kích hoạt bằng liên kết thiết lập mật khẩu dùng một lần gửi qua email. Không dùng whitelist hoặc tự đăng ký (PDR-009). |

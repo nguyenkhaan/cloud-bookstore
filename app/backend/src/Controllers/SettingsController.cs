@@ -19,12 +19,7 @@ public sealed class SettingsController(SystemSettingsService settingsService) : 
     public async Task<ActionResult<IReadOnlyList<string>>> GetMyPermissions(CancellationToken cancellationToken)
     {
         var role = User.FindFirstValue("role");
-        var items = (await settingsService.GetRbacMatrixAsync(cancellationToken)).Items;
-        var granted = items.Where(x => role switch {
-            "ADMIN" => x.AdminAllowed, "CASHIER" => x.CashierAllowed,
-            "INVENTORY_MANAGER" => x.WarehouseAllowed, _ => false
-        }).Select(x => x.PermissionCode).ToArray();
-        return Ok(granted);
+        return Ok(await settingsService.GetGrantedPermissionCodesAsync(role, cancellationToken));
     }
 
     [HttpGet("history/{group}")]

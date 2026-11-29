@@ -215,6 +215,17 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
     #endregion
 
     #region SCR-SYS-03: RBAC Matrix
+    public async Task<IReadOnlyList<string>> GetGrantedPermissionCodesAsync(string? role, CancellationToken cancellationToken = default)
+    {
+        var items = await permissions.GetItemsAsync(cancellationToken);
+        return items.Where(item => role switch {
+            "ADMIN" => item.AdminAllowed,
+            "CASHIER" => item.CashierAllowed,
+            "INVENTORY_MANAGER" => item.WarehouseAllowed,
+            _ => false
+        }).Select(item => item.PermissionCode).ToArray();
+    }
+
     public async Task<RbacMatrixConfigDto> GetRbacMatrixAsync(CancellationToken cancellationToken = default)
     {
         var reason = await dbContext.SystemSettings.AsNoTracking()

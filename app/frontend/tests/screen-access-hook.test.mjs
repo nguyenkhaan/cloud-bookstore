@@ -7,6 +7,7 @@ import { createServer } from 'vite'
 
 let server
 let AuthContext
+let PermissionsProvider
 let useScreenAccess
 let resolveEffectiveScreenAccess
 
@@ -16,6 +17,7 @@ before(async () => {
     server: { hmr: false, middlewareMode: true },
   })
   ;({ AuthContext } = await server.ssrLoadModule('/src/context/AuthProvider.ts'))
+  ;({ PermissionsProvider } = await server.ssrLoadModule('/src/context/PermissionsProvider.tsx'))
   ;({ useScreenAccess } = await server.ssrLoadModule('/src/hooks/useScreenAccess.ts'))
   ;({ resolveEffectiveScreenAccess } = await server.ssrLoadModule('/src/routes/screen-access.policy.ts'))
 })
@@ -46,7 +48,7 @@ function accessMarkup(client, role, screenId, id = 'user-1') {
             isInitializing: false,
           },
         },
-        React.createElement(AccessView),
+        React.createElement(PermissionsProvider, null, React.createElement(AccessView)),
       ),
     ),
   )

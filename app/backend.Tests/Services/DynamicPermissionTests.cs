@@ -18,6 +18,30 @@ namespace backend.Tests.Services;
 public sealed class DynamicPermissionTests
 {
     [Fact]
+    public async Task Granted_permission_codes_return_only_the_codes_for_the_requested_role()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var service = new SystemSettingsService(db, TimeProvider.System, new EphemeralDataProtectionProvider(), new(db));
+
+        var codes = await service.GetGrantedPermissionCodesAsync("CASHIER");
+
+        Assert.DoesNotContain("Settings.UpdateRbacMatrix", codes);
+        Assert.Contains("BookTitles.GetTitles", codes);
+
+        var matrix = await service.GetRbacMatrixAsync();
+        var revoked = matrix.Items
+            .Select(item => item.PermissionCode == "BookTitles.GetTitles"
+                ? item with { CashierAllowed = false }
+                : item)
+            .ToArray();
+        await service.UpdateRbacMatrixAsync(new(revoked, "revoke cashier title listing"), null);
+
+        var updatedCodes = await service.GetGrantedPermissionCodesAsync("CASHIER");
+        Assert.DoesNotContain("BookTitles.GetTitles", updatedCodes);
+    }
+
+    [Fact]
     public async Task Actual_controller_policy_honors_grant_and_revoke_for_existing_session()
     {
         var services = new ServiceCollection().AddLogging();

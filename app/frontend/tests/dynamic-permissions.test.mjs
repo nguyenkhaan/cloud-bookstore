@@ -1,23 +1,42 @@
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-let server, AuthContext, usePermissions, SettingsHistory, ScrSys03RbacMatrix
+let server, AuthContext, PermissionsProvider, usePermissions, SettingsHistory, ScrSys03RbacMatrix
+const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 before(async () => {
   server = await createServer({ appType: 'custom', server: { middlewareMode: true, hmr: false } })
   ;({ AuthContext } = await server.ssrLoadModule('/src/context/AuthProvider.ts'))
+  ;({ PermissionsProvider } = await server.ssrLoadModule('/src/context/PermissionsProvider.tsx'))
   ;({ usePermissions } = await server.ssrLoadModule('/src/hooks/usePermissions.ts'))
   ;({ SettingsHistory } = await server.ssrLoadModule('/src/features/settings/components/SettingsHistory.tsx'))
   ;({ ScrSys03RbacMatrix } = await server.ssrLoadModule('/src/features/settings/components/ScrSys03RbacMatrix.tsx'))
 })
 after(async () => { await server?.close() })
 
+test('permissions polling belongs to the application provider, not each consumer hook', () => {
+  const hookSource = readFileSync(path.join(frontendRoot, 'src', 'hooks', 'usePermissions.ts'), 'utf8')
+  const appSource = readFileSync(path.join(frontendRoot, 'src', 'App.tsx'), 'utf8')
+  const providerPath = path.join(frontendRoot, 'src', 'context', 'PermissionsProvider.tsx')
+
+  assert.equal(existsSync(providerPath), true)
+  assert.doesNotMatch(hookSource, /useQuery/)
+  assert.doesNotMatch(hookSource, /refetchInterval/)
+  assert.match(appSource, /<PermissionsProvider>/)
+  assert.match(readFileSync(providerPath, 'utf8'), /refetchInterval:\s*15_000/)
+  assert.match(readFileSync(providerPath, 'utf8'), /refetchOnWindowFocus:\s*true/)
+})
+
 function render(client, child, role = 'CASHIER') {
   return renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
-    React.createElement(AuthContext.Provider, { value: { session: { authenticated: true, user: { id: `user-${role.toLowerCase()}`, email: 'staff@example.test', roleCode: role } } } }, child)))
+    React.createElement(AuthContext.Provider, { value: { session: { authenticated: true, user: { id: `user-${role.toLowerCase()}`, email: 'staff@example.test', roleCode: role } } } },
+      React.createElement(PermissionsProvider, null, child))))
 }
 
 test('UI grants follow server permissions independently of role defaults and disappear on revoke', () => {

@@ -4,6 +4,8 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 const frontendRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -16,6 +18,7 @@ let hrRoutes
 let payrollService
 let payrollUtils
 let privateClient
+let PayrollTableSection
 
 before(async () => {
   server = await createServer({
@@ -29,8 +32,92 @@ before(async () => {
   payrollUtils = await server.ssrLoadModule(
     '/src/features/hr/hr-payroll.utils.ts',
   )
+  ;({ PayrollTableSection } = await server.ssrLoadModule(
+    '/src/features/hr/components/PayrollTableSection.tsx',
+  ))
   const clientMod = await server.ssrLoadModule('/src/api/client.ts')
   privateClient = clientMod.privateClient
+})
+
+function payrollSummary(overrides = {}) {
+  return {
+    periodKey: '03/2026',
+    payrollCode: 'PAY-202603',
+    periodRangeLabel: '01/03–31/03/2026',
+    attendanceSourceCode: 'ATT-202603',
+    status: 'draft',
+    exists: true,
+    kpi: {
+      totalNetPay: 0,
+      paidAmount: 0,
+      remainingAmount: 0,
+      approvedOtHours: 0,
+      zaloSentCount: 0,
+      totalEmployees: 0,
+      zaloUnsentCount: 0,
+      zaloFailedCount: 0,
+    },
+    rows: [],
+    allRowsCount: 0,
+    paidRowsCount: 0,
+    batches: [],
+    history: [],
+    ...overrides,
+  }
+}
+
+function renderPayrollTable(summary, { isApproving = false, isInitializing = false } = {}) {
+  return renderToStaticMarkup(React.createElement(PayrollTableSection, {
+    summary,
+    periodKey: summary.periodKey,
+    search: '',
+    statusFilter: '',
+    payoutFilter: '',
+    page: 1,
+    selectedIds: [],
+    isInitializing,
+    isApproving,
+    onPeriodChange() {},
+    onSearchChange() {},
+    onStatusFilterChange() {},
+    onPayoutFilterChange() {},
+    onPageChange() {},
+    onToggleSelectRow() {},
+    onToggleSelectAllUnpaid() {},
+    onOpenBreakdown() {},
+    onInitializeFromAttendance() {},
+    onOpenManualAdjust() {},
+    onApprovePayroll() {},
+  }))
+}
+
+function approveButtonTag(html) {
+  const tag = html.match(/<button(?=[^>]*data-testid="hrm05-approve-btn")[^>]*>/)?.[0]
+  assert.ok(tag, 'approval button must be rendered')
+  return tag
+}
+
+test('SCR-HRM-05 renders the approve guard from period existence, allRowsCount, state, and mutation status', () => {
+  const noPeriodHtml = renderPayrollTable(payrollSummary({ exists: false }))
+  assert.match(noPeriodHtml, /Chưa có nhân viên trong kỳ\. Khởi tạo từ bảng công trước khi duyệt\./)
+  assert.match(approveButtonTag(noPeriodHtml), /disabled=""/)
+
+  const initializedEmptyHtml = renderPayrollTable(payrollSummary())
+  assert.match(initializedEmptyHtml, /Chưa có nhân viên trong kỳ\. Khởi tạo từ bảng công trước khi duyệt\./)
+  assert.match(approveButtonTag(initializedEmptyHtml), /disabled=""/)
+
+  const filteredRowsHtml = renderPayrollTable(payrollSummary({ allRowsCount: 1 }))
+  assert.match(filteredRowsHtml, /Không có dòng bảng lương phù hợp với bộ lọc hiện tại\./)
+  assert.doesNotMatch(approveButtonTag(filteredRowsHtml), /disabled=""/)
+
+  for (const options of [
+    { summary: payrollSummary({ allRowsCount: 1, status: 'approved_unpaid' }) },
+    { summary: payrollSummary({ allRowsCount: 1 }), isApproving: true },
+    { summary: payrollSummary({ allRowsCount: 1 }), isInitializing: true },
+  ]) {
+    const html = renderPayrollTable(options.summary, options)
+    assert.match(approveButtonTag(html), /disabled=""/)
+  }
 })
 
 after(async () => {
@@ -96,6 +183,9 @@ test('SCR-HRM-05 routes, API-backed files, and forbidden card guard exist withou
   assert.match(payrollPageSource, /usePayrollBreakdownQuery/)
   assert.match(payrollPageSource, /hrm05-retry-btn/)
   assert.match(tableSectionSource, /hrm05-pending-adjustments/)
+  assert.match(tableSectionSource, /const hasPayrollEntries = summary\.allRowsCount > 0/)
+  assert.match(tableSectionSource, /Chưa có nhân viên trong kỳ\. Khởi tạo từ bảng công trước khi duyệt\./)
+  assert.match(tableSectionSource, /disabled=\{!isDraft \|\| !summary\.exists \|\| !hasPayrollEntries \|\| isApproving \|\| isInitializing\}/)
   assert.match(batchPayoutModalSource, /accept="image\/jpeg,image\/png,image\/webp"/)
   assert.doesNotMatch(batchPayoutModalSource, /20261003|PC-20261003/)
   assert.doesNotMatch(payrollPageSource, /HrModuleTabs/)

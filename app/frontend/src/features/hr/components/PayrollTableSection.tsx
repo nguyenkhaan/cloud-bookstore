@@ -67,6 +67,7 @@ export function PayrollTableSection({
   onApprovePayroll,
 }: PayrollTableSectionProps) {
   const isDraft = summary.status === 'draft'
+  const hasPayrollEntries = summary.allRowsCount > 0
   const canSelectForPayout =
     summary.status === 'approved_unpaid' || summary.status === 'partially_paid'
 
@@ -205,7 +206,9 @@ export function PayrollTableSection({
                   className="py-10 text-center text-xs text-slate-500"
                   colSpan={12}
                 >
-                  Không có dòng bảng lương phù hợp với bộ lọc hiện tại.
+                  {hasPayrollEntries
+                    ? 'Không có dòng bảng lương phù hợp với bộ lọc hiện tại.'
+                    : 'Chưa có nhân viên trong kỳ. Khởi tạo từ bảng công trước khi duyệt.'}
                 </td>
               </tr>
             ) : (
@@ -458,7 +461,7 @@ export function PayrollTableSection({
         <Button
           className="min-h-[44px]"
           data-testid="hrm05-approve-btn"
-          disabled={!isDraft || isApproving}
+          disabled={!isDraft || !summary.exists || !hasPayrollEntries || isApproving || isInitializing}
           onClick={onApprovePayroll}
           type="button"
           variant={isDraft ? 'primary' : 'secondary'}
