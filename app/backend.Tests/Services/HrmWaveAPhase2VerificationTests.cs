@@ -241,15 +241,22 @@ public sealed class HrmWaveAPhase2VerificationTests
         var config = BuildTestConfiguration();
         var email = new RecordingEmailService();
         var tokenService = new TokenService(config);
-        var employeeService = new EmployeeService(db, new AuditLogService(db), email, tokenService);
+        var auditLogService = new AuditLogService(db);
+        var cloudinaryService = new FakeCloudinaryService();
+        var redisService = new RedisService(new HttpClient(), config);
+        var employeeService = new EmployeeService(db, auditLogService, email, tokenService);
         var authService = new AuthService(
             db,
             tokenService,
             new SettingService(config),
             email,
-            new TokenJtiStore(new RedisService(new HttpClient(), config)),
+            new TokenJtiStore(redisService),
             new CsrfTokenService(new InMemoryCsrfStore(), CsrfTokenSigningKey.FromSecret("test-csrf-secret-that-is-long-enough")),
-            config);
+            auditLogService,
+            new UploadIntentService(db, cloudinaryService, auditLogService),
+            cloudinaryService,
+            config,
+            redisService);
 
         var actorId = Guid.NewGuid();
         var created = await employeeService.CreateAsync(

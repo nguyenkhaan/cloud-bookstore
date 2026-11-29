@@ -362,6 +362,8 @@ public sealed class HrmWaveAControllerAuthTests
     private static AuthService CreateAuthService(AppDbContext db, TokenService tokenService, IConfiguration configuration)
     {
         var redisService = new RedisService(new HttpClient(), configuration);
+        var auditLogService = new AuditLogService(db);
+        var cloudinaryService = new FakeCloudinaryService();
         return new AuthService(
             db,
             tokenService,
@@ -369,7 +371,11 @@ public sealed class HrmWaveAControllerAuthTests
             new NoopEmailService(),
             new TokenJtiStore(redisService),
             new CsrfTokenService(new InMemoryCsrfStore(), CsrfTokenSigningKey.FromSecret("test-csrf-secret-that-is-long-enough")),
-            configuration);
+            auditLogService,
+            new UploadIntentService(db, cloudinaryService, auditLogService),
+            cloudinaryService,
+            configuration,
+            redisService);
     }
 
     private sealed class InMemoryCsrfStore : ICsrfTokenStore

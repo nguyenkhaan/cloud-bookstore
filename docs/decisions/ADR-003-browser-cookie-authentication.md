@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (Bearer fallback superseded by [ADR-009](./ADR-009-remove-bearer-fallback.md))
 
 ## Date
 

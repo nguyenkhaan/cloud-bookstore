@@ -7,11 +7,8 @@ using Microsoft.Extensions.Options;
 using backend.src.Exceptions;
 using backend.src.Configurations;
 using backend.src.Infrastructure;
-using backend.src.Models.Enums;
 using backend.src.Scripts;
 using backend.src.Services;
-using backend.src.Bases.Enums;
-using System.IdentityModel.Tokens.Jwt;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -53,7 +50,6 @@ builder.Services.AddCors(options =>
             .WithOrigins(authCookieSettings.AllowedOrigins)
             .WithHeaders(
                 "Content-Type",
-                "Authorization",
                 "Accept",
                 authCookieSettings.CsrfHeaderName
             )
@@ -72,8 +68,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiHandlerException>();
 builder.Services.AddOpenApi(options =>
 {
-    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
-    options.AddOperationTransformer<BearerSecurityOperation>();
+    options.AddDocumentTransformer<CookieSecuritySchemeTransformer>();
+    options.AddOperationTransformer<CookieSecurityOperation>();
 });
 
 builder.Services
@@ -144,91 +140,10 @@ builder.Services
         };
         options.Events = new JwtBearerEvents
         {
-            OnMessageReceived = context =>
-            {
-                var selection = AuthTokenSelector.Select(
-                    context.Request,
-                    authCookieSettings.AccessCookieName);
-                if (selection.AccessCookiePresent)
-                {
-                    context.HttpContext.Items[AuthTokenSelector.CookieAuthenticationItem] = true;
-                    if (string.IsNullOrWhiteSpace(selection.Token))
-                    {
-                        context.Fail("Access cookie is invalid.");
-                        return Task.CompletedTask;
-                    }
-
-                    context.Token = selection.Token;
-                    return Task.CompletedTask;
-                }
-
-                if (!string.IsNullOrWhiteSpace(selection.Token))
-                {
-                    context.Token = selection.Token;
-                }
-
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = async context =>
-            {
-                var jti = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-                if (string.IsNullOrWhiteSpace(jti))
-                {
-                    context.Fail("Token JTI is missing.");
-                    return;
-                }
-                var tokenStore = context.HttpContext.RequestServices.GetRequiredService<TokenJtiStore>();
-                try
-                {
-                    if (!await tokenStore.IsActiveAsync(jti, TokenType.ACCESS, context.HttpContext.RequestAborted))
-                    {
-                        context.Fail("Token has been revoked.");
-                        return;
-                    }
-
-                    var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-                    if (!Guid.TryParse(subject, out var employeeId))
-                    {
-                        context.Fail("Token subject is invalid.");
-                        return;
-                    }
-                    //Getting role name 
-                    var jwtRoleValue = context.Principal?
-                        .FindFirst("role")?
-                        .Value;
-                    var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                    //Lay them va so sanh voi role name ben trong database nua de co the nam duoc ro hon
-                    var employee = await dbContext.Employees
-                        .AsNoTracking()
-                        .Include(employee => employee.Role)
-                        .SingleOrDefaultAsync(item => item.Id == employeeId, context.HttpContext.RequestAborted);
-                    if (employee is null ||
-                        employee.Status != backend.src.Models.Enums.EmployeeStatus.ACTIVE ||
-                        employee.LockoutEndUtc > DateTime.UtcNow)
-                    {
-                        context.Fail("Account is unavailable.");
-                        return;
-                    }
-                    if (!Enum.TryParse<RoleName>(
-                        jwtRoleValue,
-                        ignoreCase: true,
-                        out var jwtRole))
-                    {
-                        context.Fail("Token role is invalid.");
-                        return;
-                    }
-                    if (employee.Role.RoleName != jwtRole)
-                    {
-                        context.Fail("Account role has been changed");
-                        return;
-                    }
-
-                }
-                catch (Exception)
-                {
-                    context.Fail("Token state is unavailable.");
-                }
-            }
+            OnMessageReceived = context => AuthTokenSelector.HandleMessageReceived(context, authCookieSettings.AccessCookieName),
+            OnChallenge = AuthTokenSelector.HandleChallenge,
+            OnTokenValidated = context => context.HttpContext.RequestServices
+                .GetRequiredService<AccessTokenValidation>().ValidateAsync(context)
         };
     });
 builder.Services.AddAuthorization(options => options.AddPolicy(PermissionAttribute.PolicyName,
@@ -274,6 +189,7 @@ builder.Services.AddScoped<BookSeriesService>();
 builder.Services.AddScoped<TitleService>();
 builder.Services.AddScoped<EditionService>();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<AccessTokenValidation>();
 builder.Services.AddScoped<BookCopyService>();
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<CustomerHistoryService>();
