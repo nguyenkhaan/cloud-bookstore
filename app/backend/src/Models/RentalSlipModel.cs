@@ -13,4 +13,5 @@ public class RentalSlipModel
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ActivatedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
+    public long Version { get; set; } = 1;
 }

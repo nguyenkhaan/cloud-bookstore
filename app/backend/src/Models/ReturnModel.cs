@@ -10,4 +10,5 @@ public class ReturnModel
     public DateTime ReturnedAt { get; set; } = DateTime.UtcNow;
     public Guid CreatedBy { get; set; }
     public DateTime? SettledAt { get; set; }
+    public long Version { get; set; } = 1;
 }

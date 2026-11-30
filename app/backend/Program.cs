@@ -294,6 +294,8 @@ builder.Services.AddScoped<TitleService>();
 builder.Services.AddScoped<EditionService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BookCopyService>();
+builder.Services.AddScoped<BookCopyReservationService>();
+builder.Services.AddScoped<PosCommandIdempotencyService>();
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<MembershipService>();

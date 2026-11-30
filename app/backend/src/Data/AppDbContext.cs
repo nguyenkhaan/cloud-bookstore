@@ -28,6 +28,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SaleInvoiceLineModel> SaleInvoiceLines => Set<SaleInvoiceLineModel>();
     public DbSet<RentalSlipModel> RentalSlips => Set<RentalSlipModel>();
     public DbSet<ReturnModel> Returns => Set<ReturnModel>();
+    public DbSet<BookCopyReservationModel> BookCopyReservations => Set<BookCopyReservationModel>();
+    public DbSet<PosCommandIdempotencyModel> PosCommandIdempotencies => Set<PosCommandIdempotencyModel>();
     public DbSet<RentalLineModel> RentalLines => Set<RentalLineModel>();
     public DbSet<RentalExtensionModel> RentalExtensions => Set<RentalExtensionModel>();
     public DbSet<CashSessionModel> CashSessions => Set<CashSessionModel>();
@@ -49,6 +51,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        AdvanceConcurrencyVersions();
         EnsureAuditLogsAreAppendOnly();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
@@ -57,6 +60,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        AdvanceConcurrencyVersions();
         EnsureAuditLogsAreAppendOnly();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
@@ -98,6 +102,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<SaleInvoiceLineModel>().ToTable("sale_invoice_lines");
         modelBuilder.Entity<RentalSlipModel>().ToTable("rental_slips");
         modelBuilder.Entity<ReturnModel>().ToTable("returns");
+        modelBuilder.Entity<BookCopyReservationModel>().ToTable("book_copy_reservations");
+        modelBuilder.Entity<PosCommandIdempotencyModel>().ToTable("pos_command_idempotency");
         modelBuilder.Entity<RentalLineModel>().ToTable("rental_lines");
         modelBuilder.Entity<RentalExtensionModel>().ToTable("rental_extensions");
         modelBuilder.Entity<CashSessionModel>().ToTable("cash_sessions");
@@ -185,6 +191,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         saleInvoice.Property(x => x.DiscountTotal).HasDefaultValue(0L);
         saleInvoice.Property(x => x.TotalPayable).HasDefaultValue(0L);
         saleInvoice.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        saleInvoice.Property(x => x.Version).HasDefaultValue(1L).IsConcurrencyToken();
 
         var saleInvoiceLine = modelBuilder.Entity<SaleInvoiceLineModel>();
         saleInvoiceLine.Property(x => x.DiscountPct).HasPrecision(5, 2).HasDefaultValue(0m);
@@ -194,10 +201,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         var rentalSlip = modelBuilder.Entity<RentalSlipModel>();
         rentalSlip.Property(x => x.Status).HasDefaultValue(RentalSlipStatus.DRAFT);
         rentalSlip.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        rentalSlip.Property(x => x.Version).HasDefaultValue(1L).IsConcurrencyToken();
 
         var bookReturn = modelBuilder.Entity<ReturnModel>();
         bookReturn.Property(x => x.Status).HasDefaultValue(ReturnStatus.DRAFT);
         bookReturn.Property(x => x.ReturnedAt).HasDefaultValueSql("now()");
+        bookReturn.Property(x => x.Version).HasDefaultValue(1L).IsConcurrencyToken();
+
+        var reservation = modelBuilder.Entity<BookCopyReservationModel>();
+        reservation.Property(x => x.Version).HasDefaultValue(1L).IsConcurrencyToken();
+        reservation.Property(x => x.ClaimedAt).HasDefaultValueSql("now()");
+
+        var idempotency = modelBuilder.Entity<PosCommandIdempotencyModel>();
+        idempotency.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
 
         var rentalLine = modelBuilder.Entity<RentalLineModel>();
         rentalLine.Property(x => x.Status).HasDefaultValue(RentalLineStatus.PENDING_DEPOSIT);
@@ -328,6 +344,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Reference<RentalSlipModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
         Reference<ReturnModel, RentalSlipModel, Guid>(modelBuilder, x => x.SlipId);
         Reference<ReturnModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
+        Reference<BookCopyReservationModel, BookCopyModel, Guid>(modelBuilder, x => x.CopyId);
+        Reference<BookCopyReservationModel, EmployeeModel, Guid>(modelBuilder, x => x.ClaimedBy);
+        Reference<PosCommandIdempotencyModel, EmployeeModel, Guid>(modelBuilder, x => x.ActorId);
         Reference<RentalLineModel, RentalSlipModel, Guid>(modelBuilder, x => x.SlipId);
         Reference<RentalLineModel, BookCopyModel, Guid>(modelBuilder, x => x.CopyId);
         Reference<RentalLineModel, ReturnModel, Guid?>(modelBuilder, x => x.ReturnId, false);
@@ -396,6 +415,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<RentalSlipModel>().HasIndex(x => x.SlipNo).IsUnique();
         modelBuilder.Entity<ReturnModel>().HasIndex(x => x.ReturnNo).IsUnique();
         modelBuilder.Entity<ReturnModel>().HasIndex(x => x.SlipId).IsUnique();
+        modelBuilder.Entity<BookCopyReservationModel>().HasKey(x => x.CopyId).HasName("PK_book_copy_reservations");
+        modelBuilder.Entity<BookCopyReservationModel>().HasIndex(x => new { x.OwnerType, x.OwnerId })
+            .HasDatabaseName("ix_book_copy_reservations_owner");
+        modelBuilder.Entity<BookCopyReservationModel>().HasIndex(x => x.ExpiresAt)
+            .HasDatabaseName("ix_book_copy_reservations_expiry");
+        modelBuilder.Entity<PosCommandIdempotencyModel>().HasIndex(x => new { x.ActorId, x.Operation, x.IdempotencyKey })
+            .IsUnique()
+            .HasDatabaseName("UQ_pos_command_idempotency_actor_operation_key");
         modelBuilder.Entity<RentalLineModel>().HasIndex(x => x.CopyId).IsUnique()
             .HasDatabaseName("uq_rental_line_active_copy")
             .HasFilter("\"Status\" IN ('PENDING_DEPOSIT', 'RENTING')");
@@ -441,6 +468,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         EnumAsString(modelBuilder.Entity<PayslipDisputeModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<UploadIntentModel>(), x => x.OwnerType);
         EnumAsString(modelBuilder.Entity<UploadIntentModel>(), x => x.Status);
+        EnumAsString(modelBuilder.Entity<BookCopyReservationModel>(), x => x.OwnerType);
     }
 
     private static void Reference<TDependent, TPrincipal, TKey>(
@@ -471,5 +499,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         if (auditWasChanged)
             throw new InvalidOperationException("Audit logs are append-only and cannot be changed or deleted.");
+    }
+
+    private void AdvanceConcurrencyVersions()
+    {
+        foreach (var entry in ChangeTracker.Entries().Where(entry =>
+                     entry.State == EntityState.Modified &&
+                     entry.Metadata.FindProperty("Version")?.ClrType == typeof(long)))
+        {
+            var version = entry.Property("Version");
+            version.CurrentValue = checked((long)version.OriginalValue! + 1);
+        }
     }
 }

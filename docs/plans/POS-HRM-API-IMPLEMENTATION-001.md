@@ -12,6 +12,7 @@
 
 ## Global Constraints
 
+- The owner identifies production's database source as `DatabaseUrl` in `appsettings.json`; do not substitute `DATABASE_URL`, `ConnectionStrings:DefaultConnection`, seed JSON, or another source when reasoning about production data. This checkout's `Program.cs` and design-time factory currently use `ConnectionStrings:DefaultConnection`, while checked-in `appsettings.json` has no `DatabaseUrl` key. Treat this as an unresolved mismatch; do not infer or print configured values, or run database operations against either setting until resolved. Tests must use explicit disposable local `TEST_POSTGRES_CONNECTION`, never appsettings.
 - `OQ-003`, `OQ-004`, `OQ-006` đã được giải quyết tại `BUSINESS_RULES.md`/`ADR-008`; không hardcode chính sách hư hỏng từ seed. Lịch tuần ngoài phạm vi hiện tại theo PDR-006; các trạng thái ca qua ngày/OT phụ thuộc `OQ-010`.
 - Damage `PenaltyPct`/`CopyStatusAfter` phải đọc từ database lúc tạo quote, rồi snapshot theo revision; thiếu cấu hình thì fail closed. Không dùng `data.json` hoặc model defaults làm nguồn policy. `BR-RENT-002`, `BR-LATE-*`, `BR-LOST-001` còn Proposed: không đưa các ngưỡng/công thức đó vào code.
 - `CopyBarcode` định danh bản vật lý; backend tính tiền VNĐ bằng `long`; frontend không gửi total đã chốt.
@@ -123,7 +124,7 @@ git commit -m "docs: accept POS HRM payment specifications"
 
 **Files:**
 
-- Create: `app/backend/src/Models/BookCopyReservationModel.cs`, `app/backend/src/Services/BookCopyReservationService.cs`, `app/backend/src/Dto/PosDto/CommandDtos.cs`, `app/backend.Tests/Services/BookCopyReservationServiceTests.cs`, `app/backend.IntegrationTests/BookCopyReservationConcurrencyTests.cs`
+- Create: `app/backend/src/Models/{BookCopyReservationModel,PosCommandIdempotencyModel}.cs`, `app/backend/src/Services/{BookCopyReservationService,PosCommandIdempotencyService}.cs`, `app/backend/src/Dto/PosDto/CommandDtos.cs`, `app/backend.Tests/Services/BookCopyReservationServiceTests.cs`, `app/backend.IntegrationTests/BookCopyReservationConcurrencyTests.cs`
 - Modify: `app/backend/src/{Data/AppDbContext.cs,Models/SaleInvoiceModel.cs,Models/RentalSlipModel.cs,Models/ReturnModel.cs}`, `app/backend/Program.cs`
 
 **Interfaces:** Produces `ClaimAsync(...)`, `ReleaseOwnerAsync(ownerId)`, optimistic version and idempotency lookup for later source services. `ExpiresAt = NULL` with `LegacyHold = true` means an existing draft has no accepted expiry and can only be released by explicit resume/cancel.
