@@ -9,12 +9,13 @@
 | BR-GEN-001 | Accepted | Hệ thống chỉ phục vụ một cửa hàng vật lý và người dùng nội bộ. |
 | BR-GEN-002 | Accepted | Khách hàng không có tài khoản hoặc giao diện tự phục vụ. |
 | BR-GEN-003 | Accepted | Mỗi bản sách có một CopyBarcode nội bộ duy nhất. |
-| BR-GEN-004 | Proposed | Chỉ bản ở trạng thái Khả dụng được đưa vào giao dịch bán hoặc thuê mới. |
-| BR-GEN-005 | Proposed | Một bản sách không thể thuộc hai giao dịch đang có hiệu lực cùng lúc. |
-| BR-GEN-006 | Proposed | Dữ liệu tài chính hoàn tất không được sửa/xóa trực tiếp; sửa sai bằng đảo hoặc điều chỉnh. |
+| BR-GEN-004 | Accepted | Chỉ bản ở trạng thái Khả dụng được đưa vào giao dịch bán hoặc thuê mới. |
+| BR-GEN-005 | Accepted | Một bản sách không thể thuộc hai giao dịch đang có hiệu lực cùng lúc. |
+| BR-GEN-006 | Accepted | Dữ liệu tài chính hoàn tất không được sửa/xóa trực tiếp; sửa sai bằng đảo hoặc điều chỉnh. |
 | BR-GEN-007 | Accepted | Chỉ Admin được phê duyệt ngoại lệ nhạy cảm. |
-| BR-GEN-008 | Proposed | Mọi khoản thu/chi phải liên kết với chứng từ nguồn, người thực hiện và thời điểm. |
-| BR-GEN-009 | Proposed | Giá trị bản sách trong công thức cọc/bồi thường là giá bán thực tế, không phải giá bìa. |
+| BR-GEN-008 | Accepted | Mọi khoản thu/chi phải liên kết với chứng từ nguồn, người thực hiện và thời điểm. |
+| BR-GEN-009 | Accepted | Giá trị bản sách trong công thức cọc/bồi thường là giá bán thực tế của chính bản đó, không phải giá bìa; giá bán thực tế được định giá theo tình trạng/mức độ mới của bản sách. |
+| BR-GEN-010 | Accepted | Kết quả tiền tính toán có phần lẻ VNĐ được làm tròn lên VNĐ nguyên trước khi lưu/thu/hoàn. |
 
 ## Danh mục, ấn bản và định danh
 
@@ -64,36 +65,37 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-SALE-001 | Proposed | Hồ sơ khách hàng là tùy chọn đối với giao dịch bán. |
+| BR-SALE-001 | Accepted | Hồ sơ khách hàng là tùy chọn đối với giao dịch bán. |
 | BR-SALE-002 | Accepted | Hạng Bạc giảm 5%, Vàng giảm 10%, Thường không giảm giá bán. |
-| BR-SALE-003 | Proposed | Hóa đơn chỉ hoàn tất sau khi nhận đủ tiền. |
-| BR-SALE-004 | Proposed | Sách đã bán không đổi trả thông thường. |
-| BR-SALE-005 | Proposed | Quét nhầm CopyBarcode chỉ được yêu cầu xử lý trong 24 giờ, cần Admin duyệt và dùng giao dịch đảo. |
+| BR-SALE-003 | Accepted | Hóa đơn chỉ hoàn tất sau khi nhận đủ tiền. |
+| BR-SALE-004 | Accepted | Sách đã bán không đổi trả thông thường. |
+| BR-SALE-005 | Accepted | Quét nhầm CopyBarcode chỉ được yêu cầu xử lý trong 24 giờ, cần Admin duyệt và dùng giao dịch đảo. |
 
 ## Thuê và gia hạn
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-RENT-001 | Proposed | Khách thuê phải có họ tên và số điện thoại. |
+| BR-RENT-001 | Accepted | Khách thuê phải có hồ sơ với họ tên và số điện thoại. |
 | BR-RENT-002 | Proposed | Phiếu có tổng giá trị sách trên 1.000.000 VNĐ yêu cầu CCCD và địa chỉ hiện tại. |
-| BR-RENT-003 | Proposed | Chặn thuê mới khi khách có phiếu quá hạn, nghĩa vụ chưa thanh toán hoặc vượt hạn mức hạng. |
+| BR-RENT-003 | Accepted | Chặn thuê mới khi khách có phiếu quá hạn, nghĩa vụ chưa thanh toán hoặc vượt hạn mức hạng. |
 | BR-RENT-004 | Accepted | Cọc mỗi bản bằng 100% giá bán thực tế và phải được xác nhận đủ trước khi giao sách. |
 | BR-RENT-005 | Accepted | Giảm giá thành viên không áp dụng cho cọc. |
 | BR-RENT-006 | Accepted | Phí thuê và phí gia hạn được tính theo thời gian thực tế, thu khi trả sách. |
 | BR-RENT-007 | Accepted | Chỉ gia hạn khi phiếu còn hạn, tại quầy, tối đa 2 lần và mỗi lần tối đa 7 ngày. |
-| BR-RENT-008 | Proposed | Một phiếu nhiều bản phải trả toàn bộ trong một lần; MVP không trả từng phần. |
+| BR-RENT-008 | Accepted | Một phiếu nhiều bản phải trả toàn bộ trong một lần; MVP không trả từng phần. |
+| BR-RENT-009 | Accepted | Đơn giá là `BookCopy.RentalRate` của từng bản cho mỗi 24 giờ thuê thực tế; phần 24 giờ lẻ tính thành một ngày. Đơn giá và policy được snapshot vào phiếu; mọi kết quả tiền có phần lẻ làm tròn lên theo BR-GEN-010. |
 
 ## Trả sách, quá hạn và hư hỏng
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-RETURN-001 | Proposed | Chỉ quyết toán khi tất cả bản đã quét hoặc được đánh dấu Mất theo quyền phù hợp. |
+| BR-RETURN-001 | Accepted | Chỉ quyết toán khi tất cả bản đã quét hoặc được đánh dấu Mất theo quyền phù hợp. |
 | BR-RETURN-002 | Accepted | Phí thuê, gia hạn, phạt và bồi thường được khấu trừ vào cọc trước khi hoàn phần còn lại. |
-| BR-RETURN-003 | Proposed | Nếu cọc không đủ, phiếu chờ thanh toán bổ sung và chỉ hoàn tất khi nghĩa vụ bằng không. |
+| BR-RETURN-003 | Accepted | Nếu cọc không đủ, phiếu chờ thanh toán bổ sung và chỉ hoàn tất khi nghĩa vụ bằng không. |
 | BR-LATE-001 | Proposed | Có thời gian miễn phạt 2 giờ sau hạn trả. |
 | BR-LATE-002 | Proposed | Sau thời gian miễn phạt, ngày trễ được làm tròn lên. |
 | BR-LATE-003 | Proposed | Phạt quá hạn mỗi ngày bằng 150% đơn giá thuê/ngày và không vượt giá bán thực tế của bản. |
-| BR-DAMAGE-001 | Open | Mức hư hỏng và tỷ lệ bồi thường do cấu hình; cần giải quyết `OQ-004`. |
+| BR-DAMAGE-001 | Accepted | Mức hư hỏng, `PenaltyPct` và `CopyStatusAfter` được truy vấn từ cấu hình `damage_levels` trong database tại thời điểm tạo quote; bồi thường tính theo giá bán thực tế của bản sách và làm tròn lên theo BR-GEN-010. Không hardcode/default từ seed; thiếu cấu hình thì chặn quote. Snapshot các giá trị dùng trong quote/approval/settlement. |
 | BR-LOST-001 | Proposed | Với bản mất, cửa hàng giữ toàn bộ cọc của bản đó và không thu thêm giá trị sách lần hai. |
 
 ## Thành viên
@@ -113,13 +115,14 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-PAY-001 | Proposed | Giao dịch tiền mặt phải liên kết với ca thu ngân đang mở. |
-| BR-PAY-002 | Proposed | Mỗi VietQR có số tiền, mã tham chiếu duy nhất và thời hạn 15 phút. |
-| BR-PAY-003 | Proposed | Chỉ webhook hợp lệ, đúng tham chiếu và đủ số tiền mới hoàn tất chứng từ. |
-| BR-PAY-004 | Proposed | Webhook trùng không tạo giao dịch trùng; sự kiện đến muộn/sai lệch chuyển sang đối soát. |
+| BR-PAY-001 | Accepted | Giao dịch tiền mặt phải liên kết với ca thu ngân đang mở. |
+| BR-PAY-002 | Accepted | Mỗi payment link PayOS có số tiền, mã tham chiếu duy nhất và thời hạn 15 phút; thời hạn được tính bằng server UTC. |
+| BR-PAY-003 | Accepted | Chỉ webhook PayOS có chữ ký hợp lệ hoặc backend sync trực tiếp đã xác minh với PayOS, đúng nguồn/tham chiếu và đủ số tiền mới hoàn tất chứng từ. Return/Cancel URL không phải bằng chứng thanh toán. |
+| BR-PAY-004 | Accepted | Webhook/inbox trùng không tạo giao dịch trùng; sự kiện đến muộn/sai lệch được lưu bền vững và chuyển sang reconciliation có audit. |
 | BR-PAY-005 | Accepted | API ngân hàng không được dùng để tự động chuyển tiền ra. |
-| BR-CASH-001 | Proposed | Số dư lý thuyết = đầu ca + thu tiền mặt − chi tiền mặt ± điều chỉnh được duyệt. |
-| BR-CASH-002 | Proposed | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
+| BR-PAY-006 | Accepted | PayOS chỉ dùng nhận tiền vào cho POS; hoàn tiền, hoàn cọc và chi lương chuyển khoản được thực hiện ngoài hệ thống rồi ghi nhận reference/bằng chứng, không gọi PayOS payout. |
+| BR-CASH-001 | Accepted | Số dư lý thuyết = đầu ca + thu tiền mặt − chi tiền mặt ± điều chỉnh được duyệt. |
+| BR-CASH-002 | Accepted | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
 | BR-CASH-003 | Accepted | Chênh lệch cuối ca cần giải trình; mọi ngoại lệ hoặc điều chỉnh két cần Admin duyệt. |
 
 ## Nhân sự, chấm công và lương
@@ -142,7 +145,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-INT-001 | Accepted | VietQR/webhook, Zalo và Google Books/Open Library là tích hợp thật trong MVP. |
+| BR-INT-001 | Accepted | PayOS payment link/QR và webhook xác thực cho tiền vào, Zalo và Google Books/Open Library là tích hợp thật trong MVP. |
 | BR-INT-002 | Accepted | Khi tích hợp lỗi, dùng fallback tiền mặt, nhập sách thủ công hoặc gửi lại thông báo. |
 | BR-INT-003 | Proposed | Lỗi gửi thông báo không rollback giao dịch nghiệp vụ đã hoàn tất. |
 | BR-CONFIG-001 | Accepted | Thay đổi cấu hình lưu giá trị cũ/mới, người thực hiện, lý do, thời điểm và effectiveAt ngay khi lưu trong cùng lần commit; không ghi secret plaintext (ADR-007, quyết định 2A ngày 2026-11-20). |

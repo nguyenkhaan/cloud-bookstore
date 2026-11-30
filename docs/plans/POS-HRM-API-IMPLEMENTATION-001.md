@@ -4,7 +4,7 @@
 
 **Goal:** Nối API thật cho POS/ca két/HRM; payment làm sau cùng, webhook PayOS hoặc sync xác thực trực tiếp với PayOS xác nhận tiền vào.
 
-**Architecture:** Sale, rental và return được làm theo lát cắt dọc đến `AWAITING_PAYMENT`. Payment là boundary cuối gồm cash ledger, PayOS payment link/webhook, rồi QR UI/UAT. ASP.NET Core là nguồn tính tiền/state/quyền/transaction; React dùng TanStack Query và contract OpenAPI sinh tự động.
+**Architecture:** Sale, rental và return được làm theo lát cắt dọc tới ranh giới payment pending. Source giữ status hiện có; backend chỉ finalize sau khi payment thành công. Payment là boundary cuối gồm cash ledger, PayOS payment link/webhook, rồi QR UI/UAT. ASP.NET Core là nguồn tính tiền/state/quyền/transaction; React dùng TanStack Query và contract OpenAPI sinh tự động.
 
 **Tech Stack:** ASP.NET Core 10, EF Core 10/Npgsql/PostgreSQL, xUnit, React 19, TypeScript, Vite, TanStack Query v5, React Router v7, Bun, PayOS REST/HMAC-SHA256.
 
@@ -12,9 +12,10 @@
 
 ## Global Constraints
 
-- Không code mutation bị ảnh hưởng bởi `OQ-003`, `OQ-004`, `OQ-006`, lịch tuần hoặc lifecycle bảng công trước khi ADR/PDR/rule/spec liên quan là **Accepted**.
+- `OQ-003`, `OQ-004`, `OQ-006` đã được giải quyết tại `BUSINESS_RULES.md`/`ADR-008`; không hardcode chính sách hư hỏng từ seed. Lịch tuần ngoài phạm vi hiện tại theo PDR-006; các trạng thái ca qua ngày/OT phụ thuộc `OQ-010`.
+- Damage `PenaltyPct`/`CopyStatusAfter` phải đọc từ database lúc tạo quote, rồi snapshot theo revision; thiếu cấu hình thì fail closed. Không dùng `data.json` hoặc model defaults làm nguồn policy. `BR-RENT-002`, `BR-LATE-*`, `BR-LOST-001` còn Proposed: không đưa các ngưỡng/công thức đó vào code.
 - `CopyBarcode` định danh bản vật lý; backend tính tiền VNĐ bằng `long`; frontend không gửi total đã chốt.
-- Trước Task 13, mọi chứng từ chỉ đến `AWAITING_PAYMENT`: không UI/API nào tự đặt `SUCCEEDED`.
+- Trước Task 13, không source nào được finalize từ client: sale giữ `DRAFT` khi payment `PENDING`, rental giữ `AWAITING_DEPOSIT`, return settlement ở trạng thái chờ; không UI/API nào tự đặt payment `SUCCEEDED`.
 - Nếu cần simulator cho test, chỉ DI ở Development/test và production fail-closed. Không có endpoint/UI “thanh toán thành công giả”.
 - Command có `Idempotency-Key`, `expectedVersion`, audit actor từ JWT, transaction PostgreSQL và operation permission; contract frontend chỉ sinh qua `bun run generate:api`.
 - Secret PayOS chỉ ở backend secret manager/environment; không có `VITE_*`, response, log, fixture hay Git.
@@ -34,24 +35,25 @@
 Task 0: soạn một SQL migration → Task 1: Accepted SSOT → chốt SQL + user chạy
                                  → PostgreSQL test harness → reservation/idempotency
                                         ├→ lookup → sale → rental → renewal → return
-                                        └→ roster → attendance/payroll bridge
+                                        └→ per-shift attendance read → check-in/out/payroll bridge
 cash-session core → harden buyback/payroll → cash settlement → PayOS adapter → webhook → QR UI/UAT
-settlement/refund → sale reversal; roster → HR request synchronization → attendance period/payroll
+settlement/refund → sale reversal; per-shift attendance read → check-in/out/payroll bridge
 ```
 
-| Khu vực | Chủ thể chính |
-| --- | --- |
-| Shared POS | `BookCopyReservationModel`, `BookCopyReservationService`, `Dto/PosDto` |
-| POS | `CashSessionService`, `SaleService`, `RentalService`, `ReturnService` và controller/DTO riêng |
-| Payment cuối | `PaymentService`, `IPaymentGateway`, `PayOsPaymentGateway`, `PayOsWebhookInboxModel` |
-| Frontend | feature service/hook/type cho shift, sale, rental, return, payment; panel hiện có chỉ là consumer |
-| HRM | `Roster*`, `AttendanceService`; dùng lại `HrRequestService`/`HrPayrollService` |
+| Khu vực      | Chủ thể chính                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| Shared POS    | `BookCopyReservationModel`, `BookCopyReservationService`, `Dto/PosDto`                            |
+| POS           | `CashSessionService`, `SaleService`, `RentalService`, `ReturnService` và controller/DTO riêng |
+| Payment cuối | `PaymentService`, `IPaymentGateway`, `PayOsPaymentGateway`, `PayOsWebhookInboxModel`            |
+| Frontend      | feature service/hook/type cho shift, sale, rental, return, payment; panel hiện có chỉ là consumer   |
+| HRM           | `Roster*`, `AttendanceService`; dùng lại `HrRequestService`/`HrPayrollService`                |
 
 ## Ordered tasks
 
 ### Task 0: Chuẩn bị một SQL migration duy nhất cho toàn bộ kế hoạch
 
 **Files:**
+
 - Create: `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`
 - Create: `app/backend/src/Scripts/ManualSqlMigrationRunner.cs`
 - Modify: `app/backend/Program.cs`
@@ -60,12 +62,12 @@ settlement/refund → sale reversal; roster → HR request synchronization → a
 **Interfaces:** Một script PostgreSQL chứa DDL, constraint/index và backfill thực sự cần cho Tasks 3–17. `dotnet run --no-launch-profile -- --apply-pos-hrm-sql` đọc `ConnectionStrings:DefaultConnection` và chạy đúng script. Script ghi nhận riêng trong `AppManualMigrations`, không sửa `__EFMigrationsHistory`; implementation phải map EF model/snapshot theo schema này và không tạo migration SQL thứ hai.
 **Acceptance:** Runner chỉ nhận cờ cố định, không nhận path SQL tùy ý, không log connection string; chạy thành công trên PostgreSQL tạm dựng từ chuỗi EF hiện có, giữ nguyên draft cũ và dừng an toàn khi có xung đột/lần chạy lại. Người dùng tự áp dụng lên DB đích; agent không chạy DDL trên DB đích.
 
-- [x] Khảo sát EF schema, migration history, query/index hiện có cho reservation, sale/reversal, rental/return, payment/inbox, cash và roster/attendance. Evidence: database cấu hình trong `appsettings.json` ở baseline `20261125190809_AddHrmWaveBPayrollAndPayslips`; có 1 phiếu thuê nháp với 1 dòng `PENDING_DEPOSIT`, 1 phiếu trả nháp chưa gắn dòng, không có payment pending, 1 cash session chưa đóng. Index cash hiện tại đã là unique constant partial index; EF model trong checkout cần được đồng bộ để không làm yếu invariant này. `ReturnModel.ReturnedAt` hiện non-null và mặc định `now()`.
-- [x] Tạo file duy nhất `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`. Các policy tài chính chưa chốt chỉ được lưu thành snapshot/amount do server tính; file không đặt giá thuê, tỷ lệ phạt, làm tròn hoặc quyết định payout.
-- [x] Thêm transaction, advisory lock, lock/statement timeout, baseline guard, cash/copy-conflict preflight; dừng thay vì tự xóa dữ liệu. Backfill draft sale/thuê đang tồn tại vào reservation `LegacyHold` không hết hạn cho tới khi được tiếp tục/hủy rõ ràng. Ghi nhận script trong `AppManualMigrations`, không sửa EF history. Backup trước khi chạy; nếu lỗi trước COMMIT, PostgreSQL rollback toàn transaction.
-- [x] Kiểm thử trên PostgreSQL 17 tạm: dựng đầy đủ baseline bằng toàn bộ chuỗi EF, áp dụng script, kiểm tra version column/return receipt/cash index/manual marker; lần chạy hai bị từ chối. Fixture có copy đang thuê và bán đồng thời bị preflight chặn, transaction rollback sạch; fixture draft thuê được backfill thành legacy hold.
-- [x] Thêm CLI runner dùng connection string backend, không khởi động HTTP server, không log secret; xác nhận command áp dụng script trên DB tạm và exit code 1 khi chạy lại. Lệnh production từ `app/backend`: `dotnet run --no-launch-profile -- --apply-pos-hrm-sql`. Các task triển khai API vẫn phụ thuộc Task 1 Accepted và xác nhận người dùng đã áp dụng script thành công.
-- [x] Ghi rõ quy tắc nếu phát hiện schema thiếu trước khi người dùng chạy: cập nhật **cùng file** và chạy lại kiểm chứng trên database tạm; sau khi đã chạy, không âm thầm sửa file hay tạo migration thứ hai.
+- [X] Khảo sát EF schema, migration history, query/index hiện có cho reservation, sale/reversal, rental/return, payment/inbox, cash và roster/attendance. Evidence: database cấu hình trong `appsettings.json` ở baseline `20261125190809_AddHrmWaveBPayrollAndPayslips`; có 1 phiếu thuê nháp với 1 dòng `PENDING_DEPOSIT`, 1 phiếu trả nháp chưa gắn dòng, không có payment pending, 1 cash session chưa đóng. Index cash hiện tại đã là unique constant partial index; EF model trong checkout cần được đồng bộ để không làm yếu invariant này. `ReturnModel.ReturnedAt` hiện non-null và mặc định `now()`.
+- [X] Tạo file duy nhất `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`. Các policy tài chính chưa chốt chỉ được lưu thành snapshot/amount do server tính; file không đặt giá thuê, tỷ lệ phạt, làm tròn hoặc quyết định payout.
+- [X] Thêm transaction, advisory lock, lock/statement timeout, baseline guard, cash/copy-conflict preflight; dừng thay vì tự xóa dữ liệu. Backfill draft sale/thuê đang tồn tại vào reservation `LegacyHold` không hết hạn cho tới khi được tiếp tục/hủy rõ ràng. Ghi nhận script trong `AppManualMigrations`, không sửa EF history. Backup trước khi chạy; nếu lỗi trước COMMIT, PostgreSQL rollback toàn transaction.
+- [X] Kiểm thử trên PostgreSQL 17 tạm: dựng đầy đủ baseline bằng toàn bộ chuỗi EF, áp dụng script, kiểm tra version column/return receipt/cash index/manual marker; lần chạy hai bị từ chối. Fixture có copy đang thuê và bán đồng thời bị preflight chặn, transaction rollback sạch; fixture draft thuê được backfill thành legacy hold.
+- [X] Thêm CLI runner dùng connection string backend, không khởi động HTTP server, không log secret; xác nhận command áp dụng script trên DB tạm và exit code 1 khi chạy lại. Lệnh production từ `app/backend`: `dotnet run --no-launch-profile -- --apply-pos-hrm-sql`. Các task triển khai API vẫn phụ thuộc Task 1 Accepted và xác nhận người dùng đã áp dụng script thành công.
+- [X] Ghi rõ quy tắc nếu phát hiện schema thiếu trước khi người dùng chạy: cập nhật **cùng file** và chạy lại kiểm chứng trên database tạm; sau khi đã chạy, không âm thầm sửa file hay tạo migration thứ hai.
 
 **Lệnh áp dụng từ thư mục `app/backend` (đọc `ConnectionStrings:DefaultConnection` mà không in connection string):**
 
@@ -76,48 +78,32 @@ dotnet run --no-launch-profile -- --apply-pos-hrm-sql
 ### Task 1: Chốt SSOT, mở P0 và baseline
 
 **Files:**
+
 - Create: `docs/decisions/ADR-008-payos-inbound-payment-link-and-webhook.md`, `docs/specs/PAY-001-007-counter-payment.md`, `docs/specs/CASH-001-005-cash-session.md`, `docs/specs/SALE-001-008-counter-sale.md`, `docs/specs/RENT-001-005-EXT-001-002-counter-rental.md`, `docs/specs/RETURN-001-006-settlement.md`, `docs/specs/SHIFT-001-ATT-001-api-integration.md`
-- Modify: `docs/{OPEN_QUESTIONS,FEATURE}.md`, `docs/requirements/BUSINESS_RULES.md`, `docs/decisions/README.md`, `docs/plans/todo.md`
+- Modify: `docs/{OPEN_QUESTIONS,FEATURE}.md`, `docs/requirements/BUSINESS_RULES.md`, `docs/decisions/README.md`, `docs/plans/{README.md,todo.md}`, `docs/architecture/SYSTEM_CONTEXT.md`, related active design/specs/plans that still treated the resolved P0s or weekly roster as current scope.
 
 **Dependency:** Task 0 supplies the additive schema. Policy-dependent code/mutations remain blocked until the relevant artifacts in this task are Accepted; the user can apply the schema script independently.
 
-**Interfaces:** Produces Accepted state machines for cash, sale, rental, return, roster/attendance and PayOS inbound-only.
-**Acceptance:** Không P0 nào còn chặn task mutation; PayOS Return/Cancel UI-only, webhook authoritative; payout vẫn ngoài scope.
+**Interfaces:** Produces Accepted state machines for cash, sale, rental, return, per-shift attendance and PayOS inbound-only. Weekly roster API/publish is excluded by the user's scope decision and PDR-006.
+**Acceptance:** Không P0 nào còn chặn task mutation; PayOS Return/Cancel UI-only, webhook authoritative; payout vẫn ngoài scope; không triển khai weekly roster hoặc attendance-period lock riêng.
 
-- [ ] Write the decision/spec/rule changes and their Given/When/Then acceptance tests.
-- [ ] Obtain human approval; mark only approved artifacts Accepted, otherwise keep dependent task BLOCKED.
-- [ ] Add `POS-HRM-API-000…017` index rows to `todo.md`.
-- [ ] Verify: `rg -n 'OQ-00[346]' docs && git diff --check`.
-- [ ] Commit:
+**Migration note:** Người dùng đã xác nhận đã chạy SQL Task 0 lên production. Giữ nguyên `hr_rosters`, `hr_shift_slots`, `hr_shift_assignments` và FK đã tạo; không drop, không thêm API/consumer cho weekly roster trong scope hiện tại.
+
+- [X] Write the decision/spec/rule changes and their Given/When/Then acceptance criteria. The user confirmed the 24-hour rental rate rule, round-up to whole VND, database-driven damage policy, PayOS inbound-only and per-shift HR scope.
+- [X] Obtain human approval for the confirmed policies; mark the reviewed ADR/specs Accepted. Leave `BR-RENT-002`, `BR-LATE-*`, `BR-LOST-001` Proposed, and `OQ-005`/`OQ-008`/`OQ-010` as gates for only the affected branches.
+- [X] Add `POS-HRM-API-000…017` index rows to `todo.md`.
+- [X] Verify: `rg -n 'OQ-00[346]' docs && git diff --check`.
+- [X] Commit:
 
 ```bash
 git add docs/decisions docs/specs docs/OPEN_QUESTIONS.md docs/FEATURE.md docs/requirements/BUSINESS_RULES.md docs/plans
 git commit -m "docs: accept POS HRM payment specifications"
 ```
 
-### Task 2: PostgreSQL integration harness and contract preflight
-
-**Files:**
-- Create: `app/backend.IntegrationTests/{backend.IntegrationTests.csproj,PostgresFixture.cs,DatabaseConcurrencyTests.cs}`
-- Modify: `backend.sln`, `app/backend.Tests/backend.Tests.csproj`, `app/frontend/package.json`
-
-**Interfaces:** Produces `PostgresFixture` and `TEST_POSTGRES_CONNECTION` for Tasks 3–16.
-**Acceptance:** DB constraints/locks are tested on PostgreSQL; contract generation fails visibly if OpenAPI is unreachable.
-
-- [ ] Verify fixture connectivity and transaction isolation on real PostgreSQL; add `TwoConcurrentCommands_CommitOnlyOneClaim` after the claim service exists in Task 3.
-- [ ] Add transaction-cleanup fixture and a CI-safe connection-string guard; do not alter production DB config.
-- [ ] Document/run `dotnet test app/backend.IntegrationTests` and `bun run generate:api` preflight.
-- [ ] Verify: focused fixture, `dotnet build backend.sln`, `dotnet test backend.sln`, frontend test/lint/build.
-- [ ] Commit:
-
-```bash
-git add backend.sln app/backend.Tests app/backend.IntegrationTests app/frontend/package.json
-git commit -m "test: add PostgreSQL integration harness for POS workflows"
-```
-
 ### Task 3: Shared reservation, version and idempotency
 
 **Files:**
+
 - Create: `app/backend/src/Models/BookCopyReservationModel.cs`, `app/backend/src/Services/BookCopyReservationService.cs`, `app/backend/src/Dto/PosDto/CommandDtos.cs`, `app/backend.Tests/Services/BookCopyReservationServiceTests.cs`, `app/backend.IntegrationTests/BookCopyReservationConcurrencyTests.cs`
 - Modify: `app/backend/src/{Data/AppDbContext.cs,Models/SaleInvoiceModel.cs,Models/RentalSlipModel.cs,Models/ReturnModel.cs}`, `app/backend/Program.cs`
 
@@ -138,6 +124,7 @@ git commit -m "feat: add shared copy reservation and command concurrency guards"
 ### Task 4: POS lookup and QuickSeriesPicker
 
 **Files:**
+
 - Create: `app/backend/src/{Dto/PosDto/PosLookupDtos.cs,Services/PosLookupService.cs,Controllers/PosLookupController.cs}`, `app/frontend/src/features/pos/pos-lookup.{service,hook,type}.ts`, `app/frontend/tests/pos-lookup.test.mjs`
 - Modify: `app/frontend/src/features/pos/components/{QuickSeriesPickerModal,PosScannerField,PosSalePanel,PosRentalPanel}.tsx`, `app/backend/Program.cs`
 
@@ -158,6 +145,7 @@ git commit -m "feat: connect POS book lookup and series picker"
 ### Task 5: Sale draft and server quote, awaiting payment
 
 **Files:**
+
 - Create: `app/backend/src/{Dto/SaleDto/SaleDtos.cs,Services/SaleService.cs,Controllers/SalesController.cs}`, `app/backend.Tests/Services/SaleServiceTests.cs`, `app/frontend/src/features/pos/sale.{service,hook,type}.ts`, `app/frontend/tests/pos-sale.test.mjs`
 - Modify: `app/backend/src/{Models/SaleInvoiceModel.cs,Models/SaleInvoiceLineModel.cs,Data/AppDbContext.cs}`, `app/frontend/src/features/pos/components/{PosSalePanel,PosPaymentPanel}.tsx`
 
@@ -178,11 +166,14 @@ git commit -m "feat: add POS sale drafts awaiting payment"
 ### Task 6: Rental eligibility, draft and pending deposit
 
 **Files:**
+
 - Create: `app/backend/src/{Dto/RentalDto/RentalDtos.cs,Services/RentalService.cs,Controllers/RentalsController.cs}`, `app/backend.Tests/Services/RentalServiceTests.cs`, `app/frontend/src/features/pos/rental.{service,hook,type}.ts`, `app/frontend/tests/pos-rental.test.mjs`
 - Modify: `app/backend/src/{Models/RentalSlipModel.cs,Models/RentalLineModel.cs,Data/AppDbContext.cs}`, `app/frontend/src/features/pos/components/PosRentalPanel.tsx`
 
 **Interfaces:** Produces eligibility/draft/line/cancel/receipt APIs and frozen pending-deposit source for Task 13.
 **Acceptance:** Eligibility reruns under lock; deposit equals actual selling price with no tier discount; rental stays `AWAITING_DEPOSIT`.
+
+**Policy gate:** `BR-RENT-002` remains Proposed; do not enforce a new ID/address threshold until separately accepted.
 
 - [ ] Write failing overdue/flagged/profile/limit/concurrent/channel/deposit tests.
 - [ ] Implement server command and reservation lifecycle only for policy accepted in Task 1.
@@ -198,6 +189,7 @@ git commit -m "feat: add rental drafts and deposit eligibility"
 ### Task 7: Immutable rental extensions
 
 **Files:**
+
 - Create: `app/backend/src/Dto/RentalDto/RentalExtensionDtos.cs`, `app/backend.Tests/Services/RentalExtensionServiceTests.cs`, `app/frontend/tests/pos-renewal.test.mjs`
 - Modify: `app/backend/src/{Services/RentalService.cs,Controllers/RentalsController.cs,Models/RentalExtensionModel.cs}`, `app/frontend/src/features/pos/{rental.service.ts,rental.hook.ts,rental.type.ts,components/PosRenewalPanel.tsx}`
 
@@ -218,11 +210,12 @@ git commit -m "feat: add POS rental extension workflow"
 ### Task 8: Return intake, assessment and damage approval
 
 **Files:**
+
 - Create: `app/backend/src/{Dto/ReturnDto/ReturnDtos.cs,Services/ReturnService.cs,Controllers/ReturnsController.cs}`, `app/backend.Tests/Services/ReturnServiceTests.cs`, `app/frontend/src/features/pos/return.{service,hook,type}.ts`, `app/frontend/tests/pos-return-assessment.test.mjs`
 - Modify: `app/backend/src/{Models/ReturnModel.cs,Models/RentalLineModel.cs,Models/RentalLineImageModel.cs,Data/AppDbContext.cs,Services/ApprovalServices/DamagePenaltyApprovalService.cs,Controllers/DamagePenaltyApprovalsController.cs}`, `app/frontend/src/features/pos/components/{PosReturnPanel,DamageReviewModal}.tsx`
 
 **Interfaces:** Produces return draft, scan/lost, receive and assessment APIs; hands quote source to Task 9.
-**Acceptance:** `ReturnedAt` is server-recorded only after every line scanned or declared lost; altered assessment invalidates prior quote/approval; no settlement.
+**Acceptance:** `ReceivedAt` is server-recorded only after every line scanned or declared lost; legacy `ReturnedAt` is preserved; altered assessment invalidates prior quote/approval; no settlement.
 
 - [ ] Write failing wrong-slip/duplicate/lost/incomplete/revision/server-time tests.
 - [ ] Implement state machine, upload intent binding, audit and maker-checker repair without breaking existing approval callers.
@@ -238,6 +231,7 @@ git commit -m "feat: add return intake and damage assessment workflow"
 ### Task 9: Return quote states, no payment execution
 
 **Files:**
+
 - Create: `app/backend.Tests/Services/ReturnSettlementQuoteTests.cs`, `app/frontend/tests/pos-return-settlement.test.mjs`
 - Modify: `app/backend/src/{Services/ReturnService.cs,Dto/ReturnDto/ReturnDtos.cs,Controllers/ReturnsController.cs}`, `app/frontend/src/features/pos/{return.service.ts,return.hook.ts,return.type.ts,components/PosReturnPanel.tsx}`
 
@@ -255,37 +249,38 @@ git add app/backend/src app/backend.Tests app/frontend/src app/frontend/tests
 git commit -m "feat: add return settlement quotes awaiting payment"
 ```
 
-### Task 10: Weekly roster API/UI
+### Task 10: Per-shift attendance read API and role scope
 
 **Files:**
-- Create: `app/backend/src/Models/{RosterModel,RosterSlotModel,RosterAssignmentModel}.cs`, `app/backend/src/{Dto/HrDto/RosterDtos.cs,Services/RosterService.cs,Controllers/RostersController.cs}`, `app/backend.Tests/Services/RosterServiceTests.cs`, `app/frontend/src/features/hr/hr-roster.{service,hook,type}.ts`, `app/frontend/tests/hr-roster-api.test.mjs`
-- Modify: `app/backend/src/{Data/AppDbContext.cs}`, `app/backend/Program.cs`, `app/frontend/src/features/hr/{components/WeeklyRoster.tsx,pages/ShiftRecordsPage.tsx}`
 
-**Interfaces:** Produces actor/store scope roster API and publish version.
-**Acceptance:** Admin manages store; non-Admin receives only own schedule; roster never creates a work record/payroll entry.
+- Create: `app/backend/src/{Dto/HrDto/AttendanceDtos.cs,Services/AttendanceService.cs,Controllers/AttendanceController.cs}`, `app/backend.Tests/Services/AttendanceServiceTests.cs`, `app/frontend/src/features/hr/hr-attendance.{service,hook,type}.ts`, `app/frontend/tests/hr-attendance-api.test.mjs`
+- Modify: `app/backend/Program.cs`, `app/frontend/src/features/hr/components/AttendanceTable.tsx`
 
-- [ ] Write failing overlap/inactive/capacity/scope/publish-revision tests.
-- [ ] Implement commands, operation metadata and atomic validation. Integrate approved leave/shift-change review in `HrRequestService` with assignment update in the same transaction; validate conflicts and roll back approval on failure. Test both request types and conflicting assignments.
-- [ ] Generate contract and replace fixture mutation while preserving Figma layout.
-- [ ] Verify focused/full gates and Admin/Cashier/Inventory browser UAT.
+**Interfaces:** Produces server-filtered read models for `EmployeeWorkRecordModel`, attendance summaries and the existing payroll period. Admin may read authorized store scope; non-Admin is restricted to own rows.
+**Acceptance:** Query filters apply before pagination/aggregation/export; weekly roster remains local UI only and no schedule API is introduced.
+
+- [ ] Write failing self/store scope, pagination, summary, export and data-forgery tests.
+- [ ] Implement scoped queries using `EmployeeWorkRecordModel`; no roster, slot or assignment mutations.
+- [ ] Generate contract and connect only attendance reads; keep weekly roster fixture-only.
+- [ ] Verify focused/full gates and Admin/Cashier/Inventory scope checks.
 - [ ] Commit:
 
 ```bash
 git add app/backend/src app/backend.Tests app/frontend/src app/frontend/tests
-git commit -m "feat: connect weekly roster to HRM API"
+git commit -m "feat: connect scoped per-shift attendance reads"
 ```
 
 ### Task 11: Attendance, self scope and payroll bridge
 
 **Files:**
-- Create: `app/backend/src/{Dto/HrDto/AttendanceDtos.cs,Services/AttendanceService.cs,Controllers/AttendanceController.cs}`, `app/backend.Tests/Services/AttendanceServiceTests.cs`, `app/frontend/src/features/hr/hr-attendance.{service,hook,type}.ts`, `app/frontend/tests/hr-attendance-api.test.mjs`
-- Modify: `app/backend/src/{Models/EmployeeWorkRecordModel.cs,Services/HrRequestService.cs,Services/HrPayrollService.cs,Controllers/HrRequestsController.cs,Controllers/HrPayrollController.cs}`, `app/frontend/src/features/hr/components/{IntegratedAttendanceWorkspace,TodayAttendanceCard,AttendanceTable}.tsx`
 
-**Interfaces:** Produces server-clock check-in/out, scoped records/summary; reuses existing approved adjustment/payroll workflows.
-**Acceptance:** Client cannot set time, double punch is blocked, missing endpoint is missing attendance, rejected adjustment never changes payroll inputs.
+- Modify: `app/backend/src/{Models/EmployeeWorkRecordModel.cs,Services/AttendanceService.cs,Services/HrRequestService.cs,Services/HrPayrollService.cs,Controllers/AttendanceController.cs,Controllers/HrRequestsController.cs,Controllers/HrPayrollController.cs}`, `app/backend.Tests/Services/AttendanceServiceTests.cs`, `app/frontend/src/features/hr/{hr-attendance.service.ts,hr-attendance.hook.ts,components/IntegratedAttendanceWorkspace.tsx,components/TodayAttendanceCard.tsx}`, `app/frontend/tests/hr-attendance-api.test.mjs`
 
-- [ ] Write failing scope forgery/double-punch/order/missing-checkout/approved-adjustment/paid-period tests.
-- [ ] Implement with `TimeProvider`, permissions and audit; preserve denied personal-attendance route. Implement approved attendance period lock/unlock, snapshots and unresolved blockers; share period lock/version across `HrRequestService.ReviewAsync`, lock and payroll initialize. Unlock makes draft payroll stale; block edits after approval/payment, and verify legacy backfill without changing settled amounts. Add filtered CSV export and test scope.
+**Interfaces:** Produces server-clock check-in/out and links current per-shift records to the existing payroll period/source workflow; reuses existing approved adjustment/payroll workflows.
+**Acceptance:** Client cannot set time, duplicate punches are idempotent or rejected, missing endpoint is missing attendance, rejected adjustment never changes payroll inputs; no weekly roster or second attendance-period lock lifecycle.
+
+- [ ] Write failing actor-scope forgery/double-punch/order/missing-checkout/approved-adjustment/stale-payroll tests.
+- [ ] Implement server timestamps with `TimeProvider`, permissions and audit; preserve denied personal-attendance route. Reuse the existing payroll period lifecycle; do not create a separate attendance-period lock/unlock. Handle only non-overnight/non-OT calculations until `OQ-010` is accepted; never use client time or assume a fixed shift duration.
 - [ ] Generate contract and replace fixtures with hooks.
 - [ ] Verify attendance/payroll regression, frontend gates and three-role UAT.
 - [ ] Commit:
@@ -298,6 +293,7 @@ git commit -m "feat: connect attendance and payroll source records"
 ### Task 12: Cross-module hardening before payment
 
 **Files:**
+
 - Create: `app/backend.IntegrationTests/PosHrmWorkflowTests.cs`, `app/frontend/tests/pos-hrm-workflow.test.mjs`
 - Modify: `app/backend/src/{Services/CustomerBuybackService.cs,Services/HrPayrollService.cs}`, `app/frontend/src/features/pos/{pos.route.ts,pages/PosWorkspacePage.tsx}`, `app/frontend/src/routes/screen-access.policy.ts`, `docs/plans/todo.md`
 
@@ -318,6 +314,7 @@ git commit -m "test: harden POS HRM workflows before payment integration"
 ### Task 13: Cash session and cash settlement (payment begins here)
 
 **Files:**
+
 - Create: `app/backend/src/Dto/PaymentDto/{CashSessionDtos,PaymentDtos}.cs`, `app/backend/src/Services/{CashSessionService,PaymentService}.cs`, `app/backend/src/Controllers/{CashSessionsController,PaymentsController}.cs`, `app/backend.Tests/Services/{CashSessionServiceTests,PaymentServiceTests}.cs`, `app/frontend/src/features/pos/pos-shift.{service,hook}.ts`, `app/frontend/src/features/pos/payment.{service,hook,type}.ts`, `app/frontend/tests/pos-cash-payment.test.mjs`
 - Modify: `app/backend/src/{Models/CashSessionModel.cs,Models/PaymentModel.cs,Data/AppDbContext.cs}`, `app/backend/Program.cs`, `app/frontend/src/features/pos/components/{CashCountPanel,CashLedgerTable,CloseShiftDialog,PosPaymentPanel}.tsx`, `app/frontend/src/features/pos/pages/PosShiftPage.tsx`
 
@@ -338,6 +335,7 @@ git commit -m "feat: add cash sessions and POS payment settlement"
 ### Task 14: PayOS configuration and payment-link adapter
 
 **Files:**
+
 - Create: `app/backend/src/Configurations/PayOsSettings.cs`, `app/backend/src/Infrastructure/{IPaymentGateway,PayOsPaymentGateway}.cs`, `app/backend.Tests/Infrastructure/PayOsPaymentGatewayTests.cs`
 - Modify: `app/backend/Program.cs, .gitignore`, `app/backend/src/{Models/PaymentModel.cs,Models/Enums/PaymentMethod.cs,Data/AppDbContext.cs,Services/PaymentService.cs,Dto/PaymentDto/PaymentDtos.cs,Controllers/PaymentsController.cs}`
 
@@ -358,6 +356,7 @@ git commit -m "feat: add PayOS payment-link gateway"
 ### Task 15: PayOS webhook inbox and reconciliation
 
 **Files:**
+
 - Create: `app/backend/src/{Models/PayOsWebhookInboxModel.cs,Dto/PaymentDto/PayOsWebhookDtos.cs,Services/PayOsWebhookProcessor.cs,Controllers/PayOsWebhookController.cs}`, `app/backend.Tests/Services/PayOsWebhookProcessorTests.cs`, `app/backend.IntegrationTests/PayOsWebhookConcurrencyTests.cs`
 - Modify: `app/backend/src/{Data/AppDbContext.cs,Services/PaymentService.cs,Controllers/PaymentsController.cs}`, `app/backend/Program.cs`, `docs/guides/payos-local-and-production-runbook.md`
 
@@ -379,6 +378,7 @@ git commit -m "feat: finalize POS payments from verified PayOS webhooks"
 ### Task 16: Customer QR display, Return/Cancel routes and UAT
 
 **Files:**
+
 - Create: `app/frontend/src/features/pos/pages/{PaymentReturnPage,PaymentCancelPage}.tsx`, `app/frontend/src/features/pos/components/PayOsQrCode.tsx`, `app/frontend/tests/pos-payos-ui.test.mjs`
 - Modify: `app/frontend/{package.json,src/routes/AppRoutes.tsx,src/features/pos/components/PosPaymentPanel.tsx,src/features/pos/components/PosCustomerDisplay.tsx,src/features/pos/pages/PosCustomerDisplayPage.tsx,src/features/pos/payment.service.ts,src/features/pos/payment.hook.ts,src/features/pos/payment.type.ts}`, `docs/plans/todo.md`
 
@@ -416,7 +416,7 @@ git commit -m "feat: connect POS QR display to PayOS payment status"
 
 ## Self-review
 
-- **Coverage:** lookup Task 4; sale 5/13/17; rental/extension 6–7/13; return/damage 8–9/13; roster/attendance and period lock 10–11; cash/PayOS 13–16; POS-07/Return UI 16.
+- **Coverage:** lookup Task 4; sale 5/13/17; rental/extension 6–7/13; return/damage 8–9/13; per-shift attendance read/commands/payroll bridge 10–11; cash/PayOS 13–16; POS-07/Return UI 16. Weekly roster and a separate attendance-period lock are out of scope.
 - **Dependency:** Task 3 precedes all copy sources; Task 13 cash-session core precedes Task 12, then Task 13 settlement follows; PayOS follows adapter (14) → webhook (15) → UI/UAT (16).
 - **Open-policy:** Task 1 blocks all mutation tasks until Accepted; this prevents P0 policy guesses.
 - **Out of scope:** customer portal, automatic PayOS payout, UI redesign, voucher, auto staffing, second provider.

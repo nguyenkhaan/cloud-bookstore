@@ -13,6 +13,8 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 
 | ID | Việc | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
+| `POS-HRM-API-PLAN-001` | Kế hoạch thực thi theo design POS/HRM API; payment/PayOS làm sau toàn bộ lát cắt nghiệp vụ | Codex | IN_REVIEW | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md): 18 task theo dependency/file/interface/acceptance. Task 0 và Task 1 hoàn tất; PayOS thật ở Task 14–16. P1 gates: refund `OQ-005`, cash shortfall `OQ-008`, overnight/OT `OQ-010`. Weekly roster và attendance-period lock không thuộc scope. |
+| `POS-HRM-API-DESIGN-001` | Phân tích API cho `SALE-*`, `RENT-*`, `EXT-*`, `RETURN-*`, `CASH-*`, `PAY-*`, `SHIFT-001`, `ATT-*` và liên kết `PAYROLL-*` | Codex | IN_REVIEW | [Design 30/11/2026](../designs/2026-11-30-pos-hrm-api-integration-design.md): đối chiếu source + Figma 10 màn; OQ-003/004/006 đã resolved thành SSOT, PayOS inbound-only; lịch tuần giữ UI/fixture-only theo PDR-006, schema roster đã chạy nên giữ nguyên nhưng không thêm API/consumer. Vẫn Draft/In Review tổng thể; Task 1 là spec/ADR Accepted, chưa triển khai API. |
 | DOC-001 | Duyệt cách dùng `docs/plans/` làm nguồn plan duy nhất | Chưa gán | TODO | — |
 | DOC-002 | Duyệt `OQ-014` làm nguồn cho mục tiêu NFR định lượng | Chưa gán | TODO | — |
 | ADR-002 | Ghi nhận ASP.NET Core là backend chính thức | Chưa gán | DONE | [`ADR-002`](../decisions/ADR-002-aspnet-core-backend.md) |
@@ -136,3 +138,26 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P14-S03` | [Chạy regression](./phase-14-hardening-uat-phat-hanh.md) | Chưa gán | TODO | — |
 | `P14-S04` | [Nghiệm thu tại quầy](./phase-14-hardening-uat-phat-hanh.md) | Chưa gán | TODO | — |
 | `P14-S05` | [Phát hành production](./phase-14-hardening-uat-phat-hanh.md) | Chưa gán | TODO | — |
+
+## POS/HRM API implementation task index
+
+| ID | Việc | Owner | Trạng thái | Evidence / gate |
+| --- | --- | --- | --- | --- |
+| `POS-HRM-API-000` | Task 0 — SQL migration duy nhất và runner | Codex | DONE | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md); người dùng xác nhận đã áp dụng production; giữ schema roster hiện có, không drop. |
+| `POS-HRM-API-001` | Task 1 — SSOT, policy và API baseline | Codex | DONE | Commit `6dd3f7f`; [Specs](../specs/PAY-001-007-counter-payment.md), [cash](../specs/CASH-001-005-cash-session.md), [sale](../specs/SALE-001-008-counter-sale.md), [rental](../specs/RENT-001-005-EXT-001-002-counter-rental.md), [return](../specs/RETURN-001-006-settlement.md), [attendance](../specs/SHIFT-001-ATT-001-api-integration.md); OQ-003/004/006/015 resolved; [ADR-008](../decisions/ADR-008-payos-inbound-payment-link-and-webhook.md). |
+| `POS-HRM-API-002` | Task 2 — PostgreSQL integration harness | Codex | TODO | Chỉ chạy sau khi Task 1 artifacts được ghi nhận; test DB disposable, không dùng production. |
+| `POS-HRM-API-003` | Task 3 — Reservation, version và idempotency | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-3-shared-reservation-version-and-idempotency). |
+| `POS-HRM-API-004` | Task 4 — POS lookup | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-4-pos-lookup-and-quickseriespicker). |
+| `POS-HRM-API-005` | Task 5 — Sale draft và server quote | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-5-sale-draft-and-server-quote-awaiting-payment); refund reversal vẫn gate `OQ-005`. |
+| `POS-HRM-API-006` | Task 6 — Rental eligibility và deposit | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-6-rental-eligibility-draft-and-pending-deposit); `RentalRate`/24h/round-up đã chốt. |
+| `POS-HRM-API-007` | Task 7 — Rental extensions | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-7-immutable-rental-extensions). |
+| `POS-HRM-API-008` | Task 8 — Return intake, assessment, approval | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-8-return-intake-assessment-and-damage-approval); damage policy must query DB, snapshot, and fail closed if missing. |
+| `POS-HRM-API-009` | Task 9 — Return quote/settlement states | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-9-return-quote-states-no-payment-execution); cash shortage/refund branches remain gated by `OQ-008`/`OQ-005`. |
+| `POS-HRM-API-010` | Task 10 — Per-shift attendance reads and scope | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-10-per-shift-attendance-read-api-and-role-scope); no roster API/consumer. |
+| `POS-HRM-API-011` | Task 11 — Check-in/out and payroll bridge | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-11-attendance-self-scope-and-payroll-bridge); no separate attendance-period lock; `OQ-010` gates overnight/OT. |
+| `POS-HRM-API-012` | Task 12 — Cross-module hardening | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-12-cross-module-hardening-before-payment). |
+| `POS-HRM-API-013` | Task 13 — Cash session and settlement | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-13-cash-session-and-cash-settlement-payment-begins-here); `OQ-008` blocks insufficient-balance payout. |
+| `POS-HRM-API-014` | Task 14 — PayOS configuration/link adapter | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-14-payos-configuration-and-payment-link-adapter); ADR-008. |
+| `POS-HRM-API-015` | Task 15 — Webhook inbox/reconciliation | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-15-payos-webhook-inbox-and-reconciliation); durable inbox and signature validation. |
+| `POS-HRM-API-016` | Task 16 — Customer QR display and UAT | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-16-customer-qr-display-returncancel-routes-and-uat). |
+| `POS-HRM-API-017` | Task 17 — SALE-008 reversal | Codex | TODO | [Plan](./POS-HRM-API-IMPLEMENTATION-001.md#task-17-sale-008-reversal-after-paymentrefund); `OQ-005` gates refund completion. |

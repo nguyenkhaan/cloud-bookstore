@@ -9,7 +9,7 @@ Cashier / Thu ngân xem lịch sử mua, thuê–trả, thu mua, vi phạm và n
 ## References
 - Feature: `CUS-003`, `MEMBER-001`, `MEMBER-005`
 - Rules: `BR-GEN-002`, `BR-GEN-008`, `BR-MEMBER-001`–`BR-MEMBER-008`, `BR-RENT-003`, `BR-RETURN-002/003`
-- Decision: `PDR-003`; phụ thuộc `OQ-003`, `OQ-004`, `OQ-011` (chỉ đọc số đã lưu, không tự tính phạt)
+- Decision: `PDR-003`; chỉ đọc số tiền đã lưu, không tự tính lại phí/phạt; báo cáo phân loại thuế vẫn phụ thuộc `OQ-011`.
 - Figma: `SCR-CRM-02` (node `30:25106`)
 
 ## Actors and Permissions

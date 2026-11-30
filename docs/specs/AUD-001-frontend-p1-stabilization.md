@@ -11,7 +11,7 @@ Loại bỏ các lỗi P1 ở frontend làm hỏng build hoặc tạo đầu ra 
 ## References
 
 - Feature IDs: `AUD-001`, `AUTH-004`, `BOOK-005`, `SALE-005`, `RETURN-003`–`RETURN-005`.
-- `docs/OPEN_QUESTIONS.md`: `OQ-003`, `OQ-004`, `OQ-006` là P0; không triển khai nghiệp vụ thuê/trả/thanh toán phụ thuộc các câu hỏi này.
+- POS/HRM Task 1 resolves `OQ-003`, `OQ-004`, and `OQ-006`. This frontend-only spec still excludes sale/return/payment behavior because it has no implementation/API contract in this slice.
 - Audit frontend lần 1, do người dùng cung cấp ngày 2026-11-24.
 
 ## Actors and Permissions
@@ -59,4 +59,4 @@ Loại bỏ các lỗi P1 ở frontend làm hỏng build hoặc tạo đầu ra 
 ## Open Questions
 
 - API đổi mật khẩu, cập nhật hồ sơ và thu hồi phiên thiết bị chưa có trong backend hiện tại; cần contract/spec riêng trước khi bật lại hành vi lưu thật.
-- Sale/return/payment/QR và xử lý hư hỏng không thuộc lát cắt này vì phụ thuộc `OQ-003`, `OQ-004`, `OQ-006` và contract backend.
+- Sale/return/payment/QR và xử lý hư hỏng không thuộc lát cắt này vì contract backend được triển khai ở các POS/HRM API tasks riêng.

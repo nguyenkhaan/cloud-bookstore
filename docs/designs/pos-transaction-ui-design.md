@@ -235,7 +235,7 @@ Mô phỏng lập phiếu thuê cho khách có hồ sơ, quét nhiều bản sá
 - Khách thuê phải có họ tên và số điện thoại trong mock form.
 - Một bản đang bị thuê, đã bán, bị khóa hoặc không khả dụng không được đưa vào danh sách hợp lệ.
 - Phiếu chỉ hiển thị trạng thái `Đang thuê` sau khi fixture chuyển sang `Đã nhận đủ cọc`.
-- Đơn giá, cách làm tròn và phí phát sinh chỉ là fixture hiển thị; không viết công thức nghiệp vụ vì `OQ-003` chưa được giải quyết.
+- Đơn giá và phí trong fixture chỉ để minh họa; API/backend phải dùng `BR-RENT-009` và `BR-GEN-010`, không chép công thức vào frontend.
 
 ### `SCR-POS-04` — Tra cứu & gia hạn phiếu thuê
 
@@ -299,7 +299,7 @@ Mô phỏng quét đủ các bản của phiếu thuê, ghi nhận tình trạng
 - MVP nhận trả toàn bộ phiếu trong một lần; không tạo action trả một phần.
 - Cọc bị khấu trừ trước khi hoàn phần dư.
 - Nếu cọc không đủ, hiển thị trạng thái `Chờ thanh toán bổ sung`, không đánh dấu hoàn tất.
-- Trạng thái hư hỏng và tỷ lệ bồi thường trong fixture phải có chú thích `Minh họa — chờ OQ-004`, không được coi là policy đã chốt.
+- Trạng thái hư hỏng và tỷ lệ bồi thường trong fixture chỉ để minh họa; nghiệp vụ phải truy vấn `damage_levels` từ database theo `BR-DAMAGE-001`, không lấy fixture/seed làm policy.
 
 ### `SCR-POS-07` — Màn hình phụ hướng khách hàng
 
@@ -364,7 +364,7 @@ Bố cục:
 Ràng buộc:
 
 - Copy Figma ghi “Quản lý” được chuẩn hóa thành `Admin` theo `PDR-002`.
-- Mức bồi thường, tỷ lệ và trạng thái kho sau hư hỏng là placeholder vì `OQ-004`/`BR-DAMAGE-001` đang mở.
+- Mức bồi thường, tỷ lệ và trạng thái kho trong fixture là placeholder; runtime query cấu hình database theo `BR-DAMAGE-001`.
 - Không mô phỏng rằng `CASHIER` hoặc `INVENTORY_MANAGER` có thể tự duyệt.
 - Modal phải hiển thị rõ trạng thái `Chờ Admin duyệt` nếu không phê duyệt tại chỗ.
 - Fixture của modal dùng người duyệt hiện tại là `Admin`; không tạo role switch hoặc ma trận quyền giả trong lát cắt mock.
@@ -377,7 +377,7 @@ Fixture cần đủ để trình diễn các trạng thái sau, nhưng không đ
 - phiếu thuê khách hạng Bạc có 2–3 bản;
 - phiếu thuê còn hạn, đã gia hạn 1 lần và bị khóa vì quá hạn;
 - trả đủ bản, trả có quá hạn, cọc dư và cọc thiếu;
-- dòng bản sách bị hỏng với nhãn `Minh họa — chờ OQ-004`;
+- dòng bản sách bị hỏng với nhãn `Minh họa — cấu hình đọc từ database`;
 - VietQR pending và success;
 - modal chọn nhanh có tập đã chọn, thiếu và không khả dụng.
 
@@ -434,9 +434,4 @@ Acceptance chính:
 
 ## Blocker cần giữ nguyên trong giai đoạn mock
 
-Các P0 sau chưa được giải quyết trong [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md):
-
-- `OQ-003`: đơn giá thuê mặc định, phần ngày lẻ và làm tròn tiền.
-- `OQ-004`: mức hư hỏng, tỷ lệ bồi thường và trạng thái bản sách sau xử lý.
-
-Vì vậy, design này chỉ duyệt hình thái, hierarchy, copy và trạng thái giao diện. Trước khi nối logic tính tiền hoặc hoàn tất module nghiệp vụ, cần cập nhật decision/business rule tương ứng rồi lập plan mới.
+`OQ-003` và `OQ-004` đã được giải quyết trong Task 1. Design này vẫn chỉ mô tả hình thái, hierarchy, copy và trạng thái fixture; logic tiền/hư hỏng phải theo spec API được Accepted, truy vấn cấu hình database ở runtime và không dùng fixture làm policy.

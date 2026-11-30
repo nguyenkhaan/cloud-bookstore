@@ -15,7 +15,7 @@
 - Chỉ sửa frontend, test và SSOT liên quan; không sửa backend, database, OpenAPI hoặc `src/contract/api-contract.ts`.
 - Không đổi bố cục, điều hướng hoặc RBAC hiện có.
 - Không mô phỏng completion cho thao tác chưa có API; không xóa input người dùng sau lỗi.
-- Sale, rental, return, payment/QR và damage settlement không thuộc plan vì chưa có contract và bị chặn bởi `OQ-003`, `OQ-004`, `OQ-006`.
+- Sale, rental, return, payment/QR và damage settlement không thuộc plan vì đây là lát cắt frontend-only; contract nghiệp vụ được ghi tại POS/HRM Task 1.
 - Không thêm dependency.
 
 ## Review Focus

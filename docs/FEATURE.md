@@ -92,7 +92,7 @@
 | RENT-002 | Required | Kiểm tra nợ, quá hạn, hạn mức hạng, trạng thái và quyền cho Thuê của từng bản. |
 | RENT-003 | Required | Thu cọc bằng 100% giá bán thực tế của từng bản khi giao sách. |
 | RENT-004 | Required | Chỉ chuyển phiếu sang Đang thuê sau khi xác nhận đủ cọc. |
-| RENT-005 | Required | Tính phí thuê theo thời gian thực tế và thu khi trả sách. |
+| RENT-005 | Required | Tính phí theo `RentalRate` của từng bản trên mỗi 24 giờ thuê thực tế; phần ngày lẻ làm tròn lên một ngày và thu khi trả sách. |
 | EXT-001 | Required | Gia hạn tại quầy khi phiếu còn hạn, tối đa 2 lần, mỗi lần tối đa 7 ngày. |
 | EXT-002 | Required | Không thu phí tại thời điểm gia hạn; cộng phí phát sinh vào quyết toán khi trả. |
 | RETURN-001 | Required | Nhận trả toàn bộ các bản trong phiếu trong một lần; không trả từng phần. |
@@ -100,7 +100,7 @@
 | RETURN-003 | Required | Tính phí thuê, gia hạn, quá hạn, hư hỏng hoặc mất sách. |
 | RETURN-004 | Required | Khấu trừ nghĩa vụ vào cọc; thu thêm nếu thiếu và hoàn phần còn lại nếu dư. |
 | RETURN-005 | Required | Cập nhật trạng thái bản sách và chỉ đóng phiếu khi đã quyết toán xong. |
-| RETURN-006 | Open policy | Áp dụng mức hư hỏng và tỷ lệ bồi thường do hệ thống cấu hình. |
+| RETURN-006 | Required | Đọc mức hư hỏng, tỷ lệ bồi thường và trạng thái bản sách sau xử lý từ cấu hình database; tính trên giá bán thực tế theo tình trạng bản sách, không hardcode/default từ seed. |
 
 ## 7. Khách hàng và thành viên
 
@@ -122,11 +122,11 @@
 | ID | Trạng thái | Chức năng |
 | --- | --- | --- |
 | PAY-001 | Required | Thu/chi tiền mặt và liên kết giao dịch với chứng từ nguồn. |
-| PAY-002 | Required | Sinh VietQR theo số tiền và mã tham chiếu của từng yêu cầu thanh toán. |
-| PAY-003 | Open policy | Xác thực webhook ngân hàng và đối chiếu tham chiếu, số tiền, tài khoản nhận. |
+| PAY-002 | Required | Tạo PayOS payment link/QR theo số tiền và mã tham chiếu duy nhất của từng yêu cầu thanh toán. |
+| PAY-003 | Required | Xác thực chữ ký webhook PayOS và đối chiếu nguồn, tham chiếu, số tiền, tiền tệ và tài khoản nhận. |
 | PAY-004 | Required | Xử lý webhook idempotent; không tạo thanh toán trùng. |
 | PAY-005 | Required | Đưa tiền thiếu/thừa, sai nội dung hoặc đến muộn vào danh sách đối soát. |
-| PAY-006 | Required | API ngân hàng chỉ xác nhận tiền vào; khoản chuyển ra thực hiện bên ngoài. |
+| PAY-006 | Required | PayOS chỉ nhận tiền vào; hoàn tiền, hoàn cọc và chi lương chuyển khoản được thực hiện bên ngoài hệ thống. |
 | PAY-007 | Required | Đóng băng giao dịch thành công; sửa sai bằng giao dịch đảo/điều chỉnh. |
 | CASH-001 | Required | Mở một ca két và ghi nhận tiền đầu ca. |
 | CASH-002 | Required | Liên kết thu/chi tiền mặt với ca két đang mở và tính số dư lý thuyết. |
@@ -139,7 +139,7 @@
 | ID | Trạng thái | Chức năng |
 | --- | --- | --- |
 | EMP-001 | Required | Admin quản lý hồ sơ, tài khoản, vai trò và trạng thái làm việc của nhân viên; tài khoản RootAdmin được bảo vệ (PDR-009). |
-| SHIFT-001 | Required | Ghi nhận từng ca/lần làm với ngày làm, thứ tự ca, check-in và check-out; một nhân viên có thể có nhiều ca trong một ngày. |
+| SHIFT-001 | Required | Ghi nhận từng ca/lần làm với ngày làm, thứ tự ca, check-in và check-out; một nhân viên có thể có nhiều ca trong một ngày. Không bao gồm lập lịch tuần theo PDR-006 hiện hành. |
 | ATT-001 | Required | Ghi nhận trạng thái ca cơ bản: có mặt, đi trễ, vắng, thiếu chấm công hoặc nghỉ. |
 | ATT-002 | Required | Điều chỉnh chấm công cần lý do, Admin duyệt, lưu audit và cập nhật bản ghi công liên quan (PDR-009). |
 | PAYROLL-001 | Required | Tổng hợp công thành bảng lương theo kỳ, có khóa/mở khóa và phê duyệt Admin (PDR-009); lương theo ca vẫn là dữ liệu nguồn. |
@@ -155,7 +155,7 @@
 | NOTIFY-003 | Required | Lưu kênh, mẫu/nội dung, chứng từ, trạng thái, lỗi và số lần thử. |
 | NOTIFY-004 | Open policy | Gửi lại tự động hoặc thủ công khi Zalo/email thất bại. |
 | NOTIFY-005 | Required | Lỗi thông báo không rollback giao dịch nghiệp vụ đã hoàn tất. |
-| INTEGRATION-001 | Required | Tích hợp thật VietQR/webhook ngân hàng trong MVP. |
+| INTEGRATION-001 | Required | Tích hợp thật PayOS payment link/QR và webhook xác thực cho tiền vào trong MVP. |
 | INTEGRATION-002 | Required | Tích hợp thật Zalo trong MVP. |
 | INTEGRATION-003 | Required | Tích hợp thật Google Books/Open Library trong MVP. |
 | INTEGRATION-004 | Required | Có fallback: tiền mặt, nhập sách thủ công và gửi lại thông báo. |

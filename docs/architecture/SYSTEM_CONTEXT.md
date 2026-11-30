@@ -45,7 +45,7 @@ flowchart LR
 ## Ranh giới chưa quyết định
 
 - Cơ chế authentication/session (`OQ-002`).
-- Nhà cung cấp và hợp đồng API cụ thể (`OQ-006`, `OQ-007`).
+- PayOS inbound payment contract is recorded in `ADR-008`; Zalo provider/template/retry remains open at `OQ-007`.
 - Hạ tầng triển khai, job scheduler, queue và storage cho file báo cáo.
 
 Các nội dung còn lại phải có ADR trước khi trở thành ràng buộc triển khai.

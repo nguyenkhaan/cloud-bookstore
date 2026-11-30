@@ -18,7 +18,7 @@ Triển khai hệ thống theo các lát cắt chạy được, gồm dữ liệ
 | `ADR-001` — PostgreSQL | Accepted | Áp dụng từ Phase 01. |
 | [`ADR-002`](../decisions/ADR-002-aspnet-core-backend.md) — ASP.NET Core | Accepted | Là backend chính thức; lệnh backend chuẩn có hiệu lực. |
 | `ADR-003` — Xác thực | Chưa tạo; chờ `OQ-002` | Chặn Phase 02. |
-| `ADR-004` — Hợp đồng tích hợp | Chưa tạo; chờ `OQ-006`, `OQ-007` | Chặn VietQR/webhook và Zalo. |
+| [`ADR-008`](../decisions/ADR-008-payos-inbound-payment-link-and-webhook.md) — PayOS inbound | Accepted | PayOS tiền vào theo POS/HRM; Zalo tiếp tục theo `OQ-007`. |
 | `PDR-001`–`PDR-007` | Accepted | Là ranh giới sản phẩm cho mọi phase. |
 
 ## Risks and Mitigations
@@ -35,10 +35,10 @@ Triển khai hệ thống theo các lát cắt chạy được, gồm dữ liệ
 
 ## Open Questions
 
-| ID | Mức chặn | Owner cần xác nhận | Phase bị ảnh hưởng |
+| ID | Mức chặn | Owner / quyết định | Phase bị ảnh hưởng |
 | --- | --- | --- | --- |
 | `OQ-002` | P0 | Tech Lead/Product Owner | 02 |
-| `OQ-003`, `OQ-004`, `OQ-006` | P0 | Product Owner/Kế toán/Tech Lead | 06, 08–09 |
+| `OQ-003`, `OQ-004`, `OQ-006` | Resolved | RentalRate/24h and round-up in `BR-RENT-009`/`BR-GEN-010`; damage policy reads current DB configuration in `BR-DAMAGE-001`; PayOS inbound in `ADR-008` | POS-API Task 1 |
 | `OQ-005`, `OQ-008`, `OQ-009`, `OQ-011` | P1 | Product Owner/Kế toán | 05–06, 09, 13 |
 | `OQ-007`, `OQ-010`, `OQ-014` | P1 | Product Owner/Tech Lead | 11–14 |
 | `OQ-012`, `OQ-013` | P2 | Product Owner/Kế toán | 04, 13 |
