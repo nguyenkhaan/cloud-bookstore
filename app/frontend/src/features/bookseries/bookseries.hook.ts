@@ -20,10 +20,11 @@ function useInvalidateBookSeries() {
   return () => queryClient.invalidateQueries({ queryKey: bookSeriesKeys.all })
 }
 
-export function useBookSeriesListQuery(params: BookSeriesListParams = {}) {
+export function useBookSeriesListQuery(params: BookSeriesListParams = {}, enabled = true) {
   return useQuery({
     queryKey: bookSeriesKeys.list(params),
     queryFn: () => getBookSeriesList(params),
+    enabled,
   })
 }
 

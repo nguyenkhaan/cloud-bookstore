@@ -6442,6 +6442,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pos/series/{seriesId}/picker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    mode?: string;
+                };
+                header?: never;
+                path: {
+                    seriesId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PosSeriesPickerResponse"];
+                        "application/json": components["schemas"]["PosSeriesPickerResponse"];
+                        "text/json": components["schemas"]["PosSeriesPickerResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/overview": {
         parameters: {
             query?: never;
@@ -10443,6 +10506,36 @@ export interface components {
         PayslipPeriodOptionDto: {
             periodKey: string;
             paid: boolean;
+        };
+        PosSeriesPickerCopy: {
+            copyBarcode: string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** Format: int64 */
+            sellingPrice: number;
+        };
+        PosSeriesPickerEdition: {
+            /** Format: uuid */
+            editionId: string;
+            isbn: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            /** Format: int64 */
+            coverPrice: number;
+            availableCopies: components["schemas"]["PosSeriesPickerCopy"][];
+        };
+        PosSeriesPickerResponse: {
+            /** Format: uuid */
+            seriesId: string;
+            seriesName: string;
+            titles: components["schemas"]["PosSeriesPickerTitle"][];
+        };
+        PosSeriesPickerTitle: {
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            editions: components["schemas"]["PosSeriesPickerEdition"][];
         };
         ProblemDetails: {
             type?: null | string;

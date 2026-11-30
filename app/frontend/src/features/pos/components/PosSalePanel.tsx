@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Trash2, UserRound } from 'lucide-react'
 import { Badge, Button, Card } from '@/components/common'
-import { copyFixtures, guestCustomer, memberCustomer, saleFixture } from '../pos-transaction.fixture'
+import { guestCustomer, memberCustomer, saleFixture } from '../pos-transaction.fixture'
 import type { PaymentMethod, PaymentStatus, QuickSeriesFixture, SaleLineFixture } from '../pos-transaction.type'
 import { formatVnd, sumBy } from '../pos-transaction.utils'
 import { PosPaymentPanel } from './PosPaymentPanel'
 import { PosScannerField } from './PosScannerField'
+import { getPosCopyByBarcode } from '../pos-lookup.service'
 
 interface PosSalePanelProps {
   quickPickerPreview?: QuickSeriesFixture
@@ -28,12 +29,24 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker }: PosSaleP
   const discount = subtotal - total
   const statusMessage = customer ? `Hạng ${customer.tier} · Giảm ${customer.discountRate}% trên giá bán` : 'Khách vãng lai · Không bắt buộc tạo hồ sơ'
 
-  const addCopy = (barcode: string) => {
-    const copy = copyFixtures.find((item) => item.copyBarcode === barcode)
-    if (!copy) return `Không tìm thấy bản sách ${barcode}.`
+  const addCopy = async (barcode: string) => {
+    const copy = await getPosCopyByBarcode(barcode)
     if (lines.some((line) => line.copyBarcode === barcode)) return 'Bản sách đã có trong giỏ hàng.'
-    if (copy.status !== 'AVAILABLE' || !['BOTH', 'SALE_ONLY'].includes(copy.availability)) return 'Bản sách không khả dụng cho kênh bán.'
-    setLines((current) => [...current, { ...copy, discountRate, lineTotal: getLineTotal(copy.actualSellingPrice, discountRate) }])
+    if (copy.status !== 'AVAILABLE' || !['BOTH', 'SALE_ONLY'].includes(copy.availability) || copy.sellingPrice == null) return 'Bản sách không khả dụng cho kênh bán.'
+    const line: SaleLineFixture = {
+      copyBarcode: copy.copyBarcode,
+      title: copy.titleName,
+      volume: copy.volumeLabel ?? copy.editionStatement ?? 'Ấn bản',
+      grade: copy.conditionGrade,
+      actualSellingPrice: copy.sellingPrice,
+      coverPrice: copy.coverPrice,
+      rentalRatePerDay: copy.rentalRate ?? 0,
+      availability: copy.availability,
+      status: copy.status,
+      discountRate,
+      lineTotal: getLineTotal(copy.sellingPrice, discountRate),
+    }
+    setLines((current) => [...current, line])
     return undefined
   }
 
