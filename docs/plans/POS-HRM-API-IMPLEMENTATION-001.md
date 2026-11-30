@@ -130,10 +130,10 @@ git commit -m "docs: accept POS HRM payment specifications"
 **Interfaces:** Produces `ClaimAsync(...)`, `ReleaseOwnerAsync(ownerId)`, optimistic version and idempotency lookup for later source services. `ExpiresAt = NULL` with `LegacyHold = true` means an existing draft has no accepted expiry and can only be released by explicit resume/cancel.
 **Acceptance:** One active claim per copy over sale+rental, deterministic locking, cancellation/expiry releases atomically, key+different payload returns 409. A pending PayOS link prevents release until provider cancellation/expiry is confirmed; late paid events enter reconciliation.
 
-- [ ] Write failing duplicate/cross-channel/expiry/idempotency PostgreSQL tests; add PayOS cancel/expiry versus webhook race tests in Tasks 14–15.
-- [ ] Map EF models to the single SQL schema from Task 0; report bad legacy rows and never delete history. Do not create another migration.
-- [ ] Implement source-owned claim/release service and DI registration.
-- [ ] Verify focused + integration test, migration on disposable database, backend gates.
+- [x] Write duplicate/cross-channel/expiry/idempotency PostgreSQL tests; PayOS cancel/expiry versus webhook race tests remain in Tasks 14–15.
+- [x] Map EF models to the single SQL schema from Task 0; preserve legacy history and create no additional migration.
+- [x] Implement source-owned claim/release service, optimistic versions, idempotency and DI registration.
+- [x] Verify focused unit test (1/1), PostgreSQL 17 integration tests (5/5), single SQL migration on disposable DB, backend build (0 warnings/errors), and `git diff --check`.
 - [ ] Commit:
 
 ```bash
@@ -151,10 +151,10 @@ git commit -m "feat: add shared copy reservation and command concurrency guards"
 **Interfaces:** Produces `GET /api/pos/series/{seriesId}/picker?mode=sale|buyback`; GET previews availability but never creates reservation.
 **Acceptance:** Sale needs available `CopyBarcode`; buyback retains edition flow; no cost-price leak.
 
-- [ ] Write failing tests for BOTH/SALE_ONLY, edition ambiguity, missing barcode and context mix-up.
-- [ ] Implement lookup projection and permission checks.
-- [ ] Generate contract; bind query hooks to picker/scanner and remove lookup fixtures only.
-- [ ] Verify focused tests, full gates and keyboard/responsive smoke.
+- [x] Cover BOTH/SALE_ONLY, same-ISBN edition ambiguity, missing sale barcode, and buyback edition selection in focused service tests.
+- [x] Implement server lookup projection and staff permission checks; sale responses contain only available sale-channel CopyBarcode and never cost price.
+- [x] Generate the contract and bind the picker and sale scanner to live API lookups; leave transaction and buyback execution fixtures for their later tasks.
+- [ ] Verify full gates and keyboard/responsive smoke. Backend build and focused tests pass; frontend build/lint pass, while the full frontend suite has an unrelated existing HR attendance structure-test failure.
 - [ ] Commit:
 
 ```bash

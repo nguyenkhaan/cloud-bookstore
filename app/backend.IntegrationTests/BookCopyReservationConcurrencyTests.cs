@@ -8,6 +8,7 @@ using Xunit;
 
 namespace backend.IntegrationTests;
 
+[Collection("Book copy reservation tests")]
 public sealed class BookCopyReservationConcurrencyTests
 {
     [PostgresFact]
@@ -147,7 +148,9 @@ public sealed class BookCopyReservationConcurrencyTests
     private static async Task<SeededCopy> SeedAsync()
     {
         await using var db = CreateDbContext();
-        var role = new RoleModel { RoleName = RoleName.CASHIER };
+        var role = await db.Roles.SingleOrDefaultAsync(x => x.RoleName == RoleName.CASHIER);
+        var addRole = role is null;
+        role ??= new RoleModel { RoleName = RoleName.CASHIER };
         var employee = new EmployeeModel
         {
             RoleId = role.Id,
@@ -185,7 +188,9 @@ public sealed class BookCopyReservationConcurrencyTests
             RentalRate = 100
         };
 
-        db.AddRange(role, employee, series, title, edition, receipt, receiptLine, copy);
+        if (addRole)
+            db.Roles.Add(role);
+        db.AddRange(employee, series, title, edition, receipt, receiptLine, copy);
         await db.SaveChangesAsync();
         return new SeededCopy(copy.Id, employee.Id);
     }
@@ -193,7 +198,14 @@ public sealed class BookCopyReservationConcurrencyTests
     private static async Task<SaleInvoiceModel> CreateSaleInvoiceAsync(SeededCopy seeded)
     {
         await using var db = CreateDbContext();
-        var cashSession = new CashSessionModel { OpenedBy = seeded.EmployeeId, OpeningBalance = 0 };
+        var cashSession = new CashSessionModel
+        {
+            OpenedBy = seeded.EmployeeId,
+            OpeningBalance = 0,
+            Status = CashSessionStatus.CLOSED,
+            ClosedBy = seeded.EmployeeId,
+            ClosedAt = DateTime.UtcNow
+        };
         var invoice = new SaleInvoiceModel { CashSessionId = cashSession.Id, CreatedBy = seeded.EmployeeId };
         db.AddRange(cashSession, invoice);
         await db.SaveChangesAsync();
@@ -220,3 +232,6 @@ public sealed class BookCopyReservationConcurrencyTests
 
     private sealed record SeededCopy(Guid CopyId, Guid EmployeeId);
 }
+
+[CollectionDefinition("Book copy reservation tests", DisableParallelization = true)]
+public sealed class BookCopyReservationTestCollection;
