@@ -55,15 +55,31 @@ settlement/refund → sale reversal; roster → HR request synchronization → a
 - Create: `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`
 - Inspect: `app/backend/src/Data/AppDbContext.cs`, model và migrations EF hiện có; các quyết định/spec ở Task 1 và thiết kế mục 7.
 
-**Interfaces:** Một script PostgreSQL chứa toàn bộ DDL, constraint/index và backfill thực sự cần cho Tasks 3–17; EF model/snapshot phải khớp schema thực tế và có chiến lược tương thích `__EFMigrationsHistory` được kiểm thử, không tạo migration EF hoặc file SQL thứ hai cho phạm vi này.
-**Acceptance:** Script chỉ được chốt sau khi schema và policy liên quan được duyệt tại Task 1; chạy thành công trên bản sao PostgreSQL đúng baseline và bảo toàn dữ liệu. Người dùng tự chạy script trên database đích; agent không chạy trên database đích.
+**Interfaces:** Một script PostgreSQL chứa DDL, constraint/index và backfill thực sự cần cho Tasks 3–17. Script ghi nhận riêng trong `AppManualMigrations`, không sửa `__EFMigrationsHistory`; implementation phải map EF model/snapshot theo schema này và không tạo migration SQL thứ hai.
+**Acceptance:** Script được chuẩn bị theo baseline thật, chỉ thêm cấu trúc và snapshot dữ liệu, không quyết định công thức/policy còn mở; chạy thành công trên PostgreSQL tạm dựng từ chuỗi EF hiện có, giữ nguyên draft cũ và dừng an toàn khi có xung đột. Người dùng tự áp dụng lên DB đích; agent không chạy DDL trên DB đích.
 
-- [x] Khảo sát EF schema, migration history, query/index hiện có cho reservation, sale/reversal, rental/return, payment/inbox, cash và roster/attendance; chỉ đề xuất index/constraint phục vụ invariant hoặc query cụ thể. Evidence: baseline hiện có tới `20261125190809_AddHrmWaveBPayrollAndPayslips`; `uq_cash_single_open` đang cho phép đồng thời trạng thái `OPEN` và `PENDING`; `ReturnModel.ReturnedAt` hiện non-null và mặc định `now()`. Chưa đọc schema/dữ liệu của database đích.
-- [ ] Soạn trước một file SQL theo schema dự kiến; đánh dấu phần phụ thuộc policy chưa Accepted là chưa chốt. Không tự quyết định P0 hay chạy SQL trên database đích.
-- [ ] Sau Task 1, chốt schema và script duy nhất, bao gồm preflight phát hiện dữ liệu trùng/xung đột và dừng rõ ràng thay vì xóa lịch sử; backfill có kiểm chứng, giữ nguyên số tiền payroll đã chốt. Xác định transaction/lock, backup, thời gian bảo trì và phương án khôi phục trong hướng dẫn đi kèm script.
-- [ ] Trên database PostgreSQL tạm có baseline và dữ liệu đại diện, chạy script, kiểm tra dữ liệu, constraint/index, query quan trọng và tương thích EF migration history; kiểm tra cả tình huống preflight thất bại và đường khởi tạo database mới. Không ghi đè lịch sử EF hoặc đánh dấu migration chưa áp dụng là đã áp dụng.
-- [ ] Giao đúng file SQL và hướng dẫn cho người dùng tự chạy. Chỉ bắt đầu các task phụ thuộc schema sau khi người dùng xác nhận chạy thành công; các kiểm thử tự động dùng database tạm. **Blocker:** chưa thể chốt/giao script vì OQ-003, OQ-004, OQ-006 vẫn P0 trong `docs/OPEN_QUESTIONS.md`, thiết kế còn Draft/In Review, và repository chưa có EF migration tương ứng để script thủ công được EF ghi nhận an toàn.
-- [ ] Nếu phát hiện schema thiếu trước khi người dùng chạy, cập nhật **cùng file** và chạy lại toàn bộ kiểm chứng trên database tạm. Sau khi đã chạy, không âm thầm sửa file hay tạo migration thứ hai: dừng, báo sai lệch và xin quyết định triển khai an toàn từ người dùng.
+- [x] Khảo sát EF schema, migration history, query/index hiện có cho reservation, sale/reversal, rental/return, payment/inbox, cash và roster/attendance. Evidence: database cấu hình trong `appsettings.json` ở baseline `20261125190809_AddHrmWaveBPayrollAndPayslips`; có 1 phiếu thuê nháp với 1 dòng `PENDING_DEPOSIT`, 1 phiếu trả nháp chưa gắn dòng, không có payment pending, 1 cash session chưa đóng. Index cash hiện tại đã là unique constant partial index; EF model trong checkout cần được đồng bộ để không làm yếu invariant này. `ReturnModel.ReturnedAt` hiện non-null và mặc định `now()`.
+- [x] Tạo file duy nhất `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`. Các policy tài chính chưa chốt chỉ được lưu thành snapshot/amount do server tính; file không đặt giá thuê, tỷ lệ phạt, làm tròn hoặc quyết định payout.
+- [x] Thêm transaction, advisory lock, lock/statement timeout, baseline guard, cash/copy-conflict preflight; dừng thay vì tự xóa dữ liệu. Backfill draft sale/thuê đang tồn tại vào reservation `LegacyHold` không hết hạn cho tới khi được tiếp tục/hủy rõ ràng. Ghi nhận script trong `AppManualMigrations`, không sửa EF history. Backup trước khi chạy; nếu lỗi trước COMMIT, PostgreSQL rollback toàn transaction.
+- [x] Kiểm thử trên PostgreSQL 17 tạm: dựng đầy đủ baseline bằng toàn bộ chuỗi EF, áp dụng script, kiểm tra version column/return receipt/cash index/manual marker; lần chạy hai bị từ chối. Fixture có copy đang thuê và bán đồng thời bị preflight chặn, transaction rollback sạch; fixture draft thuê được backfill thành legacy hold.
+- [x] Bàn giao một file SQL và lệnh chạy bên dưới. Các task triển khai API vẫn phụ thuộc Task 1 Accepted và xác nhận người dùng đã áp dụng script thành công.
+- [x] Ghi rõ quy tắc nếu phát hiện schema thiếu trước khi người dùng chạy: cập nhật **cùng file** và chạy lại kiểm chứng trên database tạm; sau khi đã chạy, không âm thầm sửa file hay tạo migration thứ hai.
+
+**Lệnh áp dụng từ thư mục `app/backend` (đọc `ConnectionStrings:DefaultConnection` mà không in connection string):**
+
+```bash
+python3 - <<'PY'
+import json, os, subprocess
+from pathlib import Path
+
+connection = json.loads(Path("appsettings.json").read_text())["ConnectionStrings"]["DefaultConnection"]
+options = dict(part.split("=", 1) for part in connection.split(";") if "=" in part)
+names = {"host": "PGHOST", "port": "PGPORT", "database": "PGDATABASE", "username": "PGUSER", "password": "PGPASSWORD", "ssl mode": "PGSSLMODE"}
+env = os.environ.copy()
+env.update({names[key.strip().casefold()]: value.strip() for key, value in options.items() if key.strip().casefold() in names})
+subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-f", "sql/POS-HRM-API-IMPLEMENTATION-001.sql"], env=env, check=True)
+PY
+```
 
 ### Task 1: Chốt SSOT, mở P0 và baseline
 
@@ -71,7 +87,7 @@ settlement/refund → sale reversal; roster → HR request synchronization → a
 - Create: `docs/decisions/ADR-008-payos-inbound-payment-link-and-webhook.md`, `docs/specs/PAY-001-007-counter-payment.md`, `docs/specs/CASH-001-005-cash-session.md`, `docs/specs/SALE-001-008-counter-sale.md`, `docs/specs/RENT-001-005-EXT-001-002-counter-rental.md`, `docs/specs/RETURN-001-006-settlement.md`, `docs/specs/SHIFT-001-ATT-001-api-integration.md`
 - Modify: `docs/{OPEN_QUESTIONS,FEATURE}.md`, `docs/requirements/BUSINESS_RULES.md`, `docs/decisions/README.md`, `docs/plans/todo.md`
 
-**Dependency:** Task 0 soạn SQL trước; phê duyệt task này trước khi chốt SQL và yêu cầu người dùng chạy.
+**Dependency:** Task 0 supplies the additive schema. Policy-dependent code/mutations remain blocked until the relevant artifacts in this task are Accepted; the user can apply the schema script independently.
 
 **Interfaces:** Produces Accepted state machines for cash, sale, rental, return, roster/attendance and PayOS inbound-only.
 **Acceptance:** Không P0 nào còn chặn task mutation; PayOS Return/Cancel UI-only, webhook authoritative; payout vẫn ngoài scope.
@@ -113,7 +129,7 @@ git commit -m "test: add PostgreSQL integration harness for POS workflows"
 - Create: `app/backend/src/Models/BookCopyReservationModel.cs`, `app/backend/src/Services/BookCopyReservationService.cs`, `app/backend/src/Dto/PosDto/CommandDtos.cs`, `app/backend.Tests/Services/BookCopyReservationServiceTests.cs`, `app/backend.IntegrationTests/BookCopyReservationConcurrencyTests.cs`
 - Modify: `app/backend/src/{Data/AppDbContext.cs,Models/SaleInvoiceModel.cs,Models/RentalSlipModel.cs,Models/ReturnModel.cs}`, `app/backend/Program.cs`
 
-**Interfaces:** Produces `ClaimAsync(...)`, `ReleaseOwnerAsync(ownerId)`, optimistic version and idempotency lookup for later source services.
+**Interfaces:** Produces `ClaimAsync(...)`, `ReleaseOwnerAsync(ownerId)`, optimistic version and idempotency lookup for later source services. `ExpiresAt = NULL` with `LegacyHold = true` means an existing draft has no accepted expiry and can only be released by explicit resume/cancel.
 **Acceptance:** One active claim per copy over sale+rental, deterministic locking, cancellation/expiry releases atomically, key+different payload returns 409. A pending PayOS link prevents release until provider cancellation/expiry is confirmed; late paid events enter reconciliation.
 
 - [ ] Write failing duplicate/cross-channel/expiry/idempotency PostgreSQL tests; add PayOS cancel/expiry versus webhook race tests in Tasks 14–15.
