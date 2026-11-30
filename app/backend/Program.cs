@@ -20,6 +20,25 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authorization;
 var builder = WebApplication.CreateBuilder(args);
+if (args.Length == 1 && args[0] == "--apply-pos-hrm-sql")
+{
+    try
+    {
+        var migrationConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidDataException("ConnectionStrings:DefaultConnection is missing.");
+        await ManualSqlMigrationRunner.ApplyPosHrmAsync(
+            migrationConnectionString,
+            builder.Environment.ContentRootPath);
+        Console.WriteLine("POS-HRM SQL migration applied.");
+        return;
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"POS-HRM SQL migration failed ({exception.GetType().Name}): {exception.Message}");
+        Environment.ExitCode = 1;
+        return;
+    }
+}
 var authCookieSettings = builder.Configuration
     .GetSection(AuthCookieSettings.SectionName)
     .Get<AuthCookieSettings>() ?? new AuthCookieSettings();

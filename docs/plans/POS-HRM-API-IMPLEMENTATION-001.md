@@ -53,32 +53,24 @@ settlement/refund → sale reversal; roster → HR request synchronization → a
 
 **Files:**
 - Create: `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`
+- Create: `app/backend/src/Scripts/ManualSqlMigrationRunner.cs`
+- Modify: `app/backend/Program.cs`
 - Inspect: `app/backend/src/Data/AppDbContext.cs`, model và migrations EF hiện có; các quyết định/spec ở Task 1 và thiết kế mục 7.
 
-**Interfaces:** Một script PostgreSQL chứa DDL, constraint/index và backfill thực sự cần cho Tasks 3–17. Script ghi nhận riêng trong `AppManualMigrations`, không sửa `__EFMigrationsHistory`; implementation phải map EF model/snapshot theo schema này và không tạo migration SQL thứ hai.
-**Acceptance:** Script được chuẩn bị theo baseline thật, chỉ thêm cấu trúc và snapshot dữ liệu, không quyết định công thức/policy còn mở; chạy thành công trên PostgreSQL tạm dựng từ chuỗi EF hiện có, giữ nguyên draft cũ và dừng an toàn khi có xung đột. Người dùng tự áp dụng lên DB đích; agent không chạy DDL trên DB đích.
+**Interfaces:** Một script PostgreSQL chứa DDL, constraint/index và backfill thực sự cần cho Tasks 3–17. `dotnet run --no-launch-profile -- --apply-pos-hrm-sql` đọc `ConnectionStrings:DefaultConnection` và chạy đúng script. Script ghi nhận riêng trong `AppManualMigrations`, không sửa `__EFMigrationsHistory`; implementation phải map EF model/snapshot theo schema này và không tạo migration SQL thứ hai.
+**Acceptance:** Runner chỉ nhận cờ cố định, không nhận path SQL tùy ý, không log connection string; chạy thành công trên PostgreSQL tạm dựng từ chuỗi EF hiện có, giữ nguyên draft cũ và dừng an toàn khi có xung đột/lần chạy lại. Người dùng tự áp dụng lên DB đích; agent không chạy DDL trên DB đích.
 
 - [x] Khảo sát EF schema, migration history, query/index hiện có cho reservation, sale/reversal, rental/return, payment/inbox, cash và roster/attendance. Evidence: database cấu hình trong `appsettings.json` ở baseline `20261125190809_AddHrmWaveBPayrollAndPayslips`; có 1 phiếu thuê nháp với 1 dòng `PENDING_DEPOSIT`, 1 phiếu trả nháp chưa gắn dòng, không có payment pending, 1 cash session chưa đóng. Index cash hiện tại đã là unique constant partial index; EF model trong checkout cần được đồng bộ để không làm yếu invariant này. `ReturnModel.ReturnedAt` hiện non-null và mặc định `now()`.
 - [x] Tạo file duy nhất `app/backend/sql/POS-HRM-API-IMPLEMENTATION-001.sql`. Các policy tài chính chưa chốt chỉ được lưu thành snapshot/amount do server tính; file không đặt giá thuê, tỷ lệ phạt, làm tròn hoặc quyết định payout.
 - [x] Thêm transaction, advisory lock, lock/statement timeout, baseline guard, cash/copy-conflict preflight; dừng thay vì tự xóa dữ liệu. Backfill draft sale/thuê đang tồn tại vào reservation `LegacyHold` không hết hạn cho tới khi được tiếp tục/hủy rõ ràng. Ghi nhận script trong `AppManualMigrations`, không sửa EF history. Backup trước khi chạy; nếu lỗi trước COMMIT, PostgreSQL rollback toàn transaction.
 - [x] Kiểm thử trên PostgreSQL 17 tạm: dựng đầy đủ baseline bằng toàn bộ chuỗi EF, áp dụng script, kiểm tra version column/return receipt/cash index/manual marker; lần chạy hai bị từ chối. Fixture có copy đang thuê và bán đồng thời bị preflight chặn, transaction rollback sạch; fixture draft thuê được backfill thành legacy hold.
-- [x] Bàn giao một file SQL và lệnh chạy bên dưới. Các task triển khai API vẫn phụ thuộc Task 1 Accepted và xác nhận người dùng đã áp dụng script thành công.
+- [x] Thêm CLI runner dùng connection string backend, không khởi động HTTP server, không log secret; xác nhận command áp dụng script trên DB tạm và exit code 1 khi chạy lại. Lệnh production từ `app/backend`: `dotnet run --no-launch-profile -- --apply-pos-hrm-sql`. Các task triển khai API vẫn phụ thuộc Task 1 Accepted và xác nhận người dùng đã áp dụng script thành công.
 - [x] Ghi rõ quy tắc nếu phát hiện schema thiếu trước khi người dùng chạy: cập nhật **cùng file** và chạy lại kiểm chứng trên database tạm; sau khi đã chạy, không âm thầm sửa file hay tạo migration thứ hai.
 
 **Lệnh áp dụng từ thư mục `app/backend` (đọc `ConnectionStrings:DefaultConnection` mà không in connection string):**
 
 ```bash
-python3 - <<'PY'
-import json, os, subprocess
-from pathlib import Path
-
-connection = json.loads(Path("appsettings.json").read_text())["ConnectionStrings"]["DefaultConnection"]
-options = dict(part.split("=", 1) for part in connection.split(";") if "=" in part)
-names = {"host": "PGHOST", "port": "PGPORT", "database": "PGDATABASE", "username": "PGUSER", "password": "PGPASSWORD", "ssl mode": "PGSSLMODE"}
-env = os.environ.copy()
-env.update({names[key.strip().casefold()]: value.strip() for key, value in options.items() if key.strip().casefold() in names})
-subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-f", "sql/POS-HRM-API-IMPLEMENTATION-001.sql"], env=env, check=True)
-PY
+dotnet run --no-launch-profile -- --apply-pos-hrm-sql
 ```
 
 ### Task 1: Chốt SSOT, mở P0 và baseline

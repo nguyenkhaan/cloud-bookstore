@@ -2,9 +2,10 @@
 -- PostgreSQL schema migration for the POS / cash / HRM / PayOS implementation.
 -- Target: the existing Cloud Bookstore database at migration
 -- 20261125190809_AddHrmWaveBPayrollAndPayslips, schema public.
--- Run from app/backend with psql and ON_ERROR_STOP=1. This file is not applied
--- by ASP.NET Core or EF Core. It intentionally leaves __EFMigrationsHistory
--- unchanged; AppManualMigrations records this separately.
+-- Run from app/backend with:
+--   dotnet run --no-launch-profile -- --apply-pos-hrm-sql
+-- This file intentionally leaves __EFMigrationsHistory unchanged;
+-- AppManualMigrations records this separately.
 --
 -- This script is additive except for replacing uq_cash_single_open with the
 -- stricter one-open-or-pending invariant. It never deletes business records.
