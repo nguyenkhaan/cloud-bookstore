@@ -57,6 +57,7 @@ public sealed class RolePermissionService(AppDbContext db)
     {
         var modules = new Dictionary<string, string>
         {
+            ["PosLookup"] = "POS",
             ["BookSeries"] = "Bộ sách", ["BookTitles"] = "Đầu sách", ["Editions"] = "Ấn bản",
             ["BookCopies"] = "Bản sách vật lý", ["Categories"] = "Thể loại", ["Customers"] = "Khách hàng",
             ["CustomerHistory"] = "Lịch sử khách hàng", ["Membership"] = "Chính sách thành viên",

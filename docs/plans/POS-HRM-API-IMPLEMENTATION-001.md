@@ -152,7 +152,7 @@ git commit -m "feat: add shared copy reservation and command concurrency guards"
 **Acceptance:** Sale needs available `CopyBarcode`; buyback retains edition flow; no cost-price leak.
 
 - [x] Cover BOTH/SALE_ONLY, same-ISBN edition ambiguity, missing sale barcode, and buyback edition selection in focused service tests.
-- [x] Implement server lookup projection and staff permission checks; sale responses contain only available sale-channel CopyBarcode and never cost price.
+- [x] Implement server lookup projection and staff permission checks; register `PosLookup` in the dynamic RBAC catalog. Sale responses contain only available sale-channel CopyBarcode and never cost price.
 - [x] Generate the contract and bind the picker and sale scanner to live API lookups; leave transaction and buyback execution fixtures for their later tasks.
 - [ ] Verify full gates and keyboard/responsive smoke. Backend build and focused tests pass; frontend build/lint pass, while the full frontend suite has an unrelated existing HR attendance structure-test failure.
 - [ ] Commit:
