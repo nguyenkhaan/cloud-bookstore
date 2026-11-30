@@ -100,6 +100,25 @@ git add docs/decisions docs/specs docs/OPEN_QUESTIONS.md docs/FEATURE.md docs/re
 git commit -m "docs: accept POS HRM payment specifications"
 ```
 
+### Task 2: PostgreSQL integration harness and contract preflight
+
+**Files:**
+
+- Create: `app/backend.IntegrationTests/{backend.IntegrationTests.csproj,PostgresFixture.cs,DatabaseConcurrencyTests.cs}`
+- Modify: `backend.sln`
+- Inspect: existing `app/frontend/package.json` `generate:api` script; do not change it if it already fails on an unreachable OpenAPI endpoint.
+
+**Interfaces:** Provides `TEST_POSTGRES_CONNECTION` and a transaction-cleanup fixture for Tasks 3–16. Integration tests never read production `DatabaseUrl`, `appsettings.json`, or production configuration.
+**Acceptance:** Connection guard allows only loopback hosts and a standalone `test`, `tests`, or `integration` database-name token; a missing variable skips only the PostgreSQL-specific test, while an invalid supplied value fails. PostgreSQL transaction rollback releases its advisory lock for a competing connection. No schema or data is created by this harness. API contract generation remains an explicit preflight via the existing `bun run generate:api` command.
+
+- [X] Add a standalone integration-test project and include it in `backend.sln`; do not alter the unit-test project or frontend package because existing dependencies/scripts suffice.
+- [X] Add local-only connection validation and rollback-on-dispose transaction fixture; never print the connection string.
+- [X] Verify guard rejection (including `cloudbookstore_latest`) and transaction lock isolation on a disposable PostgreSQL 17 container; no migration/DDL runs.
+- [X] Reuse the existing API contract preflight command from `app/frontend`: `bun run generate:api` against `http://localhost:4000/openapi/v1.json`. It was not invoked because this task changes no API contract; starting the app for it could load production `DatabaseUrl` from `appsettings.json`.
+- [X] `dotnet build backend.sln --no-restore`: passed, 0 warnings/errors. Focused integration tests on PostgreSQL 17: 4/4 passed. Full `dotnet test backend.sln --no-build`: 318/319 unit tests passed, plus 4/4 integration tests; the existing unrelated `StockOutServiceTests.CreateAndConfirmStockOut_TransitionsCopyStatusToDisposedAndBlocksRentedCopies` fails with `NotFoundException` in `StockOutHelper.GetByIdAsync`.
+- [X] `git diff --check` passed.
+- [X] Commit: `git commit -m "test: add PostgreSQL integration harness for POS workflows"`
+
 ### Task 3: Shared reservation, version and idempotency
 
 **Files:**
