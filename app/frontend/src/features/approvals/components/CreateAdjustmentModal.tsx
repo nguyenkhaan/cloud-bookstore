@@ -59,8 +59,10 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
   )
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [barcodeInput, setBarcodeInput] = useState('')
+  const [barcodeSearch, setBarcodeSearch] = useState('')
   const createMutation = useCreateApprovalMutation()
-  const { data: bookCopies = [], isLoading: isLoadingCopies } = useAllBookCopiesQuery(isOpen)
+  const { data: bookCopies = [], isLoading: isLoadingCopies, isError: isCopyError, refetch: refetchCopies } = useAllBookCopiesQuery(isOpen, barcodeSearch)
 
   const copyOptions = useMemo<SelectOption<string>[]>(() => {
     const options: SelectOption<string>[] = bookCopies.map((copy) => ({
@@ -167,6 +169,21 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
             <span className="text-xs text-rose-600 font-medium">* Bắt buộc giải trình từng dòng</span>
           </div>
 
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setBarcodeSearch(barcodeInput.trim()) }}>
+            <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-slate-700" htmlFor="adjustment-copy-search">
+              Tìm bản sách theo CopyBarcode
+              <input
+                id="adjustment-copy-search"
+                className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm"
+                onChange={(event) => setBarcodeInput(event.target.value)}
+                placeholder="Nhập mã vạch bản sách"
+                value={barcodeInput}
+              />
+            </label>
+            <Button type="submit" variant="outline">Tìm bản sách</Button>
+          </form>
+          {isCopyError && <div role="alert" className="text-sm text-rose-700">Không tải được bản sách. <button type="button" className="underline" onClick={() => void refetchCopies()}>Thử lại</button></div>}
+
           {errorMessage && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">
               {errorMessage}
@@ -191,7 +208,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                   <tr className="hover:bg-slate-50/50" key={row.id}>
                     <td className="px-3 py-2.5 align-top min-w-56">
                       <SelectBox
-                        disabled={isLoadingCopies}
+                        disabled={isLoadingCopies || isCopyError}
                         emptyMessage={isLoadingCopies ? 'Đang tải danh sách bản sách...' : 'Không có bản sách nào.'}
                         hideLabel
                         label="Bản sách / CopyBarcode"

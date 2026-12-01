@@ -138,3 +138,10 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P14-S03` | [Chạy regression](./phase-14-hardening-uat-phat-hanh.md) | Chưa gán | TODO | — |
 | `P14-S04` | [Nghiệm thu tại quầy](./phase-14-hardening-uat-phat-hanh.md) | Chưa gán | TODO | — |
 | `P14-S05` | [Phát hành production](./phase-14-hardening-uat-phat-hanh.md) | Chưa gán | TODO | — |
+
+## Kiểm tra kết nối API ngày 2026-12-01
+
+- `P10-S03` / `SCR-APP-01` — `IN_REVIEW`: bốn tab phê duyệt đã nối API danh sách, chi tiết và cập nhật trạng thái. Bổ sung tìm `CopyBarcode` qua `GET /api/book-copies?copyBarcode=...` khi lập đề nghị điều chỉnh; lỗi API tổng quan nay hiện thông báo và cho thử lại, không hiển thị số 0 giả. Hai regression mới và 9 kiểm tra phê duyệt hiện có đều đạt.
+- `P13-S01` / `SCR-SYS-01`–`SCR-SYS-04` — `IN_REVIEW`: xác nhận bốn nhóm cấu hình dùng `GET/PUT /api/settings/*`, lịch sử và quyền qua backend; 20 kiểm tra Settings đạt, không cần sửa kết nối.
+- Kiểm chứng chung: `dotnet build backend.sln --no-restore` đạt, 0 warning/error; `bun run build` đạt (cảnh báo bundle >500 kB); `bun run lint` đạt (17 warning có sẵn); `bun run test` đạt 285/286, một lỗi ngoài phạm vi ở `attendance-ui.test.mjs` về chuỗi giao diện chấm công. Chưa kiểm tra E2E với cơ sở dữ liệu và phiên đăng nhập thật.
+- Bổ sung cùng ngày: `P11-UI-S04` hiển thị rõ timestamp do hệ thống ghi nhận, không sửa trực tiếp; `attendance-ui.test.mjs` đạt 2/2. `P10-S03` hiển thị lỗi và nút thử lại ở cả bốn bảng danh sách khi API thất bại, tránh coi lỗi là danh sách rỗng. Sau sửa: `bun run test` 286/286 đạt, `bun run lint` đạt (17 warning có sẵn), `bun run build` đạt (cảnh báo bundle >500 kB).

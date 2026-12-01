@@ -153,31 +153,7 @@ function mapApiToDetail(api: ApiAdjustment): InventoryAdjustmentDetail {
 export const approvalsService = {
   // --- Overview Stats ---
   async getOverviewStats(): Promise<ApprovalsOverviewStats> {
-    try {
-      return await requestData(() =>
-        privateClient.get<ApprovalsOverviewStats>('/approvals/overview/stats')
-      )
-    } catch {
-      // Fallback calculation from individual services if needed
-      const adjStats = await approvalsService.getStats().catch(() => ({
-        total: 0,
-        pendingApproval: 0,
-        approved: 0,
-        applied: 0,
-        rejected: 0,
-        cancelled: 0,
-      }))
-      return {
-        totalCount: adjStats.total,
-        pendingCount: adjStats.pendingApproval,
-        approvedCount: adjStats.approved + adjStats.applied,
-        rejectedCount: adjStats.rejected + adjStats.cancelled,
-        buybackPending: 0,
-        damagePenaltyPending: 0,
-        inventoryAdjustmentPending: adjStats.pendingApproval,
-        disposalReversalPending: 0,
-      }
-    }
+    return requestData(() => privateClient.get<ApprovalsOverviewStats>('/approvals/overview/stats'))
   },
 
   // --- Tab 1: Buyback Approvals ---
@@ -337,7 +313,7 @@ export const approvalsService = {
     return mapApiToDetail(raw)
   },
 
-  async getAllBookCopies(): Promise<SelectableBookCopy[]> {
+  async getAllBookCopies(copyBarcode = ''): Promise<SelectableBookCopy[]> {
     type CopyListResponse = {
       items?: {
         id: string
@@ -351,7 +327,7 @@ export const approvalsService = {
     }
     const response = await requestData<CopyListResponse>(() =>
       privateClient.get<CopyListResponse>('/book-copies', {
-        params: { pageSize: 100 },
+        params: { pageSize: 100, copyBarcode: copyBarcode.trim() || undefined },
       })
     )
     return (response.items ?? []).map((c) => ({

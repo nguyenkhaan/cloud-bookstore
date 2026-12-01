@@ -26,7 +26,7 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
     status: statusFilter || undefined,
   }
 
-  const { data: pageResult, isLoading } = useDisposalReversalApprovalsQuery(query)
+  const { data: pageResult, isLoading, isError, refetch } = useDisposalReversalApprovalsQuery(query)
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= (pageResult?.totalPages ?? 1)) {
@@ -76,7 +76,7 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
         </div>
 
         <div className="text-xs text-slate-500">
-          Tổng cộng: <strong className="text-slate-900">{pageResult?.totalCount ?? 0}</strong> yêu cầu xuất hủy/đảo hóa đơn
+          Tổng cộng: <strong className="text-slate-900">{isError ? '—' : (pageResult?.totalCount ?? 0)}</strong> yêu cầu xuất hủy/đảo hóa đơn
         </div>
       </div>
 
@@ -104,6 +104,8 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
                     Đang tải danh sách yêu cầu xuất hủy / đảo hóa đơn...
                   </td>
                 </tr>
+              ) : isError ? (
+                <tr><td className="px-4 py-12 text-center text-rose-700" colSpan={9} role="alert">Không tải được danh sách yêu cầu xuất hủy hoặc đảo hóa đơn. <button type="button" className="underline" onClick={() => void refetch()}>Thử lại</button></td></tr>
               ) : !pageResult?.items || pageResult.items.length === 0 ? (
                 <tr>
                   <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>

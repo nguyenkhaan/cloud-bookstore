@@ -118,10 +118,10 @@ export function useUpdateDisposalReversalStatusMutation() {
 }
 
 // --- Tab 3: Inventory Adjustments ---
-export function useAllBookCopiesQuery(enabled: boolean = true) {
+export function useAllBookCopiesQuery(enabled = true, copyBarcode = '') {
   return useQuery({
-    queryKey: approvalsQueryKeys.bookCopies(),
-    queryFn: () => approvalsService.getAllBookCopies(),
+    queryKey: [...approvalsQueryKeys.bookCopies(), copyBarcode],
+    queryFn: () => approvalsService.getAllBookCopies(copyBarcode),
     enabled,
   })
 }
