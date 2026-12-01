@@ -25,7 +25,7 @@ export const BuybackApprovalsTable: React.FC<BuybackApprovalsTableProps> = ({ on
     status: statusFilter || undefined,
   }
 
-  const { data: pageResult, isLoading } = useBuybackApprovalsQuery(query)
+  const { data: pageResult, isLoading, isError, refetch } = useBuybackApprovalsQuery(query)
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= (pageResult?.totalPages ?? 1)) {
@@ -75,7 +75,7 @@ export const BuybackApprovalsTable: React.FC<BuybackApprovalsTableProps> = ({ on
         </div>
 
         <div className="text-xs text-slate-500">
-          Tổng cộng: <strong className="text-slate-900">{pageResult?.totalCount ?? 0}</strong> phiếu thu mua
+          Tổng cộng: <strong className="text-slate-900">{isError ? '—' : (pageResult?.totalCount ?? 0)}</strong> phiếu thu mua
         </div>
       </div>
 
@@ -103,6 +103,8 @@ export const BuybackApprovalsTable: React.FC<BuybackApprovalsTableProps> = ({ on
                     Đang tải danh sách phiếu thu mua chờ duyệt...
                   </td>
                 </tr>
+              ) : isError ? (
+                <tr><td className="px-4 py-12 text-center text-rose-700" colSpan={9} role="alert">Không tải được danh sách phiếu thu mua. <button type="button" className="underline" onClick={() => void refetch()}>Thử lại</button></td></tr>
               ) : !pageResult?.items || pageResult.items.length === 0 ? (
                 <tr>
                   <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>

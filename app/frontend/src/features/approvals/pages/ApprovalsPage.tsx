@@ -75,9 +75,9 @@ export default function ApprovalsPage() {
     status: statusFilter || undefined,
   }
 
-  const { data: pageResult, isLoading } = useApprovalsQuery(queryParams, canReadInventoryAdjustment)
+  const { data: pageResult, isLoading, isError: isListError, refetch: refetchList } = useApprovalsQuery(queryParams, canReadInventoryAdjustment)
   const { data: stats } = useApprovalsStatsQuery(canReadInventoryAdjustment)
-  const { data: overviewStats } = useApprovalsOverviewStatsQuery(canReadInventoryAdjustment)
+  const { data: overviewStats, isError: isOverviewError, refetch: refetchOverview } = useApprovalsOverviewStatsQuery(canReadInventoryAdjustment)
 
   const currentUser = session?.user ?? { name: 'Người dùng nội bộ', role: 'Chưa xác thực' }
   const currentUserId = session?.user?.id
@@ -137,8 +137,13 @@ export default function ApprovalsPage() {
       user={currentUser}
     >
       <div className="space-y-6">
+        {isOverviewError && canReadInventoryAdjustment && (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            Không tải được số liệu tổng quan phê duyệt. <button type="button" className="underline" onClick={() => void refetchOverview()}>Thử lại</button>
+          </div>
+        )}
         {/* 4 StatCards KPI Overview */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {!isOverviewError && canReadInventoryAdjustment && <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard
             description="Tất cả 4 phân hệ ngoại lệ"
             label="Chờ xử lý"
@@ -163,7 +168,7 @@ export default function ApprovalsPage() {
             value={rejectedCount}
             valueColor="default"
           />
-        </div>
+        </div>}
 
         {/* Tab 1 Content: Duyệt Giá Thu mua Sách cũ */}
         {effectiveActiveTab === 'old-book-price' && (
@@ -224,7 +229,7 @@ export default function ApprovalsPage() {
               </div>
 
               <div className="text-xs text-slate-500">
-                Tổng cộng: <strong className="text-slate-900">{pageResult?.totalCount ?? 0}</strong> yêu cầu
+                Tổng cộng: <strong className="text-slate-900">{isListError ? '—' : (pageResult?.totalCount ?? 0)}</strong> yêu cầu
               </div>
             </div>
 
@@ -251,6 +256,8 @@ export default function ApprovalsPage() {
                           Đang tải danh sách yêu cầu điều chỉnh...
                         </td>
                       </tr>
+                    ) : isListError ? (
+                      <tr><td className="px-4 py-12 text-center text-rose-700" colSpan={9} role="alert">Không tải được danh sách yêu cầu điều chỉnh kho. <button type="button" className="underline" onClick={() => void refetchList()}>Thử lại</button></td></tr>
                     ) : !pageResult?.items || pageResult.items.length === 0 ? (
                       <tr>
                         <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>

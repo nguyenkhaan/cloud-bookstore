@@ -24,7 +24,7 @@ export const DamagePenaltyApprovalsTable: React.FC<DamagePenaltyApprovalsTablePr
     status: statusFilter || undefined,
   }
 
-  const { data: pageResult, isLoading } = useDamagePenaltyApprovalsQuery(query)
+  const { data: pageResult, isLoading, isError, refetch } = useDamagePenaltyApprovalsQuery(query)
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= (pageResult?.totalPages ?? 1)) {
@@ -74,7 +74,7 @@ export const DamagePenaltyApprovalsTable: React.FC<DamagePenaltyApprovalsTablePr
         </div>
 
         <div className="text-xs text-slate-500">
-          Tổng cộng: <strong className="text-slate-900">{pageResult?.totalCount ?? 0}</strong> biên bản hư hỏng
+          Tổng cộng: <strong className="text-slate-900">{isError ? '—' : (pageResult?.totalCount ?? 0)}</strong> biên bản hư hỏng
         </div>
       </div>
 
@@ -102,6 +102,8 @@ export const DamagePenaltyApprovalsTable: React.FC<DamagePenaltyApprovalsTablePr
                     Đang tải danh sách biên bản hư hỏng ngoài khung...
                   </td>
                 </tr>
+              ) : isError ? (
+                <tr><td className="px-4 py-12 text-center text-rose-700" colSpan={9} role="alert">Không tải được danh sách biên bản hư hỏng. <button type="button" className="underline" onClick={() => void refetch()}>Thử lại</button></td></tr>
               ) : !pageResult?.items || pageResult.items.length === 0 ? (
                 <tr>
                   <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>
