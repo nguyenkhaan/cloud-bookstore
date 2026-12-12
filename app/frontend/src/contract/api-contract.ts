@@ -6891,6 +6891,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateInventoryCheckRequest"];
+                    "text/json": components["schemas"]["CreateInventoryCheckRequest"];
+                    "application/*+json": components["schemas"]["CreateInventoryCheckRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCheckBatchResponse"];
+                        "application/json": components["schemas"]["InventoryCheckBatchResponse"];
+                        "text/json": components["schemas"]["InventoryCheckBatchResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-checks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCheckBatchResponse"];
+                        "application/json": components["schemas"]["InventoryCheckBatchResponse"];
+                        "text/json": components["schemas"]["InventoryCheckBatchResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-checks/{id}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ScanInventoryCheckRequest"];
+                    "text/json": components["schemas"]["ScanInventoryCheckRequest"];
+                    "application/*+json": components["schemas"]["ScanInventoryCheckRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCheckBatchResponse"];
+                        "application/json": components["schemas"]["InventoryCheckBatchResponse"];
+                        "text/json": components["schemas"]["InventoryCheckBatchResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-checks/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCheckBatchResponse"];
+                        "application/json": components["schemas"]["InventoryCheckBatchResponse"];
+                        "text/json": components["schemas"]["InventoryCheckBatchResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-checks/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCheckBatchResponse"];
+                        "application/json": components["schemas"]["InventoryCheckBatchResponse"];
+                        "text/json": components["schemas"]["InventoryCheckBatchResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy": {
         parameters: {
             query?: never;
@@ -9263,6 +9468,9 @@ export interface components {
             checkCode?: null | string;
             checkNote?: null | string;
         };
+        CreateInventoryCheckRequest: {
+            copyBarcodes: null | string[];
+        };
         CreatePayrollAdjustmentRequest: {
             /** Format: uuid */
             employeeId: string;
@@ -10185,6 +10393,31 @@ export interface components {
         };
         /** @enum {unknown} */
         InventoryAdjustmentStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "APPLIED" | "CANCELLED";
+        InventoryCheckBatchResponse: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            scanned: number;
+            copies: components["schemas"]["InventoryCheckCopyResponse"][];
+        };
+        InventoryCheckCopyResponse: {
+            /** Format: uuid */
+            id: string;
+            copyBarcode: string;
+            expectedStatus: components["schemas"]["BookCopyStatus"];
+            observedStatus: null | components["schemas"]["BookCopyStatus"];
+            isFound: boolean;
+            varianceType: null | components["schemas"]["InventoryVarianceType"];
+            /** Format: uuid */
+            adjustmentRequestId: null | string;
+        };
         /** @enum {unknown} */
         InventoryVarianceType: "MISSING" | "UNEXPECTED_STATUS" | "DAMAGED" | "NONE" | null;
         LoginRequest: {
@@ -11131,6 +11364,10 @@ export interface components {
             /** Format: int64 */
             finalPrice: number;
             status: string;
+        };
+        ScanInventoryCheckRequest: {
+            copyBarcode: null | string;
+            observedStatus: null | components["schemas"]["BookCopyStatus"];
         };
         SendPayrollZaloRequest: {
             employeeIds?: null | string[];

@@ -96,7 +96,7 @@ public static class BookCopyValidator
 
     public static void EnsureEditable(BookCopyModel copy)
     {
-        if (copy.Status is BookCopyStatus.RENTED or BookCopyStatus.SOLD)
+        if (copy.Status is BookCopyStatus.RENTED or BookCopyStatus.SOLD or BookCopyStatus.INVENTORY_LOCKED)
         {
             throw new ConflictException(
                 $"Bản sách đang ở trạng thái {copy.Status} nên không thể chỉnh sửa thông tin.");

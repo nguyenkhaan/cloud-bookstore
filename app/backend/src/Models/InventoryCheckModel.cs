@@ -6,6 +6,7 @@ namespace backend.src.Models;
 public class InventoryCheckModel
 {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? BatchId { get; set; }
     [MaxLength(20)] public string CheckCode { get; set; } = string.Empty;
     public Guid CopyId { get; set; }
     public BookCopyStatus ExpectedStatus { get; set; }

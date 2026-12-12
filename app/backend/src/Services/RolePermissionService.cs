@@ -27,6 +27,7 @@ public sealed class RolePermissionService(AppDbContext db)
         var grants = items.ToDictionary(item => item.PermissionCode);
         return Defaults.Select(item => grants.TryGetValue(item.PermissionCode, out var grant)
             ? item with { CashierAllowed = grant.CashierAllowed, WarehouseAllowed = grant.WarehouseAllowed, AdminAllowed = grant.AdminAllowed }
+            : item.ModuleCode == "InventoryChecks" ? item
             : item with { CashierAllowed = false, WarehouseAllowed = false, AdminAllowed = item.AdminOnly }).ToArray();
     }
 
@@ -67,6 +68,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương"
         };
+        modules["InventoryChecks"] = "Kiểm kê kho";
         var result = new List<RbacMatrixItemDto>();
         foreach (var controller in typeof(RolePermissionService).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t)))
         {

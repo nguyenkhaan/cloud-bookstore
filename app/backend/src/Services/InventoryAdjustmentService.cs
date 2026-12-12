@@ -1,5 +1,6 @@
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
+using backend.src.Dto.BookCopyDto;
 using backend.src.Dto.Common;
 using backend.src.Dto.InventoryAdjustmentDto;
 using backend.src.Exceptions;
@@ -57,8 +58,12 @@ public class InventoryAdjustmentService(
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
         var (existingCheck, copy) = await InventoryAdjustmentWorkflowHelper.ResolveTargetAsync(dbContext, dto, cancellationToken);
+        if (copy.Status == BookCopyStatus.INVENTORY_LOCKED)
+            throw new ConflictException("Bản sách đang khóa kiểm kê; đề nghị được tạo khi hoàn tất đợt.");
         await InventoryAdjustmentValidator.EnsureCopyEligibleForStatusAsync(dbContext, copy, requestedStatus, cancellationToken);
         await InventoryAdjustmentWorkflowHelper.EnsureNoOpenRequestForCopyAsync(dbContext, copy.Id, copy.CopyBarcode, cancellationToken);
+        // Touch the status row with its concurrency token so a simultaneous inventory lock cannot be bypassed.
+        dbContext.Entry(copy).Property(x => x.Status).IsModified = true;
 
         var check = await InventoryAdjustmentWorkflowHelper.EnsureOrCreateCheckAsync(
             dbContext, existingCheck, copy, dto, requestedStatus, reason, checkNote, actorId, now, cancellationToken);
@@ -131,6 +136,12 @@ public class InventoryAdjustmentService(
             auditContext,
             cancellationToken);
 
+        if (target == InventoryAdjustmentStatus.REJECTED)
+        {
+            var unlockAudit = await RestoreRejectedBatchCopyAsync(request.InventoryCheckId, auditContext, cancellationToken);
+            if (unlockAudit is not null) audits.Add(unlockAudit);
+        }
+
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(dbContext, auditLogService, audits, cancellationToken);
 
         logger.LogInformation(
@@ -158,15 +169,35 @@ public class InventoryAdjustmentService(
         var before = InventoryAdjustmentAuditHelper.ToAuditSnapshot(request);
         request.Status = InventoryAdjustmentStatus.CANCELLED;
         request.RejectionReason = reason;
+        var unlockAudit = await RestoreRejectedBatchCopyAsync(request.InventoryCheckId, auditContext, cancellationToken);
+        var audits = new List<CreateAuditLogEntry>
+        {
+            InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)
+        };
+        if (unlockAudit is not null) audits.Add(unlockAudit);
 
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(
             dbContext,
             auditLogService,
-            [InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)],
+            audits,
             cancellationToken);
 
         logger.LogInformation("Cancelled inventory adjustment request {RequestId} by {ActorId}", request.Id, actorId);
         return await GetByIdAsync(request.Id, cancellationToken);
+    }
+
+    private async Task<CreateAuditLogEntry?> RestoreRejectedBatchCopyAsync(
+        Guid checkId, AuditLogContext context, CancellationToken ct)
+    {
+        var check = await dbContext.InventoryChecks.FirstAsync(x => x.Id == checkId, ct);
+        if (check.BatchId is null) return null;
+        var copy = await dbContext.BookCopies.FirstAsync(x => x.Id == check.CopyId, ct);
+        if (copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+            throw new ConflictException("Bản sách kiểm kê không còn bị khóa; không thể khôi phục trạng thái.");
+        var before = copy.ToAuditSnapshot();
+        copy.Status = check.ExpectedStatus;
+        return InventoryAdjustmentAuditHelper.BuildCopyStatusAudit(copy, before, check.CheckCode,
+            "Đề nghị bị từ chối hoặc hủy; giải phóng khóa kiểm kê.", context);
     }
 
     public async Task DeleteByRetentionAsync(

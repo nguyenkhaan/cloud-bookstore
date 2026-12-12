@@ -377,8 +377,18 @@ table book_copies {
 }
 
 // ------------------------- 3.1 KIỂM KÊ & ĐIỀU CHỈNH KHO -------------------------
+table inventory_check_batches {
+  id uuid [pk]
+  status text [not null, note: 'OPEN, COMPLETED hoặc CANCELLED']
+  created_by uuid [not null]
+  created_at timestamptz [not null]
+  closed_at timestamptz
+  Note: 'Một đợt kiểm kê với phạm vi cố định theo danh sách CopyBarcode.'
+}
+
 table inventory_checks {
   id uuid [pk]
+  batch_id uuid [note: 'Null cho bản ghi điều chỉnh kho độc lập trước đây']
   check_code varchar(20) [not null, note: 'Mã đợt kiểm kê do người dùng nhập hoặc hệ thống sinh']
   copy_id uuid [not null]
   expected_status BookCopyStatus [not null]
@@ -391,6 +401,7 @@ table inventory_checks {
 
   Indexes {
     (check_code, copy_id) [unique]
+    (batch_id, copy_id) [unique]
   }
   Note: 'Mỗi dòng là một bản sách được kiểm bằng CopyBarcode. Chỉ tạo đề nghị điều chỉnh khi có chênh lệch.'
 }
@@ -699,6 +710,8 @@ Ref: stock_receipt_lines.receipt_id > stock_receipts.id [delete: no action]
 Ref: stock_receipt_lines.edition_id > edition.id [delete: no action]
 Ref: book_copies.edition_id > edition.id [delete: no action]
 Ref: book_copies.receipt_line_id > stock_receipt_lines.id [delete: no action]
+Ref: inventory_check_batches.created_by > employee.id [delete: no action]
+Ref: inventory_checks.batch_id > inventory_check_batches.id [delete: no action]
 Ref: inventory_checks.copy_id > book_copies.id [delete: no action]
 Ref: inventory_checks.checked_by > employee.id [delete: no action]
 Ref: inventory_adjustment_requests.inventory_check_id > inventory_checks.id [delete: no action]

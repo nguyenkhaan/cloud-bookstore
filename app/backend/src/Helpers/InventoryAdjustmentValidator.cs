@@ -119,6 +119,9 @@ public static class InventoryAdjustmentValidator
             throw new BadRequestException("Trạng thái đề xuất (RequestedStatus) không hợp lệ.");
         }
 
+        if (requestedStatus == BookCopyStatus.INVENTORY_LOCKED)
+            throw new BadRequestException("Trạng thái khóa chỉ được đặt bởi đợt kiểm kê.");
+
         // Requesting a correction from DAMAGED/LOST back to AVAILABLE is allowed at submission time;
         // admin approval enforces the final book-copy transition rules upon apply.
         BookCopyValidator.EnsureStatusTransitionAllowed(currentStatus, requestedStatus, isAdmin: true);
