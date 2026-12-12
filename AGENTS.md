@@ -67,6 +67,10 @@ Agents must follow these product constraints (from `PDR-001` through `PDR-007` a
    - Membership tiers (`Thường`, `Bạc`, `Vàng`) are computed automatically from valid cumulative spending (`Tổng chi tiêu hợp lệ`).
 5. **Dual Channel Availability (`PDR-007`)**:
    - Physical copies are default available for both Sale and Rental, unless explicitly restricted to Sale-only or Rental-only by warehouse staff.
+6. **Production Database Configuration**:
+   - The owner identifies production's database source as `DatabaseUrl` in `appsettings.json`; do not substitute `DATABASE_URL`, `ConnectionStrings:DefaultConnection`, seed JSON, or another source when reasoning about production data.
+   - In this checkout, `Program.cs` and `DesignTimeDbContextFactory` currently use `ConnectionStrings:DefaultConnection`, while checked-in `appsettings.json` has no `DatabaseUrl` key. Treat this as an unresolved configuration mismatch; do not infer or print either configured value, and do not run database operations against either setting until resolved.
+   - Never run tests, migrations, seeders, probes, or manual SQL against production. Database tests must receive an explicit `TEST_POSTGRES_CONNECTION` for a disposable local database and must never fall back to appsettings or production configuration. Do not print, copy into fixtures, or commit production credentials.
 
 ---
 
