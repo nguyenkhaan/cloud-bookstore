@@ -175,6 +175,12 @@
 | OPS-001 | Required | Health check và trạng thái tích hợp phục vụ vận hành. |
 | OPS-002 | Open policy | Sao lưu, khôi phục, retention log và giám sát theo mục tiêu NFR được duyệt. |
 
+## 12. Trang giới thiệu nội bộ
+
+| ID | Trạng thái | Chức năng |
+| --- | --- | --- |
+| WEB-001 | Proposed | Trang giới thiệu Mây Portal tại `/` dành cho nhân viên (và trình bày đồ án): giới thiệu thuê/mua bán, thẻ thành viên, dẫn tới đăng nhập; nhân viên đã đăng nhập được dẫn vào hệ thống. Không có chức năng nào cho khách hàng. |
+
 ## Ngoài phạm vi
 
 - Giao diện, tài khoản hoặc ứng dụng dành cho khách hàng.
