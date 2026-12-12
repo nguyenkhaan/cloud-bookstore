@@ -15,6 +15,7 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | --- | --- | --- | --- | --- |
 | DOC-001 | Duyệt cách dùng `docs/plans/` làm nguồn plan duy nhất | Chưa gán | TODO | — |
 | DOC-002 | Duyệt `OQ-014` làm nguồn cho mục tiêu NFR định lượng | Chưa gán | TODO | — |
+| DOC-API-01 | Rà soát đề xuất phân lát API theo màn hình | Codex | IN_REVIEW | [Khảo sát route và phụ thuộc](./api-screen-parallel-slices.md); cần review và duyệt từng spec trước triển khai. |
 | ADR-002 | Ghi nhận ASP.NET Core là backend chính thức | Chưa gán | DONE | [`ADR-002`](../decisions/ADR-002-aspnet-core-backend.md) |
 | CMD-001 | Chuyển lệnh backend chuẩn sang `Accepted` | Chưa gán | DONE | [`ADR-002`](../decisions/ADR-002-aspnet-core-backend.md) |
 | TEST-001 | Thêm script test frontend | Chưa gán | TODO | — |
@@ -92,8 +93,8 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P04-S04` | [Xử lý yêu cầu khách hàng](./phase-04-khach-hang-thanh-vien.md) | Chưa gán | TODO | — |
 | `P05-S01` | [Lập phiếu nhập nháp](./phase-05-nhap-kho-va-thu-mua.md) | Chưa gán | TODO | — |
 | `P05-S02` | [Hoàn tất phiếu nhập](./phase-05-nhap-kho-va-thu-mua.md) | Chưa gán | TODO | — |
-| `P05-S03` | [Lập phiếu thu mua](./phase-05-nhap-kho-va-thu-mua.md) | Chưa gán | TODO | — |
-| `P05-S04` | [Hoàn tất thu mua](./phase-05-nhap-kho-va-thu-mua.md) | Chưa gán | TODO | — |
+| `P05-S03` | [Lập phiếu thu mua](./phase-05-nhap-kho-va-thu-mua.md) | Chưa gán | TODO | Rà soát `CustomerBuybackService`: PIN hiện chỉ kiểm tra độ dài; bảo đảm phê duyệt thực sự theo quyền Admin và chốt OQ-009. Tra ISBN nội bộ hiện chỉ chọn một kết quả và có giá bìa dự phòng; cần xử lý ấn bản trùng và giá thiếu. |
+| `P05-S04` | [Hoàn tất thu mua](./phase-05-nhap-kho-va-thu-mua.md) | Chưa gán | TODO | Rà soát luồng hoàn tất thu mua: chi tiền mặt hiện có thể gắn ca null; yêu cầu ca mở, transaction, idempotency và kiểm thử đồng thời. |
 | `P06-S01` | [Mở ca két](./phase-06-ca-ket-va-thanh-toan.md) | Chưa gán | TODO | — |
 | `P06-S02` | [Ghi payment ledger](./phase-06-ca-ket-va-thanh-toan.md) | Chưa gán | TODO | — |
 | `P06-S03` | [Xử lý VietQR/webhook](./phase-06-ca-ket-va-thanh-toan.md) | Chưa gán | TODO | — |
@@ -101,7 +102,7 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P07-S01` | [Lập hóa đơn nháp](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
 | `P07-S02` | [Tính giá thành viên](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
 | `P07-S03` | [Hoàn tất thanh toán bán](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
-| `P07-S04` | [Đảo giao dịch quét nhầm](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
+| `P07-S04` | [Đảo giao dịch quét nhầm](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | Tái sử dụng phê duyệt xuất hủy/đảo hiện có; hiện service chủ yếu ghi audit, cần liên kết chứng từ và thực hiện đảo tiền, tồn, chi tiêu hợp lệ trong transaction. |
 | `P08-S01` | [Kiểm tra điều kiện thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
 | `P08-S02` | [Khóa bản cho phiếu thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
 | `P08-S03` | [Thu cọc](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
@@ -125,7 +126,7 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P11-UI-S04` | [Figma redesign SCR-HRM-03](./SHIFT-001-ATT-001-figma-hrm-redesign.md#task-3-rebuild-hrattendance-as-the-integrated-figma-attendance-screen) | Codex | IN_PROGRESS | Tích hợp UI điểm danh và bảng công theo Figma; `/hr/attendance/personal` bị ẩn/deny cho mọi role theo spec. |
 | `P11-UI-S05` | [Hoàn thiện responsive, accessibility và regression gate](./phase-11-ui-ca-lam-luong.md#task-5-hoàn-thiện-responsive-accessibility-và-regression-gate) | Codex | IN_REVIEW | `bun run lint`: exit 0, 2 cảnh báo Fast Refresh có sẵn ở `Avatar`/`Sidebar`; `bun run build`: pass, cảnh báo bundle >500 kB; full `bun run test`: 131 pass/2 baseline failures ở `approvals.test.mjs` và `pos-shift-ui.test.mjs`; `git diff --check` chỉ báo whitespace có sẵn trong `TodayAttendanceCard.tsx`. 28/11 follow-up SCR-HRM-01/04: drawer đơn duyệt đóng mặc định, Link minh chứng mở tab mới, bảng nhân viên dùng toàn chiều ngang; lint/build pass (17 lint warnings ở file ngoài phạm vi, bundle warning >500 kB), `git diff --check` pass. Không chạy test suite hoặc browser visual check trong lượt này. |
 | `P12-S01` | [Ghi outbox nghiệp vụ](./phase-12-thong-bao-va-tich-hop.md) | Chưa gán | TODO | — |
-| `P12-S02` | [Gửi qua adapter](./phase-12-thong-bao-va-tich-hop.md) | Chưa gán | TODO | — |
+| `P12-S02` | [Gửi qua adapter](./phase-12-thong-bao-va-tich-hop.md) | Chưa gán | TODO | Hoàn thiện adapter Zalo thật sau khi chốt OQ-007; thao tác gửi phiếu lương hiện đưa vào outbox, không chứng minh đã gửi. |
 | `P12-S03` | [Retry thông báo](./phase-12-thong-bao-va-tich-hop.md) | Chưa gán | TODO | — |
 | `P12-S04` | [Quan sát tích hợp](./phase-12-thong-bao-va-tich-hop.md) | Chưa gán | TODO | — |
 | `P13-S01` | [Quản trị cấu hình phiên bản](./RBAC-002-CONFIG-002-dynamic-permissions.md) | Antigravity / Codex | IN_REVIEW | Đã sửa 11 lỗi báo cáo, gồm lựa chọn người dùng 1B/2A: quyền động ba role theo API đang triển khai, giữ quyền nhạy cảm chỉ Admin; grant/revoke tác động request tiếp theo, không dùng nhãn matrix cũ. Cấu hình bốn nhóm lưu snapshot cũ/mới, actor/reason/effectiveAt ngay trong cùng SaveChanges; audit secret được che và ghi tên trường đổi. Có UI lịch sử và quyền nút thao tác; [spec](../specs/RBAC-002-CONFIG-002-dynamic-permissions.md), [ADR-007](../decisions/ADR-007-dynamic-role-permissions-and-immediate-config.md), [ADR-006](../decisions/ADR-006-integration-secret-protection.md). Backend 231/231 test, build 0 warning/error; frontend 173/174 test (còn baseline POS yêu cầu chuỗi SCR-POS-01), lint 6 warnings, build pass với cảnh báo bundle >500 kB. OpenAPI đã regenerate. Browser Edge mock: matrix ba role/quyền khóa, bàn phím/Escape, grant/revoke UI, save payload, lịch sử cũ/mới, lỗi GET/retry và 390/768/1440 đạt. Chưa E2E DB/auth thật; sandbox không truy cập được key ring DPAPI của host khi chạy OpenAPI, test mã hóa dùng bộ khóa tạm độc lập đã đạt. Lịch sử chỉ ghi từ thay đổi mới; UI xem 100 lần gần nhất, DB giữ append-only. QA ngoài phạm vi còn modal xác nhận thuê thiếu focus/Escape. UI Settings 22/11: tab nằm dưới tiêu đề, dùng toàn bộ vùng nội dung, bỏ mã màn hình và nhãn quyền lặp; focused Settings 16/16 pass, lint không lỗi (6 warnings có sẵn), build pass, full test 174 pass/1 baseline POS fail. Tích hợp frame Figma `30:27209`: đồng bộ tab nhạy cảm với API Admin-only; người không phải Admin không thấy RBAC/Tích hợp và URL trực tiếp quay về cấu hình thuê trước khi gọi API. Regression Settings 18/18 pass; full test 175 pass/2 baseline ngoài phạm vi (`hr-shift-ui` SCR-HRM-02, `pos-shift-ui` SCR-POS-01); lint không lỗi, build pass. |
