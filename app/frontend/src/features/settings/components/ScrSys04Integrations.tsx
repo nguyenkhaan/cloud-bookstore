@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -73,16 +73,15 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
   const [showGoogleKey, setShowGoogleKey] = useState(false)
   const [showSmtpPassword, setShowSmtpPassword] = useState(false)
 
-  useEffect(() => {
-    if (config && !initialized) {
-      setInitialized(true)
-      if (config.vietQr) setVietQr(config.vietQr)
-      if (config.zaloOa) setZaloOa(config.zaloOa)
-      if (config.bookMetadata) setBookMetadata(config.bookMetadata)
-      if (config.smtp) setSmtp(config.smtp)
-      if (config.changeReason) setChangeReason(config.changeReason)
-    }
-  }, [config, initialized])
+  if (config && !initialized) {
+    setInitialized(true)
+    if (config.vietQr) setVietQr(config.vietQr)
+    if (config.zaloOa) setZaloOa(config.zaloOa)
+    if (config.bookMetadata) setBookMetadata(config.bookMetadata)
+    if (config.smtp) setSmtp(config.smtp)
+    if (config.changeReason) setChangeReason(config.changeReason)
+  }
+
 
   const handleTestConnection = (serviceName: string) => {
     notify.success(`Kiểm tra kết nối ${serviceName}: Môi trường DEMO đáp ứng tiêu chuẩn kết nối.`)

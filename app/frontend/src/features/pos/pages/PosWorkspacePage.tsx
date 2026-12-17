@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { ExternalLink, RotateCcw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
@@ -36,7 +36,7 @@ export default function PosWorkspacePage() {
     [permissionStatus, permissions.permissionCodes, roleCode],
   )
   const firstVisibleTab = visibleTabs[0]?.id ?? 'buyback'
-  const [activeTab, setActiveTab] = useState<PosTab>(firstVisibleTab)
+  const [selectedTab, setActiveTab] = useState<PosTab>(firstVisibleTab)
   const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
   const [damageTarget, setDamageTarget] = useState<ReturnLineFixture | null>(null)
   const [damageApprovalStatus, setDamageApprovalStatus] = useState<string>()
@@ -50,11 +50,7 @@ export default function PosWorkspacePage() {
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
 
-  useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.id === activeTab)) {
-      setActiveTab(firstVisibleTab)
-    }
-  }, [activeTab, firstVisibleTab, visibleTabs])
+  const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
 
   const changeTab = (tab: PosTab) => {
     if (visibleTabs.some((candidate) => candidate.id === tab)) setActiveTab(tab)

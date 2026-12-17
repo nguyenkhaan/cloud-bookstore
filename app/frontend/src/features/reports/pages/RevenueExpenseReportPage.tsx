@@ -427,6 +427,7 @@ export default function RevenueExpenseReportPage() {
       </div>
 
       <SourceDocumentsDrawer
+        key={JSON.stringify([drawerSource?.sourceKey, data?.fromDate ?? fromDate, data?.toDate ?? toDate, method])}
         source={drawerSource}
         fromDate={data?.fromDate ?? fromDate}
         toDate={data?.toDate ?? toDate}

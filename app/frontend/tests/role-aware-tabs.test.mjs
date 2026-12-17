@@ -15,8 +15,8 @@ before(async () => {
     server: { hmr: false, middlewareMode: true },
   })
   posFixture = await server.ssrLoadModule('/src/features/pos/pos-transaction.fixture.ts')
-  approvalTabs = await server.ssrLoadModule('/src/features/approvals/components/ApprovalTabBar.tsx')
-  settingsTabs = await server.ssrLoadModule('/src/features/settings/components/SettingsTabBar.tsx')
+  approvalTabs = await server.ssrLoadModule('/src/features/approvals/approvals-tabs.ts')
+  settingsTabs = await server.ssrLoadModule('/src/features/settings/settings-tabs.ts')
   catalogWorkspace = await server.ssrLoadModule('/src/features/catalog/catalog-tabs.ts')
 })
 

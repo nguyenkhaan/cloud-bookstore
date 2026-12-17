@@ -1,0 +1,44 @@
+import { privateClient } from '@/api/client'
+import type { components } from '@/contract/api-contract'
+import { listHrEmployees } from './hr-employees.service'
+
+type ShiftPage = components['schemas']['PagedResultOfShiftDto']
+type Shift = components['schemas']['ShiftDto']
+type CreateShift = components['schemas']['CreateShiftRequest']
+
+async function allPages<T>(load: (page: number) => Promise<{ items: T[]; totalPages?: number }>) {
+  const first = await load(1)
+  const items = [...first.items]
+  for (let page = 2; page <= (first.totalPages ?? 1); page++) {
+    items.push(...(await load(page)).items)
+  }
+  return items
+}
+
+export function listShifts(from: string, to: string, employeeId?: string) {
+  return allPages(async (page) => {
+    const { data } = await privateClient.get<ShiftPage>('/hr/shifts', {
+      params: { from, to, employeeId, page, pageSize: 100 },
+    })
+    return data
+  })
+}
+
+export function listRosterEmployees() {
+  return allPages(async (page) => {
+    const { items, totalPages } = await listHrEmployees({ page, pageSize: 100 })
+    return {
+      totalPages,
+      items: items.map(({ id, fullName, code, status }) => ({ id, fullName, code, status })),
+    }
+  })
+}
+
+export async function createShift(input: CreateShift) {
+  const { data } = await privateClient.post<Shift>('/hr/shifts', input)
+  return data
+}
+
+export async function deleteShift(id: string) {
+  await privateClient.delete(`/hr/shifts/${encodeURIComponent(id)}`)
+}

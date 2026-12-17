@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MainLayout } from '@/components/layout'
 import { Button, SelectBox, StatCard } from '@/components/common'
@@ -20,7 +20,8 @@ import {
 } from '../approvals.presentation'
 import type { ApprovalTabKey, InventoryAdjustmentQuery, InventoryAdjustmentStatus } from '../approvals.type'
 import { AdjustmentDetailDrawer } from '../components/AdjustmentDetailDrawer'
-import { ApprovalTabBar, getVisibleApprovalTabs } from '../components/ApprovalTabBar'
+import { ApprovalTabBar } from '../components/ApprovalTabBar'
+import { getVisibleApprovalTabs } from '../approvals-tabs'
 import { BuybackApprovalsTable } from '../components/BuybackApprovalsTable'
 import { BuybackDetailDrawer } from '../components/BuybackDetailDrawer'
 import { CreateAdjustmentModal } from '../components/CreateAdjustmentModal'
@@ -53,9 +54,6 @@ export default function ApprovalsPage() {
   const pageSize = 10
   const canReadInventoryAdjustment = visibleTabs.some((tab) => tab.key === 'inventory-adjustment')
 
-  useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.key === activeTab)) setActiveTab(firstVisibleTab)
-  }, [activeTab, firstVisibleTab, visibleTabs])
   const effectiveActiveTab = visibleTabs.some((tab) => tab.key === activeTab)
     ? activeTab
     : firstVisibleTab

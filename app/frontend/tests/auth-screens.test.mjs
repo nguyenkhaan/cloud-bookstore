@@ -22,7 +22,7 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
     })
     authApi = await server.ssrLoadModule('/src/features/auth/auth.service.ts')
     apiClient = await server.ssrLoadModule('/src/api/client.ts')
-    strengthBar = await server.ssrLoadModule('/src/features/auth/components/PasswordStrengthBar.tsx')
+    strengthBar = await server.ssrLoadModule('/src/features/auth/components/password-strength.ts')
 
     apiClient.publicClient.defaults.adapter = async (config) => {
       requests.push({

@@ -102,6 +102,16 @@ public class StockOutServiceTests
 
         Assert.Equal(ApprovalStatus.APPROVED, created.Status);
         Assert.Equal(42000L, created.TotalCost);
+        var origin = dbContext.AuditLogs.Single(log => log.EntityId == created.Id && log.Action == backend.src.Helpers.StockOutHelper.ActionCreated);
+        Assert.StartsWith("{", origin.AfterData);
+        var legacyId = Guid.NewGuid();
+        dbContext.AuditLogs.Add(new AuditLogModel
+        {
+            EntityId = legacyId, EntityType = origin.EntityType, Action = origin.Action,
+            AfterData = System.Text.Json.JsonSerializer.Serialize(origin.AfterData)
+        });
+        await dbContext.SaveChangesAsync();
+        Assert.Equal(created.TotalCost, (await service.GetStockOutByIdAsync(legacyId)).TotalCost);
 
         var confirmed = await service.ConfirmStockOutAsync(created.Id, isAdmin: true, auditCtx);
         Assert.Equal(ApprovalStatus.COMPLETED, confirmed.Status);

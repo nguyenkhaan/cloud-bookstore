@@ -17,9 +17,6 @@ import '@/features/landing/landing.css'
 
 const wrap = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8'
 const sectionLead = 'mt-5 max-w-[60ch] text-base leading-7 text-pretty text-slate-600 sm:text-lg sm:leading-8'
-const navLink =
-  'inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600'
-
 const rentalNotes = [
   { title: 'Tiền cọc', text: 'Bằng 100% giá bán thực tế của bản sách được thuê, không tính theo giá bìa.' },
   { title: 'Phí thuê', text: 'Tính theo số ngày thuê thực tế và được quyết toán khi khách trả sách.' },
@@ -272,6 +269,7 @@ export default function LandingPage() {
                 Quên mật khẩu
               </Link>
             </div>
+            <p className="mt-6 text-sm text-slate-600">Ảnh minh hoạ từ Unsplash</p>
           </div>
         </div>
       </footer>

@@ -19,7 +19,7 @@ const demoPunchesByShift = {
   'Ca tối': { checkIn: '18:05', checkOut: '22:30', workedHours: 4.4 },
 } as const
 
-export function attendanceDemoPunchFor(row: AttendanceRowDisplay) {
+export function attendanceDemoPunchFor(row: Pick<AttendanceRowDisplay, 'shiftOrder'>) {
   return demoPunchesByShift[row.shiftOrder as keyof typeof demoPunchesByShift] ?? demoPunchesByShift['Ca sáng']
 }
 
