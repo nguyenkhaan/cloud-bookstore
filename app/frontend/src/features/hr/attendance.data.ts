@@ -13,16 +13,6 @@ export const attendanceRows: AttendanceRowDisplay[] = [
   { id: 'attendance-007', employeeId: 'NV-0002', employeeName: 'Trần Hoàng Phong', workDate: '17/10/2026', shiftOrder: 'Ca sáng', timeRange: '08:00–13:00', counterName: 'Quầy 01', checkIn: '08:01', checkOut: '13:00', workedHours: 4.9, state: 'present', payrollStatus: 'paid', shiftPay: 250000 },
 ]
 
-const demoPunchesByShift = {
-  'Ca sáng': { checkIn: '08:05', checkOut: '13:00', workedHours: 4.9 },
-  'Ca chiều': { checkIn: '13:05', checkOut: '18:00', workedHours: 4.9 },
-  'Ca tối': { checkIn: '18:05', checkOut: '22:30', workedHours: 4.4 },
-} as const
-
-export function attendanceDemoPunchFor(row: Pick<AttendanceRowDisplay, 'shiftOrder'>) {
-  return demoPunchesByShift[row.shiftOrder as keyof typeof demoPunchesByShift] ?? demoPunchesByShift['Ca sáng']
-}
-
 export function attendanceDateLabel(date: string) {
   return date === attendanceDemoDate ? attendanceDemoDateLabel : date.split('-').reverse().join('/')
 }

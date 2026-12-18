@@ -138,6 +138,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-HR-005 | Accepted | Tài khoản RootAdmin được bảo vệ khỏi khóa, thu hồi và hạ quyền; Admin không thể tự khóa, thu hồi hoặc hạ quyền tài khoản của mình (PDR-009). |
 | BR-ATT-004 | Accepted | Yêu cầu nghỉ, đổi ca và giải trình chấm công được lưu có lịch sử; chỉ Admin duyệt, không được tự duyệt yêu cầu của chính mình, và chỉ yêu cầu giải trình được duyệt mới điều chỉnh bản ghi công (PDR-009). |
 | BR-PAYROLL-004 | Accepted | Hệ thống hỗ trợ tổng hợp bảng lương theo kỳ, điều chỉnh có audit và phê duyệt Admin; không tự động chuyển tiền ra (PDR-009). |
+| BR-PAYROLL-005 | Accepted | Với mỗi ca, tối đa 300 phút làm việc thực tế được tính vào lương cơ bản; phút vượt 300 được tính vào tăng ca. Tổng phút của từng nhóm trong kỳ được quy đổi sang giờ và nhân đơn giá giờ, riêng tăng ca nhân thêm hệ số 1,5. Làm tròn đến đồng sau khi tính từng khoản tiền. |
 
 ## Tích hợp và cấu hình
 

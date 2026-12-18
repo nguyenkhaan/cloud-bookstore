@@ -91,3 +91,44 @@ test('removing an assignment deletes by shift ID and propagates conflicts', asyn
   await assert.rejects(deleteShift('shift-12'), conflict)
   assert.equal(remove.mock.callCount(), 1)
 })
+
+test('punch endpoints send only the shift ID and preserve server responses and errors', async (t) => {
+  const { punchShift } = await server.ssrLoadModule('/src/features/hr/hr-shift.service.ts')
+  const { privateClient } = await server.ssrLoadModule('/src/api/client.ts')
+  const checkedIn = { id: 'shift/1', checkInAt: '2026-12-18T20:00:00Z' }
+  const conflict = new Error('Kỳ lương đã duyệt.')
+  const requests = []
+  t.mock.method(privateClient, 'post', async (...args) => {
+    requests.push(args)
+    if (requests.length === 2) throw conflict
+    return { data: checkedIn }
+  })
+  assert.deepEqual(await punchShift({ id: 'shift/1', action: 'check-in' }), checkedIn)
+  await assert.rejects(punchShift({ id: 'shift/1', action: 'check-out' }), conflict)
+  assert.deepEqual(requests, [['/hr/shifts/shift%2F1/check-in'], ['/hr/shifts/shift%2F1/check-out']])
+})
+
+test('attendance prefers an overnight shift and advances after it is closed or expires', async () => {
+  const { selectAttendanceShift } = await server.ssrLoadModule('/src/features/hr/hr-shift.utils.ts')
+  const today = '2026-12-19'
+  const now = Date.parse('2026-12-18T20:00:00Z')
+  const next = { workDate: today, shiftNo: 1, attendanceStatus: 'INCOMPLETE' }
+  const overnight = { workDate: '2026-12-18', shiftNo: 3, checkInAt: '2026-12-18T15:00:00Z', attendanceStatus: 'INCOMPLETE' }
+  assert.equal(selectAttendanceShift([next, overnight], today, now), overnight)
+  assert.equal(selectAttendanceShift([next, { ...overnight, checkOutAt: '2026-12-18T20:00:00Z' }], today, now), next)
+  assert.equal(selectAttendanceShift([next, overnight], today, Date.parse(overnight.checkInAt) + 86_400_001), next)
+})
+
+test('attendance API sends period, employee, status and page filters with an abort signal', async (t) => {
+  const { listAttendance } = await server.ssrLoadModule('/src/features/hr/hr-shift.service.ts')
+  const { privateClient } = await server.ssrLoadModule('/src/api/client.ts')
+  const params = { PeriodKey: '2026-12', EmployeeId: 'employee-1', Status: 'LATE', Page: 2 }
+  const signal = new AbortController().signal
+  const payload = { periodKey: '12/2026', summary: { standardMinutes: 300 }, records: { page: 2, items: [] } }
+  t.mock.method(privateClient, 'get', async (url, config) => {
+    assert.equal(url, '/hr/attendance')
+    assert.deepEqual(config, { params, signal })
+    return { data: payload }
+  })
+  assert.equal(await listAttendance(params, signal), payload)
+})

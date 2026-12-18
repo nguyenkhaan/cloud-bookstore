@@ -3,7 +3,21 @@ import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
 import { hrEmployeeKeys } from './hr-employees.hook'
 import { hrRequestKeys } from './hr-requests.hook'
-import { createShift, deleteShift, listRosterEmployees, listShifts } from './hr-shift.service'
+import { createShift, deleteShift, listAttendance, listRosterEmployees, listShifts, punchShift, type AttendanceFilters } from './hr-shift.service'
+
+const attendanceKey = ['hr', 'attendance'] as const
+
+export function useAttendance(filters: AttendanceFilters) {
+  const actor = useAuth().session?.user
+  const { can, isPending } = usePermissions()
+  const allowed = Boolean(actor?.id && can('HrAttendance.List'))
+  const result = useQuery({
+    queryKey: [...attendanceKey, actor?.id, actor?.roleCode, filters],
+    queryFn: ({ signal }) => listAttendance(filters, signal),
+    enabled: allowed,
+  })
+  return { ...result, resolving: isPending, allowed, data: allowed ? result.data : undefined }
+}
 
 export function useShifts(from: string, to: string, store = false) {
   const actor = useAuth().session?.user
@@ -22,13 +36,31 @@ export function useShifts(from: string, to: string, store = false) {
 export function useRosterEmployees(store: boolean) {
   const actor = useAuth().session?.user
   const { can } = usePermissions()
-  const allowed = store && actor?.roleCode === 'ADMIN' && can('Employees.List') && can('HrShifts.List')
+  const allowed = store && actor?.roleCode === 'ADMIN' && can('Employees.List')
   const result = useQuery({
     queryKey: [...hrEmployeeKeys.all, 'roster', actor?.id],
     queryFn: listRosterEmployees,
     enabled: allowed,
   })
   return { ...result, allowed, data: allowed ? result.data : undefined }
+}
+
+export function useShiftPunch(queryKey: ReturnType<typeof useShifts>['queryKey']) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: punchShift,
+    onSuccess: async (updated) => {
+      await client.cancelQueries({ queryKey, exact: true })
+      client.setQueryData<Awaited<ReturnType<typeof listShifts>>>(queryKey, (rows) =>
+        rows?.map((row) => row.id === updated.id ? updated : row),
+      )
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['hr', 'shifts'] })
+      void client.invalidateQueries({ queryKey: attendanceKey })
+      void client.invalidateQueries({ queryKey: [...hrEmployeeKeys.all, 'shifts'] })
+    },
+  })
 }
 
 type Assignment = Parameters<typeof createShift>[0] & { recordId?: string }
@@ -55,6 +87,7 @@ export function useShiftAssignment(queryKey: ReturnType<typeof useShifts>['query
     onSettled: () => {
       if (client.isMutating({ mutationKey }) !== 1) return
       void client.invalidateQueries({ queryKey: ['hr', 'shifts'] })
+      void client.invalidateQueries({ queryKey: attendanceKey })
       void client.invalidateQueries({ queryKey: [...hrEmployeeKeys.all, 'shifts'] })
       void client.invalidateQueries({ queryKey: hrRequestKeys.options() })
     },

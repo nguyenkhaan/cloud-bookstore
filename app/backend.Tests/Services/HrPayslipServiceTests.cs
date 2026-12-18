@@ -64,13 +64,13 @@ public sealed class HrPayslipServiceTests
             Id = Guid.NewGuid(),
             PayrollPeriodId = approvedPeriod.Id,
             EmployeeId = cashier.Id,
-            StandardHours = 8m,
+            StandardHours = 5m,
             HourlyRate = 30_000m,
-            BaseSalary = 240_000,
-            OvertimeHours = 1m,
-            OvertimeAmount = 45_000,
+            BaseSalary = 150_000,
+            OvertimeHours = 0.5m,
+            OvertimeAmount = 22_500,
             Deduction = 50_000,
-            NetPay = 235_000
+            NetPay = 122_500
         };
         db.PayrollEntries.AddRange(draftEntry, approvedEntry);
         db.PayrollEntryItems.Add(new PayrollEntryItemModel
@@ -88,9 +88,8 @@ public sealed class HrPayslipServiceTests
             WorkDate = new DateOnly(2026, 10, 15),
             ShiftNo = 1,
             CheckInAt = new DateTime(2026, 10, 15, 1, 0, 0, DateTimeKind.Utc),
-            CheckOutAt = new DateTime(2026, 10, 15, 10, 0, 0, DateTimeKind.Utc),
-            WorkedMinutes = 480,
-            OvertimeMinutes = 60
+            CheckOutAt = new DateTime(2026, 10, 15, 6, 30, 0, DateTimeKind.Utc),
+            WorkedMinutes = 330
         });
         await db.SaveChangesAsync();
 
@@ -107,8 +106,13 @@ public sealed class HrPayslipServiceTests
         Assert.True(mine.HasPayslip);
         Assert.Equal("10/2026", mine.PeriodKey);
         Assert.Single(mine.AvailablePeriods);
-        Assert.Single(mine.AttendanceDays);
-        Assert.Single(mine.OvertimeEntries);
+        var day = Assert.Single(mine.AttendanceDays);
+        Assert.Equal(5m, day.StandardHours);
+        Assert.Equal(0.5m, day.OvertimeHours);
+        var overtime = Assert.Single(mine.OvertimeEntries);
+        Assert.Equal(new DateTime(2026, 10, 15, 6, 0, 0, DateTimeKind.Utc), overtime.StartAt);
+        Assert.Equal(0.5m, overtime.Hours);
+        Assert.Equal(22_500, overtime.Amount);
         var adv = Assert.Single(mine.AdvanceVouchers);
         Assert.Equal("ADV-1015", adv.VoucherCode);
     }

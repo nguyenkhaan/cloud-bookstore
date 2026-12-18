@@ -1,10 +1,16 @@
 import { privateClient } from '@/api/client'
-import type { components } from '@/contract/api-contract'
+import type { components, paths } from '@/contract/api-contract'
 import { listHrEmployees } from './hr-employees.service'
 
 type ShiftPage = components['schemas']['PagedResultOfShiftDto']
 type Shift = components['schemas']['ShiftDto']
 type CreateShift = components['schemas']['CreateShiftRequest']
+export type AttendanceFilters = NonNullable<paths['/api/hr/attendance']['get']['parameters']['query']>
+
+export async function listAttendance(params: AttendanceFilters, signal?: AbortSignal) {
+  const { data } = await privateClient.get<components['schemas']['AttendancePeriodDto']>('/hr/attendance', { params, signal })
+  return data
+}
 
 async function allPages<T>(load: (page: number) => Promise<{ items: T[]; totalPages?: number }>) {
   const first = await load(1)
@@ -41,4 +47,9 @@ export async function createShift(input: CreateShift) {
 
 export async function deleteShift(id: string) {
   await privateClient.delete(`/hr/shifts/${encodeURIComponent(id)}`)
+}
+
+export async function punchShift({ id, action }: { id: string; action: 'check-in' | 'check-out' }) {
+  const { data } = await privateClient.post<Shift>(`/hr/shifts/${encodeURIComponent(id)}/${action}`)
+  return data
 }

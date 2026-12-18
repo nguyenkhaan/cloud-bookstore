@@ -35,7 +35,7 @@ test('Unified /hr attendance & shifts use the Figma workspaces without /admin/hr
   const attendanceWorkspace = readSource('features', 'hr', 'components', 'IntegratedAttendanceWorkspace.tsx')
   const roster = readSource('features', 'hr', 'components', 'WeeklyRoster.tsx')
   for (const label of ['Điểm danh ca làm', 'Bảng chấm công tổng thể', 'Khóa công tháng']) assert.match(attendanceWorkspace, new RegExp(label))
-  assert.match(attendanceWorkspace, /isAdminView \? rows : rows\.filter/)
+  assert.match(attendanceWorkspace, /EmployeeId: isAdminView && employeeId !== 'all' \? employeeId : undefined/)
   assert.match(roster, /Lịch toàn cửa hàng/)
   assert.match(attendancePage, /IntegratedAttendanceWorkspace/)
   assert.match(attendancePage, /currentUser\.roleCode === 'ADMIN'/)

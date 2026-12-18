@@ -24,7 +24,7 @@ export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
   const weekLabel = `${days[0].date} – ${days[6].date}/${days[6].key.slice(0, 4)}`
   const store = view === 'store' && isAdminView
   const query = useShifts(days[0].key, days[6].key, store)
-  const staff = useRosterEmployees(store)
+  const staff = useRosterEmployees(store && query.allowed)
   const assignment = useShiftAssignment(query.queryKey)
   const access = useScreenAccess('hrShifts')
   const canAssign = store && access.canUpdate && staff.allowed
