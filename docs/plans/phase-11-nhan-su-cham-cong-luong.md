@@ -145,7 +145,28 @@ Kiểm thử WF-09 theo BR-ATT-001–002, quyền SELF và giờ máy chủ. Hai
 Xác minh lượt vào/ra, thứ tự, thao tác lặp và đồng thời, khác nhân viên, ngày, kỳ lương và audit.
 BR-ATT-005 cho phép ra ca qua ngày tối đa 24 giờ. Kiểm thử tại giới hạn và ngay sau giới hạn.
 
-Check-out trả tổng phút trọn. Chưa tự suy ra phút tăng ca hoặc đi trễ từ số thứ tự ca.
-Giữ nguyên công thức lương và xử lý yêu cầu điều chỉnh công. Kiểm tra thủ công với cookie đăng nhập,
+Check-out trả tổng phút trọn. Áp dụng BR-PAYROLL-005 để ghi nhận phút tăng ca theo thời lượng làm việc.
+Kiểm tra thủ công với cookie đăng nhập,
 X-CSRF-Token và ID bản ghi ca của chính người đăng nhập từ GET /api/hr/shifts.
 Gọi lần lượt POST /api/hr/shifts/{id}/check-in và POST /api/hr/shifts/{id}/check-out, không gửi body.
+
+### P11-S02-UI — Nối điểm danh vào API
+
+Tại `/hr/attendance`, lấy ca cá nhân bằng API danh sách, ưu tiên ca đang mở trong 24 giờ.
+Gọi hai POST qua HTTP client hiện có, hiển thị phản hồi giờ máy chủ và đồng bộ dữ liệu ca.
+Kiểm thử đang gửi, thành công, lỗi, quyền, ca qua ngày và chuyển sang ca kế tiếp.
+
+### P11-S02-ATTENDANCE — ATT-001, RBAC-002
+
+Kiểm thử `GET /api/hr/attendance` theo tháng Việt Nam, lọc và phân trang, quyền Admin và quyền xem ca của chính mình. Đối chiếu tổng phút chuẩn, phút tăng ca và số ca thiếu giờ ra trên toàn bộ kết quả đã lọc.
+
+### P11-S02-TIMESHEET-UI — ATT-001, RBAC-002
+
+Nối kỳ công, tổng hợp và bảng chấm công vào API bảng công theo kỳ. Kiểm thử bộ lọc, phân trang, trạng thái tải/lỗi/rỗng và làm mới sau khi điểm danh. Bộ lọc nhân viên cần quyền xem danh sách nhân viên.
+
+### PAYROLL-001 — Tách lương cơ bản và tiền tăng ca
+
+Kiểm thử từ chấm công đến bảng lương và chi tiết phiếu lương theo [đặc tả PAYROLL-001](../specs/PAYROLL-001-standard-and-overtime-pay.md).
+Một ca 330 phút ở mức 55.000đ/giờ có 275.000đ lương cơ bản và 41.250đ tăng ca.
+Kiểm thử ca ngắn trong cùng kỳ, ca đã lưu 0 phút tăng ca và ca có số phút lẻ.
+Áp dụng khi khởi tạo hoặc đồng bộ lại bảng lương nháp.

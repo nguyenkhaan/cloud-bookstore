@@ -1,5 +1,19 @@
+import type { components } from '@/contract/api-contract'
+
 export const shiftLabels = ['Ca sáng', 'Ca chiều', 'Ca tối']
 export const shiftTimes = ['08:00–13:00', '13:00–18:00', '18:00–22:30']
+
+export function selectAttendanceShift(shifts: components['schemas']['ShiftDto'][], today: string, now: number) {
+  const ordered = shifts.slice().sort((a, b) => a.shiftNo - b.shiftNo)
+  const open = ordered.find((shift) => {
+    if (!shift.checkInAt || shift.checkOutAt || shift.attendanceStatus === 'LEAVE' || shift.attendanceStatus === 'ABSENT') return false
+    return shift.workDate === today || now - Date.parse(shift.checkInAt) <= 86_400_000
+  })
+  const todaysShifts = ordered.filter((shift) => shift.workDate === today)
+  return open
+    ?? todaysShifts.find((shift) => !shift.checkInAt && !shift.checkOutAt && shift.attendanceStatus === 'INCOMPLETE')
+    ?? todaysShifts.at(-1)
+}
 
 export function rosterWeek(today: string, offset: number) {
   const monday = new Date(today)

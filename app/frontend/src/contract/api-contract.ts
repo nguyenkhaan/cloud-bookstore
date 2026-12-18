@@ -5563,6 +5563,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/hr/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    PeriodKey?: string;
+                    EmployeeId?: string;
+                    Status?: components["schemas"]["AttendanceStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AttendancePeriodDto"];
+                        "application/json": components["schemas"]["AttendancePeriodDto"];
+                        "text/json": components["schemas"]["AttendancePeriodDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/hr/payroll/periods": {
         parameters: {
             query?: never;
@@ -8803,8 +8846,54 @@ export interface components {
         };
         /** @enum {unknown} */
         ApprovalStatus: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "COMPLETED" | "REJECTED" | "CANCELLED";
+        AttendancePeriodDto: {
+            periodKey: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            summary: components["schemas"]["AttendanceSummaryDto"];
+            records: components["schemas"]["PagedResultOfAttendanceRowDto"];
+        };
+        AttendanceRowDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employeeId: string;
+            employeeName: string;
+            employeeCode: null | string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            attendanceStatus: components["schemas"]["AttendanceStatus"];
+            /** Format: int32 */
+            workedMinutes: number;
+            /** Format: int32 */
+            standardMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+        };
         /** @enum {unknown} */
         AttendanceStatus: "PRESENT" | "LATE" | "ABSENT" | "INCOMPLETE" | "LEAVE";
+        AttendanceSummaryDto: {
+            /** Format: int32 */
+            employeeCount: number;
+            /** Format: int32 */
+            workedDays: number;
+            /** Format: int32 */
+            standardMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+            /** Format: int32 */
+            lateShifts: number;
+            /** Format: int32 */
+            missingCheckoutShifts: number;
+        };
         AuditLogDetailResponse: {
             log: components["schemas"]["AuditLogResponse"];
             relatedEvents: components["schemas"]["AuditLogResponse"][];
@@ -10557,6 +10646,19 @@ export interface components {
             rentalAndPenaltyAmount: number;
             /** Format: int64 */
             totalAmount: number;
+        };
+        PagedResultOfAttendanceRowDto: {
+            items: components["schemas"]["AttendanceRowDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
         };
         PagedResultOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];

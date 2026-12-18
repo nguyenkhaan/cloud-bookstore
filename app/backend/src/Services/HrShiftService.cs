@@ -32,6 +32,44 @@ public sealed class HrShiftService(AppDbContext db, AuditLogService audit, TimeP
         return new(items, total, query.Page, query.PageSize);
     }
 
+    public async Task<AttendancePeriodDto> ListAttendanceAsync(AttendanceQuery query, CancellationToken ct = default)
+    {
+        var today = VietnamTimeHelper.TodayVietnam(clock.GetUtcNow().UtcDateTime);
+        var (year, month, periodKey) = query.PeriodKey is null
+            ? (today.Year, today.Month, PayrollHelper.BuildPeriodKey(today.Year, today.Month))
+            : PayrollHelper.ParsePeriodKey(query.PeriodKey);
+        var (_, _, from, to) = VietnamTimeHelper.GetMonthRangeUtc(year, month);
+        var records = db.EmployeeWorkRecords.AsNoTracking().Where(r => r.WorkDate >= from && r.WorkDate <= to);
+        if (query.EmployeeId is Guid id) records = records.Where(r => r.EmployeeId == id);
+        if (query.Status is AttendanceStatus status) records = records.Where(r => r.AttendanceStatus == status);
+
+        var totals = await records.GroupBy(_ => 1).Select(group => new
+        {
+            Count = group.Count(),
+            Employees = group.Select(r => r.EmployeeId).Distinct().Count(),
+            WorkedDays = group.Where(r => r.CheckInAt != null && r.CheckOutAt != null).Select(r => r.WorkDate).Distinct().Count(),
+            Worked = group.Sum(r => r.WorkedMinutes),
+            Overtime = group.Sum(r => Math.Max(0, r.WorkedMinutes - PayrollHelper.StandardShiftMinutes)),
+            Late = group.Count(r => r.AttendanceStatus == AttendanceStatus.LATE),
+            MissingCheckout = group.Count(r => r.CheckInAt != null && r.CheckOutAt == null)
+        }).SingleOrDefaultAsync(ct);
+        var summary = totals is null ? new AttendanceSummaryDto(0, 0, 0, 0, 0, 0)
+            : new(totals.Employees, totals.WorkedDays, totals.Worked - totals.Overtime, totals.Overtime, totals.Late, totals.MissingCheckout);
+
+        var totalCount = totals?.Count ?? 0;
+        var offset = ((long)query.Page - 1) * query.PageSize;
+        List<AttendanceRowDto> items = offset >= totalCount ? [] : await (
+            from record in records
+            join employee in db.Employees.AsNoTracking() on record.EmployeeId equals employee.Id
+            orderby record.WorkDate descending, record.ShiftNo descending, record.EmployeeId
+            let overtime = Math.Max(0, record.WorkedMinutes - PayrollHelper.StandardShiftMinutes)
+            select new AttendanceRowDto(record.Id, employee.Id, employee.FullName, employee.EmployeeCode,
+                record.WorkDate, record.ShiftNo, record.CheckInAt, record.CheckOutAt, record.AttendanceStatus,
+                record.WorkedMinutes, record.WorkedMinutes - overtime, overtime)
+        ).Skip((int)offset).Take(query.PageSize).ToListAsync(ct);
+        return new(periodKey, from, to, summary, new(items, totalCount, query.Page, query.PageSize));
+    }
+
     public async Task<ShiftDto> CreateAsync(CreateShiftRequest request, AuditLogContext context, CancellationToken ct = default)
     {
         if (request.EmployeeId == Guid.Empty || request.WorkDate == default || request.ShiftNo < 1)
@@ -130,8 +168,7 @@ public sealed class HrShiftService(AppDbContext db, AuditLogService audit, TimeP
                 throw new ConflictException("Đã quá 24 giờ từ khi vào ca. Vui lòng gửi giải trình.");
             record.CheckOutAt = now;
             record.WorkedMinutes = (int)(now - start).TotalMinutes;
-            // Shift-specific overtime rules are not defined for automatic punches.
-            record.OvertimeMinutes = 0;
+            record.OvertimeMinutes = PayrollHelper.GetOvertimeMinutes(record.WorkedMinutes);
             if (record.AttendanceStatus != AttendanceStatus.LATE) record.AttendanceStatus = AttendanceStatus.PRESENT;
         }
         record.UpdatedAt = now;

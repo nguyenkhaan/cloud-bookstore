@@ -70,6 +70,59 @@ public sealed class HrShiftTests
         await Assert.ThrowsAsync<BadRequestException>(() => service.ListAsync(query with { To = date.AddDays(-1) }));
     }
 
+    [Theory]
+    [InlineData("ADMIN", 2, 1)]
+    [InlineData("CASHIER", 1, 0)]
+    [InlineData("INVENTORY_MANAGER", 1, 0)]
+    public async Task Attendance_scopes_monthly_summary_and_rows_before_paging(string role, int count, int missingCheckout)
+    {
+        await using var db = NewDb();
+        var actor = new EmployeeModel { FullName = "Nhân viên", EmployeeCode = "NV-001" };
+        var other = new EmployeeModel { FullName = "Quản lý" };
+        db.Employees.AddRange(actor, other);
+        var clock = new Clock { Now = new(2026, 11, 30, 18, 0, 0, TimeSpan.Zero) };
+        var date = new DateOnly(2026, 12, 1);
+        var checkIn = clock.Now.UtcDateTime;
+        db.EmployeeWorkRecords.AddRange(
+            new() { EmployeeId = actor.Id, WorkDate = date, CheckInAt = checkIn, CheckOutAt = checkIn.AddMinutes(330),
+                WorkedMinutes = 330, AttendanceStatus = AttendanceStatus.LATE },
+            new() { EmployeeId = other.Id, WorkDate = date, CheckInAt = checkIn, AttendanceStatus = AttendanceStatus.INCOMPLETE },
+            new() { EmployeeId = actor.Id, WorkDate = date.AddDays(-1), WorkedMinutes = 300 });
+        await db.SaveChangesAsync();
+        var controller = new HrAttendanceController(new(db, new(db), clock))
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+        };
+        controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("sub", actor.Id.ToString()), new Claim("role", role)], "test", "sub", "role"));
+
+        var period = (await controller.List(new(PageSize: 1), default)).Value!;
+        Assert.Equal("12/2026", period.PeriodKey);
+        Assert.Equal(date, period.From);
+        Assert.Equal(date.AddDays(30), period.To);
+        Assert.Equal(count, period.Records.TotalCount);
+        Assert.Single(period.Records.Items);
+        Assert.Equal(new AttendanceSummaryDto(count, 1, 300, 30, 1, missingCheckout), period.Summary);
+
+        var filter = new AttendanceQuery("2026-12", Status: AttendanceStatus.LATE);
+        var filtered = (await controller.List(filter, default)).Value!;
+        var row = Assert.Single(filtered.Records.Items);
+        Assert.Equal("NV-001", row.EmployeeCode);
+        Assert.Equal("Nhân viên", row.EmployeeName);
+        Assert.Equal(30, row.OvertimeMinutes);
+        Assert.Equal(0, filtered.Summary.MissingCheckoutShifts);
+        var empty = (await controller.List(new("01/2027"), default)).Value!;
+        Assert.Empty(empty.Records.Items);
+        Assert.Equal(new AttendanceSummaryDto(0, 0, 0, 0, 0, 0), empty.Summary);
+        await Assert.ThrowsAsync<BadRequestException>(() => controller.List(new("13/2026"), default));
+
+        var otherEmployee = await controller.List(new(EmployeeId: other.Id), default);
+        if (role == "ADMIN")
+            Assert.Equal(other.Id, Assert.Single(otherEmployee.Value!.Records.Items).EmployeeId);
+        else
+            Assert.IsType<ForbidResult>(otherEmployee.Result);
+    }
+
     [Fact]
     public async Task Create_requires_active_employee_open_period_and_unique_shift()
     {
@@ -181,7 +234,7 @@ public sealed class HrShiftTests
         var end = await service.PunchAsync(shift.Id, false, owner);
         Assert.Equal(clock.Now.UtcDateTime, end.CheckOutAt);
         Assert.Equal(321, end.WorkedMinutes);
-        Assert.Equal(0, end.OvertimeMinutes);
+        Assert.Equal(21, end.OvertimeMinutes);
         Assert.Equal(AttendanceStatus.PRESENT, end.AttendanceStatus);
         await Assert.ThrowsAsync<ConflictException>(() => service.PunchAsync(shift.Id, false, owner));
         Assert.Equal(2, db.AuditLogs.Count());

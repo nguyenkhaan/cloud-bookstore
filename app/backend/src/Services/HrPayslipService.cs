@@ -51,14 +51,13 @@ public sealed class HrPayslipService(AppDbContext dbContext, UploadIntentService
 
         var payslipCode = PayrollHelper.BuildPayslipCode(currentPeriod.PayrollCode, employee.EmployeeCode, employee.Id);
         var rate = current.HourlyRate;
-        var attendance = records.Select(record => new PayslipAttendanceDayDto(record.WorkDate, record.ShiftNo, record.CheckInAt, record.CheckOutAt,
-            PayrollHelper.ToHours(record.WorkedMinutes), PayrollHelper.ToHours(record.OvertimeMinutes))).ToArray();
-        var overtime = records.Where(record => record.OvertimeMinutes > 0).Select(record =>
-        {
-            var hours = PayrollHelper.ToHours(record.OvertimeMinutes);
-            return new PayslipOvertimeEntryDto(record.WorkDate, record.CheckOutAt?.AddMinutes(-record.OvertimeMinutes), record.CheckOutAt, hours,
-                PayrollHelper.RoundMoney(hours * rate * PayrollHelper.OvertimeMultiplier));
-        }).ToArray();
+        var shifts = records.Select(record => (Record: record, Overtime: PayrollHelper.GetOvertimeMinutes(record.WorkedMinutes))).ToArray();
+        var attendance = shifts.Select(shift => new PayslipAttendanceDayDto(shift.Record.WorkDate, shift.Record.ShiftNo,
+            shift.Record.CheckInAt, shift.Record.CheckOutAt, PayrollHelper.ToHours(shift.Record.WorkedMinutes - shift.Overtime),
+            PayrollHelper.ToHours(shift.Overtime))).ToArray();
+        var overtime = shifts.Where(shift => shift.Overtime > 0).Select(shift => new PayslipOvertimeEntryDto(shift.Record.WorkDate,
+            shift.Record.CheckOutAt?.AddMinutes(-shift.Overtime), shift.Record.CheckOutAt, PayrollHelper.ToHours(shift.Overtime),
+            PayrollHelper.CalculateOvertimeAmount(shift.Overtime, rate))).ToArray();
         var advances = items.Where(item => item.Category == PayrollItemCategory.ADVANCE).OrderBy(item => item.CreatedAt)
             .Select(item => new PayslipAdvanceVoucherDto(item.VoucherCode ?? string.Empty, item.Label, item.Amount, item.CreatedAt)).ToArray();
         var bonusNote = items.Where(item => item.Category == PayrollItemCategory.BONUS).OrderBy(item => item.CreatedAt).Select(item => item.Label).FirstOrDefault() ?? string.Empty;

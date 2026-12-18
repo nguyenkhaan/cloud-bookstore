@@ -154,7 +154,12 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
         var minutes = await dbContext.EmployeeWorkRecords.AsNoTracking()
             .Where(record => record.WorkDate >= fromVn && record.WorkDate <= toVn)
             .GroupBy(record => record.EmployeeId)
-            .Select(group => new { EmployeeId = group.Key, Worked = group.Sum(record => record.WorkedMinutes), Overtime = group.Sum(record => record.OvertimeMinutes) })
+            .Select(group => new
+            {
+                EmployeeId = group.Key,
+                Worked = group.Sum(record => record.WorkedMinutes),
+                Overtime = group.Sum(record => Math.Max(0, record.WorkedMinutes - PayrollHelper.StandardShiftMinutes))
+            })
             .ToListAsync(cancellationToken);
         var minutesByEmployee = minutes.ToDictionary(item => item.EmployeeId);
 
@@ -189,11 +194,13 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
 
             minutesByEmployee.TryGetValue(employeeId, out var total);
             var rate = employee.HourlyRate ?? 0m;
-            entry.StandardHours = PayrollHelper.ToHours(total?.Worked ?? 0);
-            entry.OvertimeHours = PayrollHelper.ToHours(total?.Overtime ?? 0);
+            var overtimeMinutes = total?.Overtime ?? 0;
+            var standardMinutes = (total?.Worked ?? 0) - overtimeMinutes;
+            entry.StandardHours = PayrollHelper.ToHours(standardMinutes);
+            entry.OvertimeHours = PayrollHelper.ToHours(overtimeMinutes);
             entry.HourlyRate = rate;
-            entry.BaseSalary = PayrollHelper.RoundMoney(entry.StandardHours * rate);
-            entry.OvertimeAmount = PayrollHelper.RoundMoney(entry.OvertimeHours * rate * PayrollHelper.OvertimeMultiplier);
+            entry.BaseSalary = PayrollHelper.RoundMoney(standardMinutes * rate / 60m);
+            entry.OvertimeAmount = PayrollHelper.CalculateOvertimeAmount(overtimeMinutes, rate);
 
             if (!itemsByEntry.TryGetValue(entry.Id, out var items)) itemsByEntry[entry.Id] = items = [];
             foreach (var adjustment in approvedAdjustments.Where(item => item.EmployeeId == employeeId))
