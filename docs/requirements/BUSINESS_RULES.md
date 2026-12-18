@@ -129,6 +129,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-HR-001 | Proposed | Hồ sơ nhân viên đã phát sinh dữ liệu phải chuyển trạng thái, không xóa vật lý. |
 | BR-ATT-001 | Accepted | Một bản ghi công là một ca/lần làm; một nhân viên có thể có nhiều ca trong một ngày, phân biệt bằng thứ tự ca. |
 | BR-ATT-002 | Accepted | Ca có đủ check-in và check-out mới tính giờ công; thiếu một đầu được ghi nhận là thiếu chấm công. |
+| BR-ATT-005 | Accepted | OQ-010. Mỗi người chỉ chấm ca của mình qua phiên đăng nhập, lấy giờ máy chủ. Vào ca đúng ngày làm (giờ Việt Nam), không mở hai ca cùng lúc. Được ra ca qua ngày trong tối đa 24 giờ từ lúc vào, giữ ngày công ban đầu. Quá hạn phải giải trình. |
 | BR-ATT-003 | Accepted | Mọi sửa chấm công cần lý do, Admin duyệt và lưu giá trị trước/sau. |
 | BR-PAYROLL-001 | Superseded by BR-PAYROLL-004 / PDR-009 | Quy tắc MVP lịch sử: lương được ghi nhận và duyệt theo từng ca; không có bảng công hoặc bảng lương theo kỳ. PDR-009 đã mở rộng phạm vi sang bảng lương theo kỳ. |
 | BR-PAYROLL-002 | Accepted | Admin duyệt điều chỉnh lương ca; điều chỉnh thủ công phải có lý do. |

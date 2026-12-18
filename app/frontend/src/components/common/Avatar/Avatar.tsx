@@ -16,7 +16,7 @@ const sizeClasses: Record<AvatarSize, string> = {
     lg: 'h-10 w-10 text-sm',
 };
 
-export function getInitials(name: string): string {
+function getInitials(name: string): string {
     const initials = name
         .trim()
         .split(/\s+/)

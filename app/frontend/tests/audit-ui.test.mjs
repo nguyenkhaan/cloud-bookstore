@@ -20,7 +20,7 @@ before(async () => {
   })
   auditRoutes = await server.ssrLoadModule('/src/features/audit/audit.route.ts')
   auditPresentation = await server.ssrLoadModule('/src/features/audit/audit.presentation.ts')
-  sidebarModule = await server.ssrLoadModule('/src/components/layout/Sidebar/Sidebar.tsx')
+  sidebarModule = await server.ssrLoadModule('/src/components/layout/Sidebar/navigation.ts')
 })
 
 after(async () => {

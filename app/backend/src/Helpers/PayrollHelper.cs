@@ -14,6 +14,12 @@ namespace backend.src.Helpers;
 /// <summary>Shared payroll rules used by the payroll and payslip services.</summary>
 public static partial class PayrollHelper
 {
+    public static IQueryable<EmployeeWorkRecordModel> OpenShifts(AppDbContext db, DateTime now)
+    {
+        var earliest = now.AddHours(-24);
+        return db.EmployeeWorkRecords.Where(r => r.CheckInAt >= earliest && r.CheckInAt <= now && r.CheckOutAt == null);
+    }
+
     public const decimal OvertimeMultiplier = 1.5m;
     public const string PeriodEntityType = "payroll_period";
     public const string AdjustmentEntityType = "payroll_adjustment";

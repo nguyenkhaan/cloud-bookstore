@@ -36,8 +36,7 @@ function mount(file, name, data, options = {}) {
     if (id === 'react') return React
     if (id.endsWith('settings.hook')) return hooks
     if (id.endsWith('features/auth/role')) return { normalizeRoleCode: value => ['ADMIN', 'CASHIER', 'INVENTORY_MANAGER'].includes(value) ? value : null }
-    if (id.endsWith('SettingsTabBar')) return {
-      SettingsTabBar: 'SettingsTabBar',
+    if (id.endsWith('settings-tabs')) return {
       getVisibleSettingsTabs: role => role === 'ADMIN'
         ? [{ key: 'rental', label: 'Tham số thuê' }, { key: 'tiers', label: 'Hạng thành viên' }, { key: 'rbac', label: 'Ma trận phân quyền' }, { key: 'integrations', label: 'Tích hợp' }]
         : [{ key: 'rental', label: 'Tham số thuê' }, { key: 'tiers', label: 'Hạng thành viên' }],

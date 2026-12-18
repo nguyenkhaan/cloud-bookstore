@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useRentalPolicy, useUpdateRentalPolicy } from '../settings.hook'
@@ -50,21 +50,20 @@ export const ScrSys01RentalPolicy: React.FC<ScrSys01RentalPolicyProps> = ({ isAd
   const [changeReason, setChangeReason] = useState<string>('Áp dụng thống nhất chính sách thuê và khung phạt đã công bố.')
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false)
 
-  useEffect(() => {
-    if (policy && !initialized) {
-      setInitialized(true)
-      setMaxExtensions(policy.maxExtensions)
-      setExtensionDays(policy.extensionDaysPerTime)
-      setGraceHours(policy.gracePeriodHours)
-      setLatePenaltyRate(policy.latePenaltyRatePct)
-      if (policy.damagePenalties) {
-        setDamagePenalties(policy.damagePenalties)
-      }
-      if (policy.changeReason) {
-        setChangeReason(policy.changeReason)
-      }
+  if (policy && !initialized) {
+    setInitialized(true)
+    setMaxExtensions(policy.maxExtensions)
+    setExtensionDays(policy.extensionDaysPerTime)
+    setGraceHours(policy.gracePeriodHours)
+    setLatePenaltyRate(policy.latePenaltyRatePct)
+    if (policy.damagePenalties) {
+      setDamagePenalties(policy.damagePenalties)
     }
-  }, [policy, initialized])
+    if (policy.changeReason) {
+      setChangeReason(policy.changeReason)
+    }
+  }
+
 
   const handleResetDefaults = () => {
     setMaxExtensions(2)

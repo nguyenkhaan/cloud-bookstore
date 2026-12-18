@@ -64,6 +64,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["BuybackApprovals"] = "Phê duyệt thu mua", ["DamagePenaltyApprovals"] = "Phê duyệt phạt hư hỏng",
             ["DisposalReversalApprovals"] = "Phê duyệt xuất hủy/đảo giao dịch", ["AuditLog"] = "Nhật ký kiểm toán",
             ["Settings"] = "Cấu hình hệ thống", ["Employee"] = "Vai trò nhân viên", ["Employees"] = "Quản lý nhân viên",
+            ["HrShifts"] = "Bản ghi ca",
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương"
         };
@@ -85,6 +86,7 @@ public sealed class RolePermissionService(AppDbContext db)
                 var operation = verb switch { "GET" => "Xem", "POST" => "Tạo", "DELETE" => "Xóa", _ => "Cập nhật" };
                 var detail = method.Name switch
                 {
+                    "CheckIn" => "ghi nhận vào ca", "CheckOut" => "ghi nhận ra ca",
                     "GetRentalPolicy" or "UpdateRentalPolicy" => "chính sách thuê",
                     "GetMembershipPolicy" or "UpdateMembershipPolicy" => "chính sách thành viên",
                     "GetRbacMatrix" or "UpdateRbacMatrix" => "ma trận phân quyền",
