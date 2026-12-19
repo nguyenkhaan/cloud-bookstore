@@ -15,6 +15,7 @@ public sealed class RentalService(
     AppDbContext dbContext,
     AuditLogService auditLogService,
     SystemSettingsService systemSettingsService,
+    MembershipService membershipService,
     TimeProvider timeProvider)
 {
     public const string AuditEntityType = "RentalSlip";
@@ -631,6 +632,908 @@ public sealed class RentalService(
 
         return await BuildDetailResponseAsync(slip.Id, null, cancellationToken);
     }
+
+    public async Task<RentalDetailResponse> ExtendAsync(
+        Guid slipId,
+        ExtendRentalRequest request,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        var actorId = await ResolveActorIdAsync(auditContext, cancellationToken);
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (note is { Length: > 500 })
+        {
+            throw new BadRequestException("Ghi chú gia hạn không được vượt quá 500 ký tự.");
+        }
+
+        var slip = await dbContext.RentalSlips
+            .FirstOrDefaultAsync(s => s.Id == slipId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thuê với ID '{slipId}'.");
+
+        if (slip.Status != RentalSlipStatus.ACTIVE)
+        {
+            throw new ConflictException(
+                $"Chỉ có thể gia hạn phiếu thuê đang ở trạng thái ACTIVE (hiện tại: {slip.Status}).");
+        }
+
+        var customer = await dbContext.Customers.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == slip.CustomerId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy khách hàng của phiếu thuê '{slip.SlipNo}'.");
+
+        if (customer.IsFlagged)
+        {
+            var suffix = string.IsNullOrWhiteSpace(customer.FlagReason) ? string.Empty : $" ({customer.FlagReason.Trim()})";
+            throw new ConflictException($"Khách hàng đang bị chặn thuê sách{suffix}, không thể gia hạn.");
+        }
+
+        var unpaidAmount = await CalculateUnpaidObligationAsync(customer.Id, cancellationToken);
+        if (unpaidAmount > 0)
+        {
+            throw new ConflictException(
+                $"Khách hàng đang có nghĩa vụ chưa thanh toán ({unpaidAmount:N0} VNĐ), không thể gia hạn.");
+        }
+
+        var lines = await dbContext.RentalLines
+            .Where(l => l.SlipId == slip.Id && l.Status == RentalLineStatus.RENTING)
+            .OrderBy(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        if (lines.Count == 0)
+        {
+            throw new ConflictException($"Phiếu thuê '{slip.SlipNo}' không còn bản sách nào đang cho thuê để gia hạn.");
+        }
+
+        var policy = await systemSettingsService.GetRentalPolicyAsync(cancellationToken);
+        if (request.DaysAdded <= 0 || request.DaysAdded > policy.ExtensionDaysPerTime)
+        {
+            throw new BadRequestException(
+                $"Số ngày gia hạn mỗi lần phải từ 1 đến {policy.ExtensionDaysPerTime} ngày.");
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (lines.Any(l => l.DueAt < now))
+        {
+            throw new ConflictException("Phiếu đã quá hạn, không được gia hạn.");
+        }
+
+        if (lines.Any(l => l.ExtensionCount >= policy.MaxExtensions))
+        {
+            throw new ConflictException($"Phiếu đã đạt tối đa {policy.MaxExtensions} lần gia hạn.");
+        }
+
+        await using var transaction = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        var auditSnapshots = new List<object>();
+
+        foreach (var line in lines)
+        {
+            var oldDueAt = line.DueAt;
+            var newDueAt = oldDueAt.AddDays(request.DaysAdded);
+            var extensionFee = RentalPricingHelper.CalculateDiscountedFee(
+                request.DaysAdded,
+                line.DailyRate,
+                line.RentDiscountPct);
+            var nextSeq = (short)(line.ExtensionCount + 1);
+
+            dbContext.RentalExtensions.Add(new RentalExtensionModel
+            {
+                Id = Guid.NewGuid(),
+                RentalLineId = line.Id,
+                Seq = nextSeq,
+                ExtendedAt = now,
+                DaysAdded = request.DaysAdded,
+                ExtensionFee = extensionFee,
+                LatePenaltyLocked = 0L,
+                OldDueAt = oldDueAt,
+                NewDueAt = newDueAt,
+                PerformedBy = actorId
+            });
+
+            line.ExtensionCount = nextSeq;
+            line.TotalDays = (short)(line.TotalDays + request.DaysAdded);
+            line.DueAt = newDueAt;
+            line.ExtensionFeeTotal += extensionFee;
+
+            auditSnapshots.Add(new
+            {
+                line.Id,
+                line.CopyId,
+                Seq = nextSeq,
+                OldDueAt = oldDueAt,
+                NewDueAt = newDueAt,
+                DaysAdded = request.DaysAdded,
+                ExtensionFee = extensionFee
+            });
+        }
+
+        await SaveChangesHandlingConflictAsync(
+            "Không thể gia hạn do xung đột lượt gia hạn đồng thời. Vui lòng tải lại phiếu và thử lại.",
+            cancellationToken);
+
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await auditLogService.CreateAuditLogEntryAsync(
+            new CreateAuditLogEntry(
+                "RENTAL_SLIP_EXTEND",
+                AuditEntityType,
+                slip.Id,
+                null,
+                new
+                {
+                    slip.SlipNo,
+                    request.DaysAdded,
+                    Lines = auditSnapshots
+                },
+                note ?? $"Gia hạn phiếu thuê {slip.SlipNo} thêm {request.DaysAdded} ngày tại quầy",
+                new AuditLogContext(actorId, auditContext.IpAddress)),
+            cancellationToken);
+
+        return await BuildDetailResponseAsync(slip.Id, null, cancellationToken);
+    }
+
+    public async Task<ReturnQuoteResponse> QuoteReturnAsync(
+        Guid slipId,
+        ReturnQuoteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var evaluatedAt = request.ReturnedAt?.ToUniversalTime() ?? timeProvider.GetUtcNow().UtcDateTime;
+        var evaluation = await EvaluateReturnAsync(slipId, request.Items, evaluatedAt, cancellationToken);
+        return evaluation.Quote;
+    }
+
+    public async Task<ReturnSettlementResponse> SettleReturnAsync(
+        Guid slipId,
+        SettleReturnRequest request,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        var actorId = await ResolveActorIdAsync(auditContext, cancellationToken);
+
+        var idempotencyKey = request.IdempotencyKey?.Trim();
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            throw new BadRequestException("Thiếu IdempotencyKey cho giao dịch quyết toán trả sách.");
+        }
+
+        if (idempotencyKey.Length > 80)
+        {
+            throw new BadRequestException("IdempotencyKey không được vượt quá 80 ký tự.");
+        }
+
+        var bankReference = string.IsNullOrWhiteSpace(request.BankReference)
+            ? null
+            : request.BankReference.Trim();
+        if (bankReference is { Length: > 80 })
+        {
+            throw new BadRequestException("Mã tham chiếu chuyển khoản không được vượt quá 80 ký tự.");
+        }
+
+        var existingPayment = await dbContext.Payments.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.IdempotencyKey == idempotencyKey, cancellationToken);
+        if (existingPayment != null)
+        {
+            if (existingPayment.RentalSlipId == slipId &&
+                existingPayment.PaymentType is PaymentType.DEPOSIT_REFUND or PaymentType.RETURN_CHARGE &&
+                existingPayment.Status == PaymentStatus.SUCCEEDED &&
+                existingPayment.ReturnId.HasValue)
+            {
+                return await BuildSettledReturnResponseAsync(
+                    slipId,
+                    existingPayment.ReturnId.Value,
+                    existingPayment,
+                    cancellationToken);
+            }
+
+            throw new ConflictException("IdempotencyKey đã được sử dụng cho một giao dịch thanh toán khác.");
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var evaluation = await EvaluateReturnAsync(slipId, request.Items, now, cancellationToken);
+        var quote = evaluation.Quote;
+
+        if (!quote.CanSettle)
+        {
+            throw new ConflictException(string.Join(" ", quote.BlockingReasons));
+        }
+
+        var requiresPaymentRecord = quote.RefundAmount > 0 || quote.AdditionalAmountDue > 0;
+        if (requiresPaymentRecord)
+        {
+            if (request.SettlementMethod is null || !Enum.IsDefined(request.SettlementMethod.Value))
+            {
+                throw new BadRequestException("Vui lòng chọn phương thức thanh toán/hoàn cọc hợp lệ (CASH hoặc BANK_TRANSFER).");
+            }
+
+            if (quote.AdditionalAmountDue > 0 &&
+                request.SettlementMethod == PaymentMethod.CASH &&
+                request.CashReceived.HasValue &&
+                request.CashReceived.Value < quote.AdditionalAmountDue)
+            {
+                throw new BadRequestException(
+                    $"Tiền khách đưa ({request.CashReceived.Value:N0} VNĐ) nhỏ hơn số tiền cần thu bổ sung ({quote.AdditionalAmountDue:N0} VNĐ).");
+            }
+        }
+
+        var existingReturn = await dbContext.Returns.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.SlipId == slipId, cancellationToken);
+        if (existingReturn != null)
+        {
+            throw new ConflictException($"Phiếu thuê '{quote.SlipNo}' đã có lượt trả '{existingReturn.ReturnNo}'.");
+        }
+
+        await using var transaction = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        var slip = await dbContext.RentalSlips
+            .FirstOrDefaultAsync(s => s.Id == slipId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thuê với ID '{slipId}'.");
+
+        if (slip.Status != RentalSlipStatus.ACTIVE)
+        {
+            throw new ConflictException($"Phiếu thuê '{slip.SlipNo}' đang ở trạng thái {slip.Status}, không thể quyết toán trả sách.");
+        }
+
+        var customer = await dbContext.Customers
+            .FirstOrDefaultAsync(c => c.Id == slip.CustomerId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy khách hàng của phiếu thuê '{slip.SlipNo}'.");
+
+        var previousTier = await RequireTierAsync(customer.TierId, cancellationToken);
+
+        var lines = await dbContext.RentalLines
+            .Where(l => l.SlipId == slip.Id && l.Status == RentalLineStatus.RENTING)
+            .ToDictionaryAsync(l => l.Id, cancellationToken);
+
+        var copyIds = lines.Values.Select(l => l.CopyId).ToArray();
+        var copies = await dbContext.BookCopies
+            .Where(c => copyIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, cancellationToken);
+
+        var returnNo = await GenerateReturnNoAsync(now, cancellationToken);
+        var bookReturn = new ReturnModel
+        {
+            Id = Guid.NewGuid(),
+            ReturnNo = returnNo,
+            SlipId = slip.Id,
+            Status = ReturnStatus.SETTLED,
+            ReturnedAt = now,
+            SettledAt = now,
+            CreatedBy = actorId
+        };
+        dbContext.Returns.Add(bookReturn);
+
+        foreach (var lineQuote in quote.Lines)
+        {
+            if (!lines.TryGetValue(lineQuote.RentalLineId, out var line))
+            {
+                throw new ConflictException($"Dòng thuê '{lineQuote.CopyBarcode}' không còn ở trạng thái RENTING.");
+            }
+
+            line.ReturnId = bookReturn.Id;
+            line.CopyCondition = lineQuote.Condition;
+            line.DamageLevelId = null;
+            line.DamageNote = lineQuote.DamageNote;
+            line.LateDays = lineQuote.LateDays;
+            line.ChargedRentFee = lineQuote.ChargedRentFee;
+            line.ChargedExtensionFee = lineQuote.ChargedExtensionFee;
+            line.ChargedLatePenalty = lineQuote.ChargedLatePenalty;
+            line.ChargedDamagePenalty = lineQuote.ChargedDamagePenalty;
+            line.LostRetainedAmount = lineQuote.LostRetainedAmount;
+            line.RefundAmount = Math.Max(0L, lineQuote.LineNetSettlement);
+            line.AdditionalAmountDue = Math.Max(0L, -lineQuote.LineNetSettlement);
+            line.AdditionalAmountPaid = line.AdditionalAmountDue;
+            line.Status = lineQuote.Condition == CopyCondition.LOST
+                ? RentalLineStatus.LOST
+                : RentalLineStatus.RETURNED;
+
+            if (copies.TryGetValue(line.CopyId, out var copy))
+            {
+                copy.Status = lineQuote.CopyStatusAfter;
+            }
+        }
+
+        PaymentModel? payment = null;
+        if (requiresPaymentRecord)
+        {
+            var method = request.SettlementMethod!.Value;
+            Guid? openCashSessionId = null;
+            if (method == PaymentMethod.CASH)
+            {
+                openCashSessionId = await dbContext.CashSessions.AsNoTracking()
+                    .Where(s => s.Status == CashSessionStatus.OPEN)
+                    .OrderByDescending(s => s.OpenedAt)
+                    .Select(s => (Guid?)s.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
+
+            var isRefund = quote.RefundAmount > 0;
+            var amount = isRefund ? quote.RefundAmount : quote.AdditionalAmountDue;
+            var paymentNo = await GeneratePaymentNoAsync(isRefund ? "REF" : "CHG", cancellationToken);
+
+            payment = new PaymentModel
+            {
+                Id = Guid.NewGuid(),
+                PaymentNo = paymentNo,
+                IdempotencyKey = idempotencyKey,
+                Direction = isRefund ? PaymentDirection.OUT : PaymentDirection.IN,
+                PaymentType = isRefund ? PaymentType.DEPOSIT_REFUND : PaymentType.RETURN_CHARGE,
+                Method = method,
+                Amount = amount,
+                Status = PaymentStatus.SUCCEEDED,
+                CashSessionId = openCashSessionId,
+                RentalSlipId = slip.Id,
+                ReturnId = bookReturn.Id,
+                CashReceived = !isRefund && method == PaymentMethod.CASH
+                    ? (request.CashReceived ?? amount)
+                    : null,
+                BankReference = method == PaymentMethod.BANK_TRANSFER ? bankReference : null,
+                CreatedBy = actorId,
+                CreatedAt = now,
+                PaidAt = now
+            };
+            dbContext.Payments.Add(payment);
+        }
+
+        slip.Status = RentalSlipStatus.RETURNED;
+        slip.ClosedAt = now;
+
+        customer.EligibleSpend += quote.EligibleSpendGain;
+        var resolvedTier = await membershipService.ResolveTierAsync(customer.EligibleSpend, cancellationToken);
+        var tierChanged = customer.TierId != resolvedTier.Id;
+        if (tierChanged)
+        {
+            customer.TierId = resolvedTier.Id;
+        }
+
+        await SaveChangesHandlingConflictAsync(
+            "Xung đột dữ liệu khi quyết toán trả sách (phiếu đã được trả hoặc trùng IdempotencyKey).",
+            cancellationToken);
+
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await auditLogService.CreateAuditLogEntryAsync(
+            new CreateAuditLogEntry(
+                "RENTAL_SLIP_RETURN_SETTLED",
+                AuditEntityType,
+                slip.Id,
+                new { Status = nameof(RentalSlipStatus.ACTIVE), PreviousTier = previousTier.Name.ToString() },
+                new
+                {
+                    slip.SlipNo,
+                    bookReturn.ReturnNo,
+                    Status = slip.Status.ToString(),
+                    quote.TotalDeposit,
+                    quote.TotalObligation,
+                    quote.RefundAmount,
+                    quote.AdditionalAmountDue,
+                    quote.EligibleSpendGain,
+                    NewEligibleSpend = customer.EligibleSpend,
+                    NewTier = resolvedTier.Name.ToString(),
+                    PaymentNo = payment?.PaymentNo,
+                    PaymentType = payment?.PaymentType.ToString()
+                },
+                $"Quyết toán và đóng phiếu thuê {slip.SlipNo} ({bookReturn.ReturnNo})",
+                new AuditLogContext(actorId, auditContext.IpAddress)),
+            cancellationToken);
+
+        return new ReturnSettlementResponse(
+            bookReturn.Id,
+            bookReturn.ReturnNo,
+            slip.Id,
+            slip.SlipNo,
+            bookReturn.Status,
+            bookReturn.ReturnedAt,
+            bookReturn.SettledAt!.Value,
+            quote,
+            payment is null ? null : MapPayment(payment),
+            customer.EligibleSpend,
+            previousTier.Name,
+            resolvedTier.Name,
+            tierChanged);
+    }
+
+    private async Task<ReturnEvaluationResult> EvaluateReturnAsync(
+        Guid slipId,
+        IReadOnlyList<ReturnLineEvaluationRequest>? items,
+        DateTime evaluatedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        if (items is null || items.Count == 0)
+        {
+            throw new BadRequestException("Danh sách bản sách kiểm định khi trả không được để trống.");
+        }
+
+        var slip = await dbContext.RentalSlips.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == slipId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thuê với ID '{slipId}'.");
+
+        if (slip.Status != RentalSlipStatus.ACTIVE)
+        {
+            throw new ConflictException(
+                $"Chỉ có thể kiểm định/trả sách cho phiếu thuê ở trạng thái ACTIVE (hiện tại: {slip.Status}).");
+        }
+
+        var customer = await dbContext.Customers.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == slip.CustomerId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy khách hàng của phiếu thuê '{slip.SlipNo}'.");
+
+        var tier = await RequireTierAsync(slip.TierId, cancellationToken);
+        var rentingLines = await dbContext.RentalLines.AsNoTracking()
+            .Where(l => l.SlipId == slip.Id && l.Status == RentalLineStatus.RENTING)
+            .OrderBy(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        if (rentingLines.Count == 0)
+        {
+            throw new ConflictException($"Phiếu thuê '{slip.SlipNo}' không có bản sách nào đang cho thuê.");
+        }
+
+        var copyIds = rentingLines.Select(l => l.CopyId).Distinct().ToArray();
+        var copyMeta = await (from copy in dbContext.BookCopies.AsNoTracking()
+                              join edition in dbContext.Editions.AsNoTracking() on copy.EditionId equals edition.Id
+                              join title in dbContext.Titles.AsNoTracking() on edition.TitleId equals title.Id
+                              where copyIds.Contains(copy.Id)
+                              select new CopyDisplayRow(
+                                  copy.Id,
+                                  copy.CopyBarcode,
+                                  title.Name,
+                                  title.VolumeLabel,
+                                  copy.ConditionGrade))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        var lineByBarcode = rentingLines.ToDictionary(
+            l => copyMeta[l.CopyId].CopyBarcode.ToUpperInvariant(),
+            l => l,
+            StringComparer.OrdinalIgnoreCase);
+
+        var itemsByBarcode = new Dictionary<string, ReturnLineEvaluationRequest>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            var normalized = BookCopyValidator.NormalizeBarcode(item.CopyBarcode)
+                ?? throw new BadRequestException("Mỗi dòng kiểm định phải có CopyBarcode hợp lệ.");
+
+            if (!itemsByBarcode.TryAdd(normalized, item))
+            {
+                throw new BadRequestException($"CopyBarcode '{normalized}' bị quét trùng trong danh sách trả.");
+            }
+
+            if (!lineByBarcode.ContainsKey(normalized))
+            {
+                throw new BadRequestException($"CopyBarcode '{normalized}' không thuộc phiếu thuê '{slip.SlipNo}'.");
+            }
+
+            if (!Enum.IsDefined(item.Condition))
+            {
+                throw new BadRequestException($"Tình trạng trả của bản sách '{normalized}' không hợp lệ.");
+            }
+
+            if (item.DamageNote is { Length: > 500 })
+            {
+                throw new BadRequestException($"Ghi chú hư hỏng cho bản '{normalized}' không được vượt quá 500 ký tự.");
+            }
+        }
+
+        var missingBarcodes = lineByBarcode.Keys
+            .Where(code => !itemsByBarcode.ContainsKey(code))
+            .OrderBy(code => code)
+            .ToList();
+        if (missingBarcodes.Count > 0)
+        {
+            throw new BadRequestException(
+                $"Chưa quét đủ toàn bộ bản sách của phiếu (MVP không hỗ trợ trả từng phần). " +
+                $"Còn thiếu: {string.Join(", ", missingBarcodes)}.");
+        }
+
+        var policy = await systemSettingsService.GetRentalPolicyAsync(cancellationToken);
+        var standardDamagePolicies = policy.DamagePenalties
+            .Where(p => p.PenaltyPct > 0m &&
+                        p.PenaltyPct < 100m &&
+                        !p.ConditionName.Contains("mất sách", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var activatedAt = slip.ActivatedAt ?? slip.CreatedAt;
+        var lineQuotes = new List<ReturnLineQuoteItemResponse>(rentingLines.Count);
+        var blockingReasons = new List<string>();
+
+        foreach (var line in rentingLines)
+        {
+            var meta = copyMeta[line.CopyId];
+            var item = itemsByBarcode[meta.CopyBarcode.ToUpperInvariant()];
+
+            if (item.Condition == CopyCondition.LOST)
+            {
+                var lostRetained = line.DepositAmount;
+                lineQuotes.Add(new ReturnLineQuoteItemResponse(
+                    line.Id,
+                    line.CopyId,
+                    meta.CopyBarcode,
+                    meta.TitleName,
+                    meta.VolumeLabel,
+                    line.DepositAmount,
+                    line.BookPriceSnapshot,
+                    line.DailyRate,
+                    line.RentDiscountPct,
+                    line.InitialDays,
+                    line.TotalDays,
+                    ActualDaysHeld: 0,
+                    CopyCondition.LOST,
+                    BookCopyStatus.LOST,
+                    LateDays: 0,
+                    ChargedRentFee: 0L,
+                    ChargedExtensionFee: 0L,
+                    ChargedLatePenalty: 0L,
+                    ChargedDamagePenalty: 0L,
+                    LostRetainedAmount: lostRetained,
+                    LineTotalObligation: lostRetained,
+                    LineNetSettlement: line.DepositAmount - lostRetained,
+                    DamageConditionName: null,
+                    DamageNote: string.IsNullOrWhiteSpace(item.DamageNote) ? "Mất sách" : item.DamageNote.Trim(),
+                    IsCustomDamage: false,
+                    RequiresApproval: false,
+                    DamageApprovalStatus: null,
+                    DamageApprovalReason: null));
+                continue;
+            }
+
+            var actualDays = RentalPricingHelper.CalculateHeldDays(activatedAt, evaluatedAtUtc);
+            var inTermDays = Math.Min(actualDays, line.TotalDays);
+            var baseDays = Math.Min(inTermDays, line.InitialDays);
+            var extDays = Math.Max(0, inTermDays - line.InitialDays);
+
+            var chargedRentFee = RentalPricingHelper.CalculateDiscountedFee(baseDays, line.DailyRate, line.RentDiscountPct);
+            var chargedExtFee = RentalPricingHelper.CalculateDiscountedFee(extDays, line.DailyRate, line.RentDiscountPct);
+            var lateDays = RentalPricingHelper.CalculateLateDays(line.DueAt, evaluatedAtUtc, policy.GracePeriodHours);
+            var chargedLatePenalty = RentalPricingHelper.CalculateLatePenalty(
+                lateDays,
+                line.DailyRate,
+                line.BookPriceSnapshot,
+                policy.LatePenaltyRatePct);
+
+            long chargedDamagePenalty = 0L;
+            string? resolvedDamageName = null;
+            string? resolvedDamageNote = string.IsNullOrWhiteSpace(item.DamageNote) ? null : item.DamageNote.Trim();
+            var isCustomDamage = false;
+            var requiresApproval = false;
+            ApprovalStatus? approvalStatus = null;
+            string? approvalReason = null;
+
+            if (item.Condition == CopyCondition.DAMAGED)
+            {
+                var useCustomFlow = item.IsCustomDamage ||
+                                    (string.IsNullOrWhiteSpace(item.DamageConditionName) && line.DamageNeedsApproval);
+
+                if (useCustomFlow)
+                {
+                    isCustomDamage = true;
+                    approvalReason = line.DamageApprovalReason;
+                    approvalStatus = !line.DamageNeedsApproval
+                        ? null
+                        : line.DamageApprovedBy.HasValue
+                            ? ApprovalStatus.APPROVED
+                            : !string.IsNullOrWhiteSpace(line.DamageApprovalReason)
+                                ? ApprovalStatus.REJECTED
+                                : ApprovalStatus.PENDING_APPROVAL;
+
+                    if (approvalStatus == ApprovalStatus.APPROVED)
+                    {
+                        chargedDamagePenalty = line.ChargedDamagePenalty;
+                        resolvedDamageNote ??= line.DamageNote;
+                        requiresApproval = false;
+                    }
+                    else
+                    {
+                        requiresApproval = true;
+                        if (item.CustomDamagePenaltyAmount is < 0)
+                        {
+                            throw new BadRequestException($"Mức phạt hư hỏng đề xuất cho bản '{meta.CopyBarcode}' không được âm.");
+                        }
+
+                        if (item.CustomDamagePenaltyAmount.HasValue && item.CustomDamagePenaltyAmount.Value > line.BookPriceSnapshot)
+                        {
+                            throw new BadRequestException(
+                                $"Mức phạt hư hỏng đề xuất cho bản '{meta.CopyBarcode}' không được vượt giá bán thực tế ({line.BookPriceSnapshot:N0} VNĐ).");
+                        }
+
+                        chargedDamagePenalty = line.DamageNeedsApproval
+                            ? line.ChargedDamagePenalty
+                            : (item.CustomDamagePenaltyAmount ?? 0L);
+                        resolvedDamageNote ??= line.DamageNote;
+
+                        blockingReasons.Add(approvalStatus switch
+                        {
+                            ApprovalStatus.PENDING_APPROVAL =>
+                                $"Bản sách '{meta.CopyBarcode}' có hư hỏng ngoại lệ đang chờ Admin phê duyệt.",
+                            ApprovalStatus.REJECTED =>
+                                $"Mức phạt hư hỏng ngoại lệ của bản '{meta.CopyBarcode}' đã bị Admin từ chối ({approvalReason}). Cần cập nhật lại trước khi quyết toán.",
+                            _ =>
+                                $"Bản sách '{meta.CopyBarcode}' được đánh dấu hư hỏng ngoại lệ nhưng chưa gửi/được Admin phê duyệt."
+                        });
+                    }
+                }
+                else
+                {
+                    var requestedName = item.DamageConditionName?.Trim();
+                    var matched = string.IsNullOrWhiteSpace(requestedName)
+                        ? null
+                        : standardDamagePolicies.FirstOrDefault(p =>
+                            string.Equals(p.ConditionName.Trim(), requestedName, StringComparison.OrdinalIgnoreCase));
+
+                    if (matched is null)
+                    {
+                        var allowedNames = string.Join(", ", standardDamagePolicies.Select(p => $"'{p.ConditionName}'"));
+                        throw new BadRequestException(
+                            $"Mức hư hỏng chuẩn của bản '{meta.CopyBarcode}' không hợp lệ. " +
+                            $"Chọn một trong: {allowedNames}, hoặc bật hư hỏng ngoại lệ để gửi Admin duyệt.");
+                    }
+
+                    resolvedDamageName = matched.ConditionName;
+                    chargedDamagePenalty = RentalPricingHelper.RoundVnd(line.BookPriceSnapshot * matched.PenaltyPct / 100m);
+                    resolvedDamageNote = string.IsNullOrWhiteSpace(resolvedDamageNote)
+                        ? matched.ConditionName
+                        : $"{matched.ConditionName} — {resolvedDamageNote}";
+                }
+            }
+
+            var lineObligation = chargedRentFee + chargedExtFee + chargedLatePenalty + chargedDamagePenalty;
+            var copyStatusAfter = item.Condition == CopyCondition.NORMAL
+                ? BookCopyStatus.AVAILABLE
+                : BookCopyStatus.DAMAGED;
+
+            lineQuotes.Add(new ReturnLineQuoteItemResponse(
+                line.Id,
+                line.CopyId,
+                meta.CopyBarcode,
+                meta.TitleName,
+                meta.VolumeLabel,
+                line.DepositAmount,
+                line.BookPriceSnapshot,
+                line.DailyRate,
+                line.RentDiscountPct,
+                line.InitialDays,
+                line.TotalDays,
+                actualDays,
+                item.Condition,
+                copyStatusAfter,
+                lateDays,
+                chargedRentFee,
+                chargedExtFee,
+                chargedLatePenalty,
+                chargedDamagePenalty,
+                LostRetainedAmount: 0L,
+                LineTotalObligation: lineObligation,
+                LineNetSettlement: line.DepositAmount - lineObligation,
+                DamageConditionName: resolvedDamageName,
+                DamageNote: resolvedDamageNote,
+                IsCustomDamage: isCustomDamage,
+                RequiresApproval: requiresApproval,
+                DamageApprovalStatus: approvalStatus,
+                DamageApprovalReason: approvalReason));
+        }
+
+        var totalDeposit = lineQuotes.Sum(l => l.DepositAmount);
+        var totalRentFee = lineQuotes.Sum(l => l.ChargedRentFee);
+        var totalExtensionFee = lineQuotes.Sum(l => l.ChargedExtensionFee);
+        var totalLatePenalty = lineQuotes.Sum(l => l.ChargedLatePenalty);
+        var totalDamagePenalty = lineQuotes.Sum(l => l.ChargedDamagePenalty);
+        var totalLostRetained = lineQuotes.Sum(l => l.LostRetainedAmount);
+        var totalObligation = lineQuotes.Sum(l => l.LineTotalObligation);
+        var netSettlement = totalDeposit - totalObligation;
+
+        var quote = new ReturnQuoteResponse(
+            slip.Id,
+            slip.SlipNo,
+            customer.Id,
+            customer.FullName,
+            tier.Name,
+            activatedAt,
+            evaluatedAtUtc,
+            totalDeposit,
+            totalRentFee,
+            totalExtensionFee,
+            totalLatePenalty,
+            totalDamagePenalty,
+            totalLostRetained,
+            totalObligation,
+            netSettlement,
+            RefundAmount: Math.Max(0L, netSettlement),
+            AdditionalAmountDue: Math.Max(0L, -netSettlement),
+            EligibleSpendGain: totalRentFee + totalExtensionFee,
+            CanSettle: blockingReasons.Count == 0,
+            BlockingReasons: blockingReasons,
+            Lines: lineQuotes);
+
+        return new ReturnEvaluationResult(quote);
+    }
+
+    private async Task<ReturnSettlementResponse> BuildSettledReturnResponseAsync(
+        Guid slipId,
+        Guid returnId,
+        PaymentModel payment,
+        CancellationToken cancellationToken)
+    {
+        var slip = await dbContext.RentalSlips.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == slipId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thuê với ID '{slipId}'.");
+        var bookReturn = await dbContext.Returns.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == returnId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy chứng từ trả sách với ID '{returnId}'.");
+        var customer = await dbContext.Customers.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == slip.CustomerId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy khách hàng của phiếu thuê '{slip.SlipNo}'.");
+        var previousTier = await RequireTierAsync(slip.TierId, cancellationToken);
+        var currentTier = await RequireTierAsync(customer.TierId, cancellationToken);
+
+        var lines = await dbContext.RentalLines.AsNoTracking()
+            .Where(l => l.ReturnId == bookReturn.Id)
+            .OrderBy(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        var copyIds = lines.Select(l => l.CopyId).Distinct().ToArray();
+        var copyMeta = await (from copy in dbContext.BookCopies.AsNoTracking()
+                              join edition in dbContext.Editions.AsNoTracking() on copy.EditionId equals edition.Id
+                              join title in dbContext.Titles.AsNoTracking() on edition.TitleId equals title.Id
+                              where copyIds.Contains(copy.Id)
+                              select new CopyDisplayRow(
+                                  copy.Id,
+                                  copy.CopyBarcode,
+                                  title.Name,
+                                  title.VolumeLabel,
+                                  copy.ConditionGrade))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        var activatedAt = slip.ActivatedAt ?? slip.CreatedAt;
+        var evaluatedAt = bookReturn.SettledAt ?? bookReturn.ReturnedAt;
+
+        var lineQuotes = lines.Select(line =>
+        {
+            var meta = copyMeta[line.CopyId];
+            var condition = line.CopyCondition ?? (line.Status == RentalLineStatus.LOST ? CopyCondition.LOST : CopyCondition.NORMAL);
+            var obligation = line.ChargedRentFee + line.ChargedExtensionFee + line.ChargedLatePenalty +
+                             line.ChargedDamagePenalty + line.LostRetainedAmount;
+            var statusAfter = condition switch
+            {
+                CopyCondition.LOST => BookCopyStatus.LOST,
+                CopyCondition.DAMAGED => BookCopyStatus.DAMAGED,
+                _ => BookCopyStatus.AVAILABLE
+            };
+            var actualDays = condition == CopyCondition.LOST
+                ? (short)0
+                : RentalPricingHelper.CalculateHeldDays(activatedAt, evaluatedAt);
+
+            return new ReturnLineQuoteItemResponse(
+                line.Id,
+                line.CopyId,
+                meta.CopyBarcode,
+                meta.TitleName,
+                meta.VolumeLabel,
+                line.DepositAmount,
+                line.BookPriceSnapshot,
+                line.DailyRate,
+                line.RentDiscountPct,
+                line.InitialDays,
+                line.TotalDays,
+                actualDays,
+                condition,
+                statusAfter,
+                line.LateDays,
+                line.ChargedRentFee,
+                line.ChargedExtensionFee,
+                line.ChargedLatePenalty,
+                line.ChargedDamagePenalty,
+                line.LostRetainedAmount,
+                obligation,
+                line.DepositAmount - obligation,
+                DamageConditionName: null,
+                DamageNote: line.DamageNote,
+                IsCustomDamage: line.DamageNeedsApproval,
+                RequiresApproval: false,
+                DamageApprovalStatus: line.DamageNeedsApproval && line.DamageApprovedBy.HasValue ? ApprovalStatus.APPROVED : null,
+                DamageApprovalReason: line.DamageApprovalReason);
+        }).ToList();
+
+        var totalDeposit = lineQuotes.Sum(l => l.DepositAmount);
+        var totalRent = lineQuotes.Sum(l => l.ChargedRentFee);
+        var totalExt = lineQuotes.Sum(l => l.ChargedExtensionFee);
+        var totalLate = lineQuotes.Sum(l => l.ChargedLatePenalty);
+        var totalDamage = lineQuotes.Sum(l => l.ChargedDamagePenalty);
+        var totalLost = lineQuotes.Sum(l => l.LostRetainedAmount);
+        var totalObligation = lineQuotes.Sum(l => l.LineTotalObligation);
+        var netSettlement = totalDeposit - totalObligation;
+
+        var quote = new ReturnQuoteResponse(
+            slip.Id,
+            slip.SlipNo,
+            customer.Id,
+            customer.FullName,
+            previousTier.Name,
+            activatedAt,
+            evaluatedAt,
+            totalDeposit,
+            totalRent,
+            totalExt,
+            totalLate,
+            totalDamage,
+            totalLost,
+            totalObligation,
+            netSettlement,
+            Math.Max(0L, netSettlement),
+            Math.Max(0L, -netSettlement),
+            totalRent + totalExt,
+            CanSettle: true,
+            BlockingReasons: [],
+            Lines: lineQuotes);
+
+        return new ReturnSettlementResponse(
+            bookReturn.Id,
+            bookReturn.ReturnNo,
+            slip.Id,
+            slip.SlipNo,
+            bookReturn.Status,
+            bookReturn.ReturnedAt,
+            bookReturn.SettledAt ?? bookReturn.ReturnedAt,
+            quote,
+            MapPayment(payment),
+            customer.EligibleSpend,
+            previousTier.Name,
+            currentTier.Name,
+            previousTier.Id != currentTier.Id);
+    }
+
+    private static RentalPaymentItemResponse MapPayment(PaymentModel p) => new(
+        p.Id,
+        p.PaymentNo,
+        p.IdempotencyKey,
+        p.Direction,
+        p.PaymentType,
+        p.Method,
+        p.Amount,
+        p.Status,
+        p.CashSessionId,
+        p.CashReceived,
+        p.BankReference,
+        p.CreatedAt,
+        p.PaidAt);
+
+    private async Task<string> GenerateReturnNoAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var prefix = $"RET-{nowUtc:yyyyMMdd}-";
+        var existingCount = await dbContext.Returns.AsNoTracking()
+            .CountAsync(r => r.ReturnNo.StartsWith(prefix), cancellationToken);
+
+        for (var offset = 1; offset <= 100; offset++)
+        {
+            var candidate = $"{prefix}{existingCount + offset:D4}";
+            var exists = await dbContext.Returns.AsNoTracking()
+                .AnyAsync(r => r.ReturnNo == candidate, cancellationToken);
+            if (!exists)
+            {
+                return candidate;
+            }
+        }
+
+        return $"RET-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+    }
+
+    private Task<long> CalculateUnpaidObligationAsync(Guid customerId, CancellationToken cancellationToken)
+        => (from line in dbContext.RentalLines.AsNoTracking()
+            join slip in dbContext.RentalSlips.AsNoTracking() on line.SlipId equals slip.Id
+            join ret in dbContext.Returns.AsNoTracking() on line.ReturnId equals ret.Id into returnGroup
+            from ret in returnGroup.DefaultIfEmpty()
+            where slip.CustomerId == customerId &&
+                  line.AdditionalAmountDue > line.AdditionalAmountPaid &&
+                  (ret == null || ret.Status != ReturnStatus.CANCELLED)
+            select line.AdditionalAmountDue - line.AdditionalAmountPaid)
+            .SumAsync(cancellationToken);
+
+    private sealed record ReturnEvaluationResult(ReturnQuoteResponse Quote);
 
     private async Task<RentalDetailResponse> BuildDetailResponseAsync(
         Guid slipId,

@@ -15,19 +15,20 @@ namespace backend.Tests.Services;
 
 public sealed class RentalServiceTests
 {
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => utcNow;
+        public DateTimeOffset Current { get; set; } = utcNow;
+        public override DateTimeOffset GetUtcNow() => Current;
     }
 
     private static AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
         .Options);
 
-    private static (RentalService Service, Guid ActorId, MembershipTierModel Regular, MembershipTierModel Silver)
-        CreateSut(AppDbContext db, DateTimeOffset? now = null)
+    private static (RentalService Service, Guid ActorId, MembershipTierModel Regular, MembershipTierModel Silver, MutableTimeProvider Clock)
+        CreateSutWithClock(AppDbContext db, DateTimeOffset? now = null)
     {
-        var clock = new FixedTimeProvider(now ?? new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero));
+        var clock = new MutableTimeProvider(now ?? new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero));
         var role = new RoleModel { RoleName = RoleName.CASHIER, IsActive = true };
         var actor = new EmployeeModel
         {
@@ -64,8 +65,16 @@ public sealed class RentalServiceTests
 
         var audit = new AuditLogService(db);
         var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
-        var service = new RentalService(db, audit, settings, clock);
-        return (service, actor.Id, regular, silver);
+        var membership = new MembershipService(db);
+        var service = new RentalService(db, audit, settings, membership, clock);
+        return (service, actor.Id, regular, silver, clock);
+    }
+
+    private static (RentalService Service, Guid ActorId, MembershipTierModel Regular, MembershipTierModel Silver)
+        CreateSut(AppDbContext db, DateTimeOffset? now = null)
+    {
+        var (service, actorId, regular, silver, _) = CreateSutWithClock(db, now);
+        return (service, actorId, regular, silver);
     }
 
     private static CustomerModel AddCustomer(
@@ -405,12 +414,312 @@ public sealed class RentalServiceTests
             .Where(item => item.PermissionCode.StartsWith("Rentals.", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(7, rentalPerms.Count);
+        Assert.Equal(10, rentalPerms.Count);
         Assert.All(rentalPerms, item =>
         {
             Assert.True(item.AdminAllowed);
             Assert.True(item.CashierAllowed);
             Assert.False(item.WarehouseAllowed);
         });
+    }
+
+    [Fact]
+    public async Task Extend_AllowsUpToTwoTimesInTermWithoutPayment_AndRejectsThirdOrOverdue()
+    {
+        await using var db = NewDb();
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (service, actorId, regular, _, clock) = CreateSutWithClock(db, start);
+        var customer = AddCustomer(db, regular);
+        var copy = AddCopy(db, "BC-EXT-01", sellingPrice: 100_000, rentalRate: 2_000);
+
+        var draft = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy.CopyBarcode, 7));
+        await service.CompleteAsync(draft.Id, new CompleteRentalRequest(PaymentMethod.CASH, "dep-ext-1"), ActorContext(actorId));
+
+        // Invalid days > 7
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.ExtendAsync(draft.Id, new ExtendRentalRequest(8), ActorContext(actorId)));
+
+        // Extension #1 (+5 days)
+        clock.Current = start.AddDays(5);
+        var ext1 = await service.ExtendAsync(draft.Id, new ExtendRentalRequest(5, "Khách đọc thêm"), ActorContext(actorId));
+        Assert.Single(ext1.Extensions);
+        Assert.Equal((short)1, ext1.Lines[0].ExtensionCount);
+        Assert.Equal((short)12, ext1.Lines[0].TotalDays);
+        Assert.Equal(start.UtcDateTime.AddDays(12), ext1.Lines[0].DueAt);
+        Assert.Equal(10_000L, ext1.Lines[0].ExtensionFeeTotal);
+        Assert.Equal(1, await db.Payments.CountAsync(p => p.RentalSlipId == draft.Id)); // no payment on extension
+
+        // Extension #2 (+7 days)
+        clock.Current = start.AddDays(11);
+        var ext2 = await service.ExtendAsync(draft.Id, new ExtendRentalRequest(7), ActorContext(actorId));
+        Assert.Equal(2, ext2.Extensions.Count);
+        Assert.Equal((short)2, ext2.Lines[0].ExtensionCount);
+        Assert.Equal((short)19, ext2.Lines[0].TotalDays);
+        Assert.Equal(start.UtcDateTime.AddDays(19), ext2.Lines[0].DueAt);
+        Assert.Equal(24_000L, ext2.Lines[0].ExtensionFeeTotal);
+
+        // Extension #3 rejected
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.ExtendAsync(draft.Id, new ExtendRentalRequest(3), ActorContext(actorId)));
+
+        // Overdue slip cannot be extended even with 0 extensions
+        var copy2 = AddCopy(db, "BC-EXT-02", sellingPrice: 80_000, rentalRate: 2_000);
+        var draft2 = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        await service.AddLineAsync(draft2.Id, new AddRentalLineRequest(copy2.CopyBarcode, 3));
+        await service.CompleteAsync(draft2.Id, new CompleteRentalRequest(PaymentMethod.CASH, "dep-ext-2"), ActorContext(actorId));
+
+        clock.Current = start.AddDays(15); // past DueAt (start + 11 + 3 = 14)
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.ExtendAsync(draft2.Id, new ExtendRentalRequest(3), ActorContext(actorId)));
+    }
+
+    [Fact]
+    public async Task QuoteReturn_ValidatesFullScan_EarlyReturn_ExtensionSplit_GracePeriod_AndLostBook()
+    {
+        await using var db = NewDb();
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (service, actorId, _, silver, clock) = CreateSutWithClock(db, start);
+        var customer = AddCustomer(db, silver);
+        var copy1 = AddCopy(db, "BC-Q-01", sellingPrice: 100_000, rentalRate: 3_000);
+        var copy2 = AddCopy(db, "BC-Q-02", sellingPrice: 80_000, rentalRate: 2_000);
+
+        var draft = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy1.CopyBarcode, 7));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy2.CopyBarcode, 7));
+        await service.CompleteAsync(draft.Id, new CompleteRentalRequest(PaymentMethod.CASH, "dep-q-1"), ActorContext(actorId));
+
+        // Partial return rejected
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest([
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL)
+            ])));
+
+        // Unknown barcode rejected
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest([
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL),
+                new ReturnLineEvaluationRequest("BC-UNKNOWN", CopyCondition.NORMAL)
+            ])));
+
+        // Early return after 50 hours (3 days), copy1 NORMAL (-5% Silver), copy2 LOST
+        var quoteEarly = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest(
+            [
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL),
+                new ReturnLineEvaluationRequest(copy2.CopyBarcode, CopyCondition.LOST)
+            ],
+            ReturnedAt: start.UtcDateTime.AddHours(50)));
+
+        Assert.True(quoteEarly.CanSettle);
+        var q1 = quoteEarly.Lines.Single(l => l.CopyBarcode == "BC-Q-01");
+        Assert.Equal((short)3, q1.ActualDaysHeld);
+        Assert.Equal(8_550L, q1.ChargedRentFee);
+        Assert.Equal(0L, q1.ChargedExtensionFee);
+        Assert.Equal(BookCopyStatus.AVAILABLE, q1.CopyStatusAfter);
+
+        var q2 = quoteEarly.Lines.Single(l => l.CopyBarcode == "BC-Q-02");
+        Assert.Equal(80_000L, q2.LostRetainedAmount);
+        Assert.Equal(0L, q2.ChargedRentFee);
+        Assert.Equal(0L, q2.ChargedLatePenalty);
+        Assert.Equal(BookCopyStatus.LOST, q2.CopyStatusAfter);
+
+        Assert.Equal(180_000L, quoteEarly.TotalDeposit);
+        Assert.Equal(88_550L, quoteEarly.TotalObligation);
+        Assert.Equal(91_450L, quoteEarly.RefundAmount);
+        Assert.Equal(0L, quoteEarly.AdditionalAmountDue);
+        Assert.Equal(8_550L, quoteEarly.EligibleSpendGain);
+
+        // Extend +5 days, return after 9 days -> split 7 base days + 2 extension days (no double count)
+        clock.Current = start.AddDays(6);
+        await service.ExtendAsync(draft.Id, new ExtendRentalRequest(5), ActorContext(actorId));
+
+        var quoteExtended = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest(
+            [
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL),
+                new ReturnLineEvaluationRequest(copy2.CopyBarcode, CopyCondition.DAMAGED, DamageConditionName: "Vẽ bẩn / Ố vàng trang")
+            ],
+            ReturnedAt: start.UtcDateTime.AddDays(9)));
+
+        var extQ1 = quoteExtended.Lines.Single(l => l.CopyBarcode == "BC-Q-01");
+        Assert.Equal(RentalPricingHelper.CalculateDiscountedFee(7, 3_000, 5m), extQ1.ChargedRentFee);
+        Assert.Equal(RentalPricingHelper.CalculateDiscountedFee(2, 3_000, 5m), extQ1.ChargedExtensionFee);
+        Assert.Equal(0L, extQ1.ChargedLatePenalty);
+
+        var extQ2 = quoteExtended.Lines.Single(l => l.CopyBarcode == "BC-Q-02");
+        Assert.Equal(32_000L, extQ2.ChargedDamagePenalty); // 40% of 80_000
+        Assert.Equal(BookCopyStatus.DAMAGED, extQ2.CopyStatusAfter);
+
+        // Grace period test: DueAt is start + 12d; +1h59m => 0 late, +2h01m => 1 day late (150% DailyRate, no discount)
+        var quoteWithinGrace = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest(
+            [
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL),
+                new ReturnLineEvaluationRequest(copy2.CopyBarcode, CopyCondition.NORMAL)
+            ],
+            ReturnedAt: start.UtcDateTime.AddDays(12).AddHours(1).AddMinutes(59)));
+        Assert.Equal(0L, quoteWithinGrace.TotalLatePenalty);
+
+        var quoteOverGrace = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest(
+            [
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL),
+                new ReturnLineEvaluationRequest(copy2.CopyBarcode, CopyCondition.NORMAL)
+            ],
+            ReturnedAt: start.UtcDateTime.AddDays(12).AddHours(2).AddMinutes(1)));
+        Assert.Equal(4_500L, quoteOverGrace.Lines.Single(l => l.CopyBarcode == "BC-Q-01").ChargedLatePenalty);
+        Assert.Equal(3_000L, quoteOverGrace.Lines.Single(l => l.CopyBarcode == "BC-Q-02").ChargedLatePenalty);
+    }
+
+    [Fact]
+    public async Task SettleReturn_RefundsSurplus_UpdatesCopies_EligibleSpend_Tier_AndIsIdempotent()
+    {
+        await using var db = NewDb();
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (service, actorId, regular, _, clock) = CreateSutWithClock(db, start);
+
+        var openSession = new CashSessionModel { OpenedBy = actorId, OpeningBalance = 500_000, Status = CashSessionStatus.OPEN };
+        db.CashSessions.Add(openSession);
+
+        var customer = AddCustomer(db, regular, phone: "0933333333");
+        customer.EligibleSpend = 995_000; // 5_000 away from SILVER (1_000_000)
+        await db.SaveChangesAsync();
+
+        var copy1 = AddCopy(db, "BC-SET-01", sellingPrice: 100_000, rentalRate: 3_000);
+        var copy2 = AddCopy(db, "BC-SET-02", sellingPrice: 100_000, rentalRate: 3_000);
+        var copy3 = AddCopy(db, "BC-SET-03", sellingPrice: 100_000, rentalRate: 3_000);
+
+        var draft = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy1.CopyBarcode, 5));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy2.CopyBarcode, 5));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy3.CopyBarcode, 5));
+        await service.CompleteAsync(draft.Id, new CompleteRentalRequest(PaymentMethod.CASH, "dep-set-1"), ActorContext(actorId));
+
+        clock.Current = start.AddDays(3);
+        var settlementRequest = new SettleReturnRequest(
+            [
+                new ReturnLineEvaluationRequest(copy1.CopyBarcode, CopyCondition.NORMAL),
+                new ReturnLineEvaluationRequest(copy2.CopyBarcode, CopyCondition.DAMAGED, DamageConditionName: "Mất bìa / Rách bìa nhẹ"),
+                new ReturnLineEvaluationRequest(copy3.CopyBarcode, CopyCondition.LOST)
+            ],
+            IdempotencyKey: "ret-idem-1",
+            SettlementMethod: PaymentMethod.CASH);
+
+        var settled = await service.SettleReturnAsync(draft.Id, settlementRequest, ActorContext(actorId));
+
+        Assert.Equal(ReturnStatus.SETTLED, settled.Status);
+        // Copy1: 3d*3000=9000; Copy2: 9000 + 20% damage (20000) = 29000; Copy3 LOST: 100000 retained, 0 rent
+        // Total obligation = 138_000; deposit = 300_000; refund = 162_000; eligibleSpendGain = 18_000
+        Assert.Equal(138_000L, settled.Quote.TotalObligation);
+        Assert.Equal(162_000L, settled.Quote.RefundAmount);
+        Assert.Equal(18_000L, settled.Quote.EligibleSpendGain);
+        Assert.Equal(1_013_000L, settled.NewEligibleSpend);
+        Assert.Equal(MembershipTierName.REGULAR, settled.PreviousTierName);
+        Assert.Equal(MembershipTierName.SILVER, settled.NewTierName);
+        Assert.True(settled.TierChanged);
+
+        Assert.NotNull(settled.Payment);
+        Assert.Equal(PaymentType.DEPOSIT_REFUND, settled.Payment!.PaymentType);
+        Assert.Equal(PaymentDirection.OUT, settled.Payment.Direction);
+        Assert.Equal(162_000L, settled.Payment.Amount);
+        Assert.Equal(openSession.Id, settled.Payment.CashSessionId);
+
+        Assert.Equal(BookCopyStatus.AVAILABLE, (await db.BookCopies.SingleAsync(c => c.Id == copy1.Id)).Status);
+        Assert.Equal(BookCopyStatus.DAMAGED, (await db.BookCopies.SingleAsync(c => c.Id == copy2.Id)).Status);
+        Assert.Equal(BookCopyStatus.LOST, (await db.BookCopies.SingleAsync(c => c.Id == copy3.Id)).Status);
+        Assert.All(await db.RentalLines.Where(l => l.SlipId == draft.Id).ToListAsync(), l => Assert.Null(l.DamageLevelId));
+
+        // Idempotent retry does not double-add EligibleSpend or duplicate Payment
+        var retried = await service.SettleReturnAsync(draft.Id, settlementRequest, ActorContext(actorId));
+        Assert.Equal(settled.ReturnId, retried.ReturnId);
+        Assert.Equal(1_013_000L, (await db.Customers.SingleAsync(c => c.Id == customer.Id)).EligibleSpend);
+        Assert.Equal(1, await db.Payments.CountAsync(p => p.ReturnId == settled.ReturnId));
+    }
+
+    [Fact]
+    public async Task SettleReturn_BlocksUnapprovedCustomDamage_AndCollectsAdditionalChargeWhenDepositInsufficient()
+    {
+        await using var db = NewDb();
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (service, actorId, regular, _, clock) = CreateSutWithClock(db, start);
+        var customer = AddCustomer(db, regular, phone: "0944444444");
+        var copy = AddCopy(db, "BC-DMG-01", sellingPrice: 50_000, rentalRate: 5_000);
+
+        var draft = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        await service.AddLineAsync(draft.Id, new AddRentalLineRequest(copy.CopyBarcode, 5));
+        var active = await service.CompleteAsync(draft.Id, new CompleteRentalRequest(PaymentMethod.CASH, "dep-dmg-1"), ActorContext(actorId));
+        var rentalLineId = active.Lines[0].Id;
+
+        // Submit custom damage penalty via DamagePenaltyApprovalService (pending approval)
+        var approvalService = new backend.src.Services.ApprovalServices.DamagePenaltyApprovalService(
+            db, new AuditLogService(db), clock);
+        await approvalService.CreateAsync(
+            new backend.src.Dto.ApprovalDto.CreateDamagePenaltyApprovalRequestDto(
+                rentalLineId,
+                "Bong gáy + thấm nước nặng",
+                70m,
+                35_000L,
+                "Đề xuất 70% ngoài khung chuẩn",
+                null),
+            ActorContext(actorId));
+
+        // DueAt = start + 5d, graceDeadline = start + 5d + 2h; at start + 10d + 1h overdue = 4d 23h -> 5 late days
+        // rent 25_000 + late 5*5000*1.5=37_500 + custom damage 35_000 = 97_500 > 50_000 deposit!
+        clock.Current = start.AddDays(10).AddHours(1);
+
+        var quotePending = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest([
+            new ReturnLineEvaluationRequest(copy.CopyBarcode, CopyCondition.DAMAGED, IsCustomDamage: true)
+        ]));
+        Assert.False(quotePending.CanSettle);
+        Assert.NotEmpty(quotePending.BlockingReasons);
+
+        // Settlement blocked until Admin approves
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.SettleReturnAsync(draft.Id, new SettleReturnRequest(
+                [new ReturnLineEvaluationRequest(copy.CopyBarcode, CopyCondition.DAMAGED, IsCustomDamage: true)],
+                IdempotencyKey: "ret-dmg-1",
+                SettlementMethod: PaymentMethod.BANK_TRANSFER),
+                ActorContext(actorId)));
+
+        // Admin approves
+        await approvalService.UpdateStatusAsync(
+            rentalLineId,
+            new backend.src.Dto.ApprovalDto.UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Duyệt mức 35k"),
+            isAdmin: true,
+            ActorContext(actorId));
+
+        var quoteApproved = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest([
+            new ReturnLineEvaluationRequest(copy.CopyBarcode, CopyCondition.DAMAGED, IsCustomDamage: true)
+        ]));
+        Assert.True(quoteApproved.CanSettle);
+        Assert.Equal(35_000L, quoteApproved.TotalDamagePenalty);
+        Assert.Equal(47_500L, quoteApproved.AdditionalAmountDue); // 97_500 - 50_000
+
+        // Insufficient cash rejected
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.SettleReturnAsync(draft.Id, new SettleReturnRequest(
+                [new ReturnLineEvaluationRequest(copy.CopyBarcode, CopyCondition.DAMAGED, IsCustomDamage: true)],
+                IdempotencyKey: "ret-dmg-low",
+                SettlementMethod: PaymentMethod.CASH,
+                CashReceived: 20_000),
+                ActorContext(actorId)));
+
+        // Settle with BANK_TRANSFER
+        var settled = await service.SettleReturnAsync(draft.Id, new SettleReturnRequest(
+            [new ReturnLineEvaluationRequest(copy.CopyBarcode, CopyCondition.DAMAGED, IsCustomDamage: true)],
+            IdempotencyKey: "ret-dmg-2",
+            SettlementMethod: PaymentMethod.BANK_TRANSFER,
+            BankReference: "VCB-ADD-01"),
+            ActorContext(actorId));
+
+        Assert.NotNull(settled.Payment);
+        Assert.Equal(PaymentType.RETURN_CHARGE, settled.Payment!.PaymentType);
+        Assert.Equal(PaymentDirection.IN, settled.Payment.Direction);
+        Assert.Equal(47_500L, settled.Payment.Amount);
+        Assert.Equal("VCB-ADD-01", settled.Payment.BankReference);
+
+        // Verify CustomerHistoryService sees 0 outstanding after settlement
+        var history = new CustomerHistoryService(db);
+        var summary = await history.GetSummaryAsync(customer.Id);
+        Assert.Equal(0L, summary.OutstandingAmount);
+        Assert.Equal(25_000L, summary.RentalSpend);
+        Assert.Equal(summary.ComputedEligibleSpend, summary.StoredEligibleSpend);
     }
 }

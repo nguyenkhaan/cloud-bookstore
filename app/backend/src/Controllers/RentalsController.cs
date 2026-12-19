@@ -115,6 +115,51 @@ public sealed class RentalsController(RentalService rentalService) : ControllerB
         return Ok(result);
     }
 
+    [HttpPost("{id:guid}/extensions")]
+    [Permission(CounterRoles)]
+    [ProducesResponseType<RentalDetailResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RentalDetailResponse>> ExtendRental(
+        [FromRoute] Guid id,
+        [FromBody] ExtendRentalRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await rentalService.ExtendAsync(id, request, BuildAuditContext(), cancellationToken);
+        return CreatedAtAction(nameof(GetRentalById), new { id = result.Id }, result);
+    }
+
+    [HttpPost("{id:guid}/return-quotes")]
+    [Permission(CounterRoles)]
+    [ProducesResponseType<ReturnQuoteResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReturnQuoteResponse>> QuoteReturn(
+        [FromRoute] Guid id,
+        [FromBody] ReturnQuoteRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await rentalService.QuoteReturnAsync(id, request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/returns")]
+    [Permission(CounterRoles)]
+    [ProducesResponseType<ReturnSettlementResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReturnSettlementResponse>> SettleReturn(
+        [FromRoute] Guid id,
+        [FromBody] SettleReturnRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await rentalService.SettleReturnAsync(id, request, BuildAuditContext(), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
+
     private Guid? GetActorId()
     {
         var actorClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);

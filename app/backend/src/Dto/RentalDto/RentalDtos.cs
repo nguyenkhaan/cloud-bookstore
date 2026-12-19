@@ -29,6 +29,29 @@ public sealed record CompleteRentalRequest(
     string? BankReference = null,
     short? RentalDays = null);
 
+public sealed record ExtendRentalRequest(
+    short DaysAdded,
+    string? Note = null);
+
+public sealed record ReturnLineEvaluationRequest(
+    string CopyBarcode,
+    CopyCondition Condition,
+    string? DamageConditionName = null,
+    bool IsCustomDamage = false,
+    long? CustomDamagePenaltyAmount = null,
+    string? DamageNote = null);
+
+public sealed record ReturnQuoteRequest(
+    IReadOnlyList<ReturnLineEvaluationRequest> Items,
+    DateTime? ReturnedAt = null);
+
+public sealed record SettleReturnRequest(
+    IReadOnlyList<ReturnLineEvaluationRequest> Items,
+    string IdempotencyKey,
+    PaymentMethod? SettlementMethod = null,
+    long? CashReceived = null,
+    string? BankReference = null);
+
 public sealed record RentalListItemResponse(
     Guid Id,
     string SlipNo,
@@ -155,3 +178,71 @@ public sealed record RentalDetailResponse(
     long? PreviewFeeForRequestedDays,
     bool IsOverdue,
     RentalPolicySnapshotResponse Policy);
+
+public sealed record ReturnLineQuoteItemResponse(
+    Guid RentalLineId,
+    Guid CopyId,
+    string CopyBarcode,
+    string TitleName,
+    string? VolumeLabel,
+    long DepositAmount,
+    long BookPriceSnapshot,
+    long DailyRate,
+    decimal RentDiscountPct,
+    short InitialDays,
+    short TotalDays,
+    short ActualDaysHeld,
+    CopyCondition Condition,
+    BookCopyStatus CopyStatusAfter,
+    short LateDays,
+    long ChargedRentFee,
+    long ChargedExtensionFee,
+    long ChargedLatePenalty,
+    long ChargedDamagePenalty,
+    long LostRetainedAmount,
+    long LineTotalObligation,
+    long LineNetSettlement,
+    string? DamageConditionName,
+    string? DamageNote,
+    bool IsCustomDamage,
+    bool RequiresApproval,
+    ApprovalStatus? DamageApprovalStatus,
+    string? DamageApprovalReason);
+
+public sealed record ReturnQuoteResponse(
+    Guid SlipId,
+    string SlipNo,
+    Guid CustomerId,
+    string CustomerName,
+    MembershipTierName TierName,
+    DateTime ActivatedAt,
+    DateTime EvaluatedAt,
+    long TotalDeposit,
+    long TotalRentFee,
+    long TotalExtensionFee,
+    long TotalLatePenalty,
+    long TotalDamagePenalty,
+    long TotalLostRetained,
+    long TotalObligation,
+    long NetSettlement,
+    long RefundAmount,
+    long AdditionalAmountDue,
+    long EligibleSpendGain,
+    bool CanSettle,
+    IReadOnlyList<string> BlockingReasons,
+    IReadOnlyList<ReturnLineQuoteItemResponse> Lines);
+
+public sealed record ReturnSettlementResponse(
+    Guid ReturnId,
+    string ReturnNo,
+    Guid SlipId,
+    string SlipNo,
+    ReturnStatus Status,
+    DateTime ReturnedAt,
+    DateTime SettledAt,
+    ReturnQuoteResponse Quote,
+    RentalPaymentItemResponse? Payment,
+    long NewEligibleSpend,
+    MembershipTierName PreviousTierName,
+    MembershipTierName NewTierName,
+    bool TierChanged);

@@ -98,6 +98,8 @@ public sealed class RolePermissionService(AppDbContext db)
                     "AddLine" => "thêm bản sách vào phiếu", "RemoveLine" => "gỡ bản sách khỏi phiếu",
                     "CancelRental" => "hủy phiếu thuê nháp", "CompleteRental" => "thu cọc và kích hoạt phiếu",
                     "GetRentalById" => "chi tiết phiếu thuê", "CreateRental" => "lập phiếu thuê nháp",
+                    "ExtendRental" => "gia hạn phiếu thuê", "QuoteReturn" => "báo giá trả sách",
+                    "SettleReturn" => "quyết toán trả sách",
                     "GetAvailableReceiptLines" => "dòng nhập kho còn số lượng", "CreateSignature" => "chữ ký tải ảnh",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
