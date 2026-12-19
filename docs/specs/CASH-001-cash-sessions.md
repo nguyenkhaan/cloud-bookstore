@@ -12,6 +12,10 @@ Bank transfer payments and unsuccessful payments do not affect the cash drawer b
 
 A cashier or Admin can open and close a cash session.
 
+On deployments with a saved RBAC matrix, new non-decision `CashSessions.*` permissions remain denied until an Admin explicitly grants the needed actions to Admin and Cashier in Settings and saves the matrix.
+Catalog defaults apply only when no matrix has been saved, and protected Admin-only access remains available under [ADR-007](../decisions/ADR-007-dynamic-role-permissions-and-immediate-config.md).
+Inventory Managers cannot receive Cash Sessions permissions.
+
 A closing count that differs from the theoretical balance requires a non-empty variance note and puts the session into `PENDING_VARIANCE_APPROVAL`.
 
 An Admin other than the closer must approve or reject a pending variance.

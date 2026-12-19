@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
@@ -96,9 +97,8 @@ public sealed class CashSessionsControllerAuthTests
 
     [Theory]
     [InlineData("warehouse-grant", HttpStatusCode.OK)]
-    [InlineData("pre-feature", HttpStatusCode.OK)]
     [InlineData("cashier-revoked", HttpStatusCode.Forbidden)]
-    public async Task Stored_matrix_preserves_role_boundaries_and_upgrade_defaults(string scenario, HttpStatusCode cashierStatus)
+    public async Task Stored_matrix_rejects_inventory_grants_and_honors_cashier_revocation(string scenario, HttpStatusCode cashierStatus)
     {
         await using var app = await StartApiAsync();
         await using var scope = app.Services.CreateAsyncScope();
@@ -110,10 +110,6 @@ public sealed class CashSessionsControllerAuthTests
             items[current] = items[current] with { WarehouseAllowed = true };
             Assert.Throws<BadRequestException>(() => RolePermissionService.Validate(items));
         }
-        else if (scenario == "pre-feature")
-        {
-            items = items.Where(item => !item.PermissionCode.StartsWith("CashSessions.", StringComparison.Ordinal)).ToArray();
-        }
         else
         {
             items[current] = items[current] with { CashierAllowed = false };
@@ -122,16 +118,63 @@ public sealed class CashSessionsControllerAuthTests
         await db.SaveChangesAsync();
 
         var permissions = scope.ServiceProvider.GetRequiredService<RolePermissionService>();
+        Assert.False(Assert.Single(await permissions.GetItemsAsync(), item => item.PermissionCode == "CashSessions.GetCurrent").WarehouseAllowed);
         foreach (var action in Actions)
             Assert.False(await permissions.IsAllowedAsync($"CashSessions.{action}", "INVENTORY_MANAGER"));
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
         foreach (var (role, expected) in new[] { ("INVENTORY_MANAGER", HttpStatusCode.Forbidden), ("CASHIER", cashierStatus), ("ADMIN", HttpStatusCode.OK) })
+            await AssertCurrentStatusAsync(client, role, expected);
+    }
+
+    [Fact]
+    public async Task Pre_feature_matrix_denies_missing_grants_until_admin_provisions_cash_access()
+    {
+        await using var app = await StartApiAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var legacyRows = RolePermissionService.Defaults.Where(item =>
+            !item.PermissionCode.StartsWith("CashSessions.", StringComparison.Ordinal) &&
+            item.PermissionCode is not ("BookTitles.GetTitles" or "Settings.GetRbacMatrix" or "Settings.UpdateRbacMatrix")).ToArray();
+        db.SystemSettings.Add(new() { Key = RolePermissionService.SettingKey, Description = JsonSerializer.Serialize(legacyRows) });
+        await db.SaveChangesAsync();
+
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        foreach (var role in new[] { "ADMIN", "CASHIER", "INVENTORY_MANAGER" })
+            await AssertCurrentStatusAsync(client, role, HttpStatusCode.Forbidden);
+
+        var permissions = scope.ServiceProvider.GetRequiredService<RolePermissionService>();
+        foreach (var action in Actions.Where(action => !IsDecision(action)))
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/cash-sessions/current");
-            request.Headers.Add("X-Test-Role", role);
-            using var response = await client.SendAsync(request);
-            Assert.Equal(expected, response.StatusCode);
+            Assert.False(await permissions.IsAllowedAsync($"CashSessions.{action}", "ADMIN"));
+            Assert.False(await permissions.IsAllowedAsync($"CashSessions.{action}", "CASHIER"));
         }
+        Assert.False(await permissions.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
+        Assert.True(await permissions.IsAllowedAsync("Settings.GetRbacMatrix", "ADMIN"));
+        Assert.True(await permissions.IsAllowedAsync("Settings.UpdateRbacMatrix", "ADMIN"));
+        Assert.True(await permissions.IsAllowedAsync("CashSessions.DecideVariance", "ADMIN"));
+
+        client.DefaultRequestHeaders.Add("X-Test-Role", "ADMIN");
+        var matrix = Assert.IsType<RbacMatrixConfigDto>(await client.GetFromJsonAsync<RbacMatrixConfigDto>("/api/settings/rbac-matrix"));
+        var provisioned = matrix.Items.Select(item => item.PermissionCode == "CashSessions.GetCurrent"
+            ? item with { AdminAllowed = true, CashierAllowed = true }
+            : item).ToArray();
+        using var saved = await client.PutAsJsonAsync("/api/settings/rbac-matrix", new UpdateRbacMatrixRequest(provisioned, "Provision cash session access"));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        client.DefaultRequestHeaders.Remove("X-Test-Role");
+
+        await AssertCurrentStatusAsync(client, "ADMIN", HttpStatusCode.OK);
+        await AssertCurrentStatusAsync(client, "CASHIER", HttpStatusCode.OK);
+        await AssertCurrentStatusAsync(client, "INVENTORY_MANAGER", HttpStatusCode.Forbidden);
+        Assert.False(await permissions.IsAllowedAsync("CashSessions.Open", "ADMIN"));
+        Assert.False(await permissions.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
+    }
+
+    private static async Task AssertCurrentStatusAsync(HttpClient client, string role, HttpStatusCode expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/cash-sessions/current");
+        request.Headers.Add("X-Test-Role", role);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Theory]
@@ -189,6 +232,8 @@ public sealed class CashSessionsControllerAuthTests
         builder.Services.AddScoped<CashSessionService>();
         builder.Services.AddScoped<AuditLogService>();
         builder.Services.AddScoped<RolePermissionService>();
+        builder.Services.AddDataProtection();
+        builder.Services.AddScoped<SystemSettingsService>();
         builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
         builder.Services.AddAuthentication("CashTest").AddScheme<AuthenticationSchemeOptions, CashTestAuthentication>("CashTest", null);
         builder.Services.AddAuthorization(options => options.AddPolicy(PermissionAttribute.PolicyName,

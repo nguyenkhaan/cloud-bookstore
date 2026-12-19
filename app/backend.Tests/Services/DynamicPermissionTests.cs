@@ -115,18 +115,17 @@ public sealed class DynamicPermissionTests
     }
 
     [Fact]
-    public async Task Missing_stored_grants_use_catalog_defaults_including_admin_recovery()
+    public async Task Missing_stored_grants_deny_access_but_preserve_admin_recovery()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var oneRow = RolePermissionService.Defaults.Single(x => x.PermissionCode == "BookTitles.CreateTitle") with { CashierAllowed = false };
+        var oneRow = RolePermissionService.Defaults.First(x => x.AdminOnly);
         db.SystemSettings.Add(new backend.src.Models.SystemSettingModel {
             Key = RolePermissionService.SettingKey,
             Description = System.Text.Json.JsonSerializer.Serialize(new[] { oneRow }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
         });
         await db.SaveChangesAsync();
         var service = new RolePermissionService(db);
-        Assert.True(await service.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
-        Assert.False(await service.IsAllowedAsync("BookTitles.CreateTitle", "CASHIER"));
+        Assert.False(await service.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
         Assert.True(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "ADMIN"));
     }
 }
