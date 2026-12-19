@@ -114,7 +114,8 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
     {
         var actor = RequireAdmin(isAdmin, context);
         var note = RequiredNote(request.Note);
-        if (!Enum.IsDefined(request.Decision)) throw new BadRequestException("Quyết định không hợp lệ.");
+        if (request.Decision is null || !Enum.IsDefined(request.Decision.Value))
+            throw new BadRequestException("Vui lòng chọn quyết định phê duyệt hợp lệ.");
         await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
         var session = await CashSessionBalanceHelper.LockAsync(db, id, ct) ?? throw MissingSession();
         if (session.Status != CashSessionStatus.PENDING_VARIANCE_APPROVAL)
@@ -207,7 +208,7 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
         if (!adjustment.IsPostClose && request.Decision == CashAdjustmentStatus.APPROVED && adjustment.Direction == CashAdjustmentDirection.OUT)
             CashSessionBalanceHelper.EnsureSufficientBalance((await CashSessionBalanceHelper.CalculateAsync(db, session, ct)).TheoreticalBalance, adjustment.Amount);
         var before = new { adjustment.Status };
-        adjustment.Status = request.Decision;
+        adjustment.Status = request.Decision.Value;
         adjustment.ReviewedBy = actor;
         adjustment.ReviewedAt = Now();
         adjustment.ReviewNote = note;
@@ -240,6 +241,46 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
             throw new BadRequestException("Bộ lọc sổ quỹ không hợp lệ.");
         var session = await db.CashSessions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw MissingSession();
         var balance = await CashSessionBalanceHelper.CalculateAsync(db, session, ct);
+        var offset = (page - 1) * pageSize;
+        var (total, entries) = db.Database.IsRelational()
+            ? await ReadPostgresLedgerPageAsync(id, direction ?? "", entryType ?? "", offset, pageSize, ct)
+            : await ReadInMemoryLedgerPageAsync(id, direction, entryType, offset, pageSize, ct);
+        return new(id, CashSessionBalanceHelper.GetSessionCode(id), session.Status, session.OpeningBalance,
+            balance.CashInTotal, balance.CashOutTotal, balance.ApprovedAdjustmentInTotal - balance.ApprovedAdjustmentOutTotal,
+            balance.PostCloseAdjustmentNet, balance.TheoreticalBalance, page, pageSize, total, entries);
+    }
+
+    private async Task<(int Total, IReadOnlyList<CashSessionEntryResponse> Entries)> ReadPostgresLedgerPageAsync(
+        Guid id, string direction, string entryType, int offset, int pageSize, CancellationToken ct)
+    {
+        var ledger = db.Database.SqlQuery<CashSessionEntryResponse>($"""
+            SELECT p."Id", 'PAYMENT'::text AS "EntryType", p."PaymentNo" AS "ReferenceNo",
+                   p."PaymentType" AS "Category", p."Direction", p."Amount", p."Status",
+                   true AS "AffectsBalance", false AS "IsPostClose", NULL::text AS "Note",
+                   p."CreatedBy" AS "ActorId", e."FullName" AS "ActorName",
+                   COALESCE(p."PaidAt", p."CreatedAt") AS "OccurredAt"
+            FROM payments AS p
+            JOIN employee AS e ON e."Id" = p."CreatedBy"
+            WHERE p."CashSessionId" = {id} AND p."Method" = 'CASH' AND p."Status" = 'SUCCEEDED'
+              AND {entryType} IN ('', 'PAYMENT') AND ({direction} = '' OR p."Direction" = {direction})
+            UNION ALL
+            SELECT a."Id", 'ADJUSTMENT'::text, a."AdjustmentNo", 'CASH_ADJUSTMENT'::text,
+                   a."Direction", a."Amount", a."Status", a."Status" = 'APPROVED' AND NOT a."IsPostClose",
+                   a."IsPostClose", a."Reason", a."RequestedBy", e."FullName", a."RequestedAt"
+            FROM cash_session_adjustments AS a
+            JOIN employee AS e ON e."Id" = a."RequestedBy"
+            WHERE a."CashSessionId" = {id}
+              AND {entryType} IN ('', 'ADJUSTMENT') AND ({direction} = '' OR a."Direction" = {direction})
+            """);
+        var total = await ledger.CountAsync(ct);
+        var entries = await ledger.OrderByDescending(entry => entry.OccurredAt).ThenByDescending(entry => entry.Id)
+            .Skip(offset).Take(pageSize).ToListAsync(ct);
+        return (total, entries);
+    }
+
+    private async Task<(int Total, IReadOnlyList<CashSessionEntryResponse> Entries)> ReadInMemoryLedgerPageAsync(
+        Guid id, string? direction, string? entryType, int offset, int pageSize, CancellationToken ct)
+    {
         var paymentQuery = db.Payments.AsNoTracking()
             .Where(payment => payment.CashSessionId == id && payment.Method == PaymentMethod.CASH && payment.Status == PaymentStatus.SUCCEEDED);
         if (direction is "IN" or "OUT")
@@ -290,10 +331,8 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
             .ToList();
         var total = allEntries.Count;
         var entries = allEntries.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToArray();
-        return new(id, CashSessionBalanceHelper.GetSessionCode(id), session.Status, session.OpeningBalance,
-            balance.CashInTotal, balance.CashOutTotal, balance.ApprovedAdjustmentInTotal - balance.ApprovedAdjustmentOutTotal,
-            balance.PostCloseAdjustmentNet, balance.TheoreticalBalance, page, pageSize, total, entries);
+            .Skip(offset).Take(pageSize).ToArray();
+        return (total, entries);
     }
 
     private async Task<IReadOnlyList<CashSessionSummaryResponse>> MapSummariesAsync(IReadOnlyList<CashSessionModel> sessions, CancellationToken ct)

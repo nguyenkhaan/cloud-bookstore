@@ -10407,7 +10407,7 @@ export interface components {
             reason?: null | string;
         };
         CashAdjustmentDecisionRequest: {
-            decision: components["schemas"]["CashAdjustmentStatus"];
+            decision: null | components["schemas"]["CashAdjustmentStatus"];
             note: string;
         };
         /** @enum {unknown} */
@@ -10607,7 +10607,7 @@ export interface components {
             pendingAdjustmentCount: number;
         };
         CashVarianceApprovalRequest: {
-            decision: components["schemas"]["CashVarianceDecision"];
+            decision: null | components["schemas"]["CashVarianceDecision"];
             note: string;
         };
         /** @enum {unknown} */

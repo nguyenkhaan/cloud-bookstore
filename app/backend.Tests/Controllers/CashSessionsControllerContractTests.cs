@@ -17,9 +17,10 @@ public sealed class CashSessionsControllerContractTests
         Assert.NotNull(controller);
 
         var routes = controller!.GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Where(method => !method.IsDefined(typeof(NonActionAttribute), inherit: true))
             .SelectMany(method => method.GetCustomAttributes<HttpMethodAttribute>()
                 .SelectMany(attribute => attribute.HttpMethods.Select(httpMethod =>
-                    $"{httpMethod} {attribute.Template}")))
+                    $"{httpMethod} {attribute.Template?.Replace(":guid}", "}", StringComparison.Ordinal)}")))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var expectedRoutes = new[]
@@ -36,10 +37,7 @@ public sealed class CashSessionsControllerContractTests
             "POST {id}/variance-approval"
         };
 
-        foreach (var route in expectedRoutes)
-        {
-            Assert.Contains(route, routes);
-        }
+        Assert.Equal(expectedRoutes.Order(StringComparer.OrdinalIgnoreCase), routes.Order(StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]

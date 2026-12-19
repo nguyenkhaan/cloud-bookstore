@@ -19,15 +19,15 @@ export function CashLedgerTable({ entries, query, totalItems, isPending, error, 
   const page = query.page ?? 1
   const pageSize = query.pageSize ?? 10
   return (
-    <Card padding="lg" title="Sổ quỹ ca làm việc">
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+    <Card className="w-full min-w-0 overflow-hidden p-3 sm:p-5" title="Sổ quỹ ca làm việc">
+      <div className="mb-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         <SelectBox label="Chiều thu chi" value={query.direction ?? ''} onChange={(value) => onQueryChange({ ...query, page: 1, direction: value === 'IN' || value === 'OUT' ? value : undefined })} options={[{ value: '', label: 'Tất cả' }, { value: 'IN', label: 'Thu' }, { value: 'OUT', label: 'Chi' }]} />
         <SelectBox label="Loại bút toán" value={query.entryType ?? ''} onChange={(value) => onQueryChange({ ...query, page: 1, entryType: value === 'PAYMENT' || value === 'ADJUSTMENT' ? value : undefined })} options={[{ value: '', label: 'Tất cả' }, { value: 'PAYMENT', label: 'Thanh toán' }, { value: 'ADJUSTMENT', label: 'Điều chỉnh' }]} />
       </div>
       {error ? <div role="alert" className="text-sm text-rose-700">{error} <Button variant="secondary" onClick={onRetry}>Thử lại</Button></div> : isPending ? <p role="status" className="py-8 text-sm text-slate-600">Đang tải sổ quỹ...</p> : entries.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center"><p className="text-sm font-semibold text-slate-800">Sổ quỹ đang rỗng</p><p className="mt-1 text-xs text-slate-600">Chưa có bút toán phù hợp bộ lọc.</p></div>
       ) : (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Bút toán trong ca" tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">
           <table className="w-full min-w-140 text-left text-xs">
             <thead className="bg-indigo-50 text-slate-600"><tr><th scope="col" className="px-3 py-3">Giao dịch</th><th scope="col" className="px-3 py-3">Người thực hiện</th><th scope="col" className="px-3 py-3">Trạng thái</th><th scope="col" className="px-3 py-3 text-right">Số tiền</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{entries.map((entry) => <tr key={entry.id}>
@@ -39,7 +39,7 @@ export function CashLedgerTable({ entries, query, totalItems, isPending, error, 
           </table>
         </div>
       )}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600"><span>Trang {page} · {totalItems} bút toán</span><div className="flex gap-2"><Button variant="secondary" disabled={page <= 1 || isPending} onClick={() => onQueryChange({ ...query, page: page - 1 })}>Trước</Button><Button variant="secondary" disabled={page * pageSize >= totalItems || isPending} onClick={() => onQueryChange({ ...query, page: page + 1 })}>Sau</Button></div></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><span>Trang {page} · {totalItems} bút toán</span><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={page <= 1 || isPending} onClick={() => onQueryChange({ ...query, page: page - 1 })}>Trước</Button><Button variant="secondary" disabled={page * pageSize >= totalItems || isPending} onClick={() => onQueryChange({ ...query, page: page + 1 })}>Sau</Button></div></div>
     </Card>
   )
 }

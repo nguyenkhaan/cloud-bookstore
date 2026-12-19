@@ -4,6 +4,7 @@ using backend.src.Configurations;
 using backend.src.Data;
 using backend.src.Dto.Settings;
 using backend.src.Exceptions;
+using backend.src.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -23,16 +24,22 @@ public sealed class RolePermissionService(AppDbContext db)
         if (stored == null) return Defaults;
         var items = JsonSerializer.Deserialize<List<RbacMatrixItemDto>>(stored.Description ?? "", JsonOptions)
             ?? throw new JsonException("Invalid permission configuration.");
-        Validate(items, requireComplete: false);
-        var grants = items.ToDictionary(item => item.PermissionCode);
+        var safeItems = items.Select(item => item?.PermissionCode is null
+            ? throw new BadRequestException("Danh mục có quyền không hợp lệ hoặc trùng lặp.")
+            : IsCashSessionPermission(item.PermissionCode)
+            ? item with { WarehouseAllowed = false }
+            : item).ToArray();
+        Validate(safeItems, requireComplete: false);
+        var grants = safeItems.ToDictionary(item => item.PermissionCode);
         return Defaults.Select(item => grants.TryGetValue(item.PermissionCode, out var grant)
             ? item with { CashierAllowed = grant.CashierAllowed, WarehouseAllowed = grant.WarehouseAllowed, AdminAllowed = grant.AdminAllowed }
-            : item with { CashierAllowed = false, WarehouseAllowed = false, AdminAllowed = item.AdminOnly }).ToArray();
+            : item).ToArray();
     }
 
     public async Task<bool> IsAllowedAsync(string code, string? role, CancellationToken ct = default)
     {
         if (role is not ("ADMIN" or "CASHIER" or "INVENTORY_MANAGER")) return false;
+        if (role == nameof(RoleName.INVENTORY_MANAGER) && IsCashSessionPermission(code)) return false;
         var item = (await GetItemsAsync(ct)).SingleOrDefault(item => item.PermissionCode == code);
         return role switch { "ADMIN" => item?.AdminAllowed == true, "CASHIER" => item?.CashierAllowed == true,
             "INVENTORY_MANAGER" => item?.WarehouseAllowed == true, _ => false };
@@ -50,8 +57,12 @@ public sealed class RolePermissionService(AppDbContext db)
                 throw new BadRequestException("Danh mục có quyền không hợp lệ hoặc trùng lặp.");
             if (known.AdminOnly && (item!.CashierAllowed || item.WarehouseAllowed || !item.AdminAllowed))
                 throw new BadRequestException("Quyền chỉ dành Admin không thể thay đổi.");
+            if (IsCashSessionPermission(known.PermissionCode) && item!.WarehouseAllowed)
+                throw new BadRequestException("Quản lý kho không được cấp quyền ca két.");
         }
     }
+
+    private static bool IsCashSessionPermission(string code) => code.StartsWith("CashSessions.", StringComparison.Ordinal);
 
     private static IReadOnlyList<RbacMatrixItemDto> BuildCatalog()
     {

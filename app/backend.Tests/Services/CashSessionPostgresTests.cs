@@ -1,3 +1,4 @@
+using System.Data.Common;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.CashSessionDto;
@@ -6,6 +7,7 @@ using backend.src.Models;
 using backend.src.Models.Enums;
 using backend.src.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Xunit;
 
@@ -106,30 +108,83 @@ public sealed class CashSessionPostgresTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Closing_lock_serializes_a_concurrent_adjustment_without_changing_the_snapshot()
+    {
+        await using var setup = Db();
+        var opened = await Service(setup).OpenAsync(new(100_000), Cashier);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var gate = new CloseLockGate();
+        await using var closer = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>(options!).AddInterceptors(gate).Options);
+        await using var writer = Db();
+        await writer.Database.OpenConnectionAsync(timeout.Token);
+        var writerPid = ((NpgsqlConnection)writer.Database.GetDbConnection()).ProcessID;
+        var close = Service(closer).CloseAsync(opened.Id, new(100_000), Cashier, timeout.Token);
+        Task<CashSessionAdjustmentResponse>? write = null;
+        try
+        {
+            await gate.LockAcquired.Task.WaitAsync(timeout.Token);
+            write = Service(writer).CreateAdjustmentAsync(opened.Id, new(CashAdjustmentDirection.IN, 10_000, "Receipt"), Cashier, timeout.Token);
+            while (!await setup.Database.SqlQuery<bool>($"SELECT cardinality(pg_blocking_pids({writerPid})) > 0 AS \"Value\"").SingleAsync(timeout.Token))
+            {
+                Assert.False(write.IsCompleted, "The writer finished without waiting for the close transaction.");
+                await Task.Delay(20, timeout.Token);
+            }
+        }
+        finally
+        {
+            gate.Release.TrySetResult();
+            await Task.WhenAll(close, write ?? Task.CompletedTask);
+        }
+
+        var proposal = await write!;
+        Assert.True(proposal.IsPostClose);
+        await Service(writer).DecideAdjustmentAsync(opened.Id, proposal.Id, new(CashAdjustmentStatus.APPROVED, "Verified"), true, Admin);
+        var snapshot = await Service(setup).GetByIdAsync(opened.Id);
+        Assert.Equal(CashSessionStatus.CLOSED, snapshot.Status);
+        Assert.Equal(100_000, snapshot.ClosingExpected);
+        Assert.Equal(100_000, snapshot.ClosingCounted);
+        Assert.Equal(100_000, snapshot.TheoreticalBalance);
+        Assert.Equal(10_000, snapshot.PostCloseAdjustmentNet);
+    }
+
+    [PostgresFact]
     public async Task Ledger_runs_filtered_pagination_against_real_postgres()
     {
         await using var db = Db();
         var service = Service(db);
         var opened = await service.OpenAsync(new(100_000), Cashier);
-        foreach (var direction in Enum.GetValues<PaymentDirection>())
-            db.Payments.Add(new() { CashSessionId = opened.Id, CreatedBy = cashier, Amount = 1_000, Direction = direction,
+        var occurredAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var paymentIds = new List<Guid>();
+        for (var index = 0; index < 8; index++)
+        {
+            var paymentId = Guid.NewGuid();
+            paymentIds.Add(paymentId);
+            db.Payments.Add(new() { Id = paymentId, CashSessionId = opened.Id, CreatedBy = cashier, Amount = 1_000,
+                Direction = index % 2 == 0 ? PaymentDirection.IN : PaymentDirection.OUT, CreatedAt = occurredAt,
                 Method = PaymentMethod.CASH, Status = PaymentStatus.SUCCEEDED, PaymentType = PaymentType.SALE,
-                PaymentNo = $"P-{direction}", IdempotencyKey = $"pay-{direction}" });
+                PaymentNo = $"P-{index}", IdempotencyKey = $"pay-{index}" });
+        }
         db.Payments.Add(new() { CashSessionId = opened.Id, CreatedBy = cashier, Amount = 9_000, Direction = PaymentDirection.IN,
             Method = PaymentMethod.BANK_TRANSFER, Status = PaymentStatus.SUCCEEDED, PaymentType = PaymentType.SALE,
             PaymentNo = "P-BANK", IdempotencyKey = "bank" });
         await db.SaveChangesAsync();
-        await service.CreateAdjustmentAsync(opened.Id, new(CashAdjustmentDirection.IN, 2_000, "Receipt"), Cashier);
-        await service.CreateAdjustmentAsync(opened.Id, new(CashAdjustmentDirection.OUT, 3_000, "Receipt"), Cashier);
-        var all = await service.GetEntriesAsync(opened.Id);
-        Assert.Equal(4, all.TotalItems);
-        var second = await service.GetEntriesAsync(opened.Id, "IN", page: 2, pageSize: 1);
-        Assert.Equal(2, second.TotalItems);
-        Assert.Single(second.Items);
-        Assert.Equal("IN", second.Items[0].Direction);
-        var payments = await service.GetEntriesAsync(opened.Id, "OUT", "PAYMENT", pageSize: 1);
-        Assert.Single(payments.Items);
-        Assert.Equal("PAYMENT", payments.Items[0].EntryType);
+        var adjustmentIn = await service.CreateAdjustmentAsync(opened.Id, new(CashAdjustmentDirection.IN, 2_000, "Receipt"), Cashier);
+        var adjustmentOut = await service.CreateAdjustmentAsync(opened.Id, new(CashAdjustmentDirection.OUT, 3_000, "Receipt"), Cashier);
+        await db.CashSessionAdjustments.ExecuteUpdateAsync(updates => updates.SetProperty(item => item.RequestedAt, occurredAt));
+        var expected = paymentIds.Append(adjustmentIn.Id).Append(adjustmentOut.Id).OrderDescending().ToArray();
+        for (var page = 1; page <= 5; page++)
+        {
+            var result = await service.GetEntriesAsync(opened.Id, page: page, pageSize: 3);
+            Assert.Equal(10, result.TotalItems);
+            Assert.Equal(expected.Skip((page - 1) * 3).Take(3), result.Items.Select(item => item.Id));
+        }
+        var second = await service.GetEntriesAsync(opened.Id, "IN", page: 2, pageSize: 2);
+        Assert.Equal(5, second.TotalItems);
+        Assert.All(second.Items, item => Assert.Equal("IN", item.Direction));
+        var payments = await service.GetEntriesAsync(opened.Id, "OUT", "PAYMENT", page: 2, pageSize: 2);
+        Assert.Equal(4, payments.TotalItems);
+        Assert.Equal(paymentIds.Where((_, index) => index % 2 == 1).OrderDescending().Skip(2), payments.Items.Select(item => item.Id));
+        Assert.All(payments.Items, item => Assert.Equal("PAYMENT", item.EntryType));
         var adjustments = await service.GetEntriesAsync(opened.Id, "OUT", "ADJUSTMENT");
         Assert.Single(adjustments.Items);
         Assert.False(adjustments.Items[0].AffectsBalance);
@@ -151,6 +206,24 @@ public sealed class CashSessionPostgresTests : IAsyncLifetime
     }
 
     private AppDbContext Db() => new(options!);
+
+    private sealed class CloseLockGate : DbCommandInterceptor
+    {
+        public TaskCompletionSource LockAcquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
+            DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal))
+            {
+                LockAcquired.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            return result;
+        }
+    }
+
     private static CashSessionService Service(AppDbContext db) => new(db, new AuditLogService(db), TimeProvider.System);
     private static EmployeeModel Employee(Guid id, RoleModel role) => new() { Id = id, Role = role, RoleId = role.Id,
         Email = $"{id:N}@test.io", FullName = "Postgres Cashier", Phone = "0900000000", Password = "hash", Status = EmployeeStatus.ACTIVE };

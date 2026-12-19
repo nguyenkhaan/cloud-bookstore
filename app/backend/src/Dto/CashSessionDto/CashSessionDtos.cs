@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using backend.src.Models.Enums;
 
 namespace backend.src.Dto.CashSessionDto;
@@ -17,9 +19,9 @@ public sealed record CreateCashAdjustmentRequest(
     string Reason,
     string? IdempotencyKey = null);
 
-public sealed record CashVarianceApprovalRequest(CashVarianceDecision Decision, string Note);
+public sealed record CashVarianceApprovalRequest([Required][property: JsonRequired] CashVarianceDecision? Decision, string Note);
 
-public sealed record CashAdjustmentDecisionRequest(CashAdjustmentStatus Decision, string Note);
+public sealed record CashAdjustmentDecisionRequest([Required][property: JsonRequired] CashAdjustmentStatus? Decision, string Note);
 
 public sealed record CashSessionAdjustmentResponse(
     Guid Id, Guid CashSessionId, string SessionCode, string AdjustmentNo,

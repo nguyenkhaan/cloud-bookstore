@@ -8,17 +8,19 @@ import type {
   CashSessionQuery, CashVarianceDecisionPayload, CloseCashSessionPayload, OpenCashSessionPayload,
 } from './cash-session.service'
 
+const cashSessionRoot = ['cash-sessions'] as const
+
 export const cashSessionKeys = {
-  all: ['cash-sessions'] as const,
-  current: ['cash-sessions', 'current'] as const,
-  detail: (id: string | null) => ['cash-sessions', 'detail', id] as const,
-  entries: (id: string | null, query: CashEntriesQuery) => ['cash-sessions', 'entries', id, query] as const,
-  list: (query: CashSessionQuery) => ['cash-sessions', 'list', query] as const,
-  adjustments: (query: CashAdjustmentQuery) => ['cash-sessions', 'adjustments', query] as const,
+  all: cashSessionRoot,
+  current: () => [...cashSessionRoot, 'current'] as const,
+  detail: (id: string | null) => [...cashSessionRoot, 'detail', id] as const,
+  entries: (id: string | null, query: CashEntriesQuery) => [...cashSessionRoot, 'entries', id, query] as const,
+  list: (query: CashSessionQuery) => [...cashSessionRoot, 'list', query] as const,
+  adjustments: (query: CashAdjustmentQuery) => [...cashSessionRoot, 'adjustments', query] as const,
 }
 
 export function useCurrentCashSessionQuery(enabled = true) {
-  return useQuery({ queryKey: cashSessionKeys.current, queryFn: getCurrentCashSession, enabled, refetchInterval: 15_000 })
+  return useQuery({ queryKey: cashSessionKeys.current(), queryFn: getCurrentCashSession, enabled, refetchInterval: 15_000 })
 }
 export function useCashSessionQuery(id: string | null) {
   return useQuery({ queryKey: cashSessionKeys.detail(id), queryFn: () => getCashSession(id!), enabled: Boolean(id) })

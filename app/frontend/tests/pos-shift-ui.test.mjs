@@ -43,6 +43,16 @@ test('POS shift UI uses the live cash session data layer', () => {
   assert.match(source, /useCurrentCashSessionQuery|useCashSessionEntriesQuery/)
 })
 
+test('only historical selection loads detail; current and last closed shifts follow the polled query', () => {
+  const page = readFeatureFile(['features', 'pos', 'pages', 'PosShiftPage.tsx'])
+  const hook = readFeatureFile(['features', 'pos', 'cash-session.hook.ts'])
+  assert.match(page, /useCashSessionQuery\(selectedId\)/)
+  assert.match(page, /selectedId \? detail\.data : current\.data\?\.session \?\? lastClosed/)
+  assert.match(hook, /current: \(\) => \[\.\.\.cashSessionRoot, 'current'\]/)
+  assert.match(hook, /queryKey: cashSessionKeys\.current\(\)[^\n]+refetchInterval: 15_000/)
+  assert.match(hook, /invalidateQueries\(\{ queryKey: cashSessionKeys\.all \}\)/)
+})
+
 test('cash adjustment dialog preserves overdraft feedback and input until success', () => {
   const source = readFeatureFile(['features', 'pos', 'components', 'CashAdjustmentModal.tsx'])
   assert.match(source, /<dialog[^>]*role="dialog"[^>]*aria-modal="true"/)
