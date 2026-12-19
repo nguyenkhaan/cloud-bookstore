@@ -29,6 +29,7 @@ public class CustomerBuybackServiceTests
         var employeeId = Guid.NewGuid();
         var titleId = Guid.NewGuid();
         var editionId = Guid.NewGuid();
+        var cashSession = new CashSessionModel { Id = Guid.NewGuid(), OpenedBy = employeeId, OpeningBalance = 100_000, Status = CashSessionStatus.OPEN };
 
         dbContext.Roles.Add(new RoleModel { Id = roleId, RoleName = RoleName.CASHIER, IsActive = true });
         dbContext.Employees.Add(new EmployeeModel
@@ -50,6 +51,7 @@ public class CustomerBuybackServiceTests
             CoverPrice = 150000,
             IsActive = true
         });
+        dbContext.CashSessions.Add(cashSession);
         await dbContext.SaveChangesAsync();
 
         var auditService = new AuditLogService(dbContext);
@@ -88,6 +90,15 @@ public class CustomerBuybackServiceTests
 
         Assert.True(overLimitPending.NeedsApproval);
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, overLimitPending.Status);
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.CompleteBuybackAsync(
+            overLimitPending.Id,
+            new CompleteCustomerBuybackRequest(PaymentMethod.CASH, ManagerPin: "1234"),
+            isAdmin: false,
+            auditCtx));
+        Assert.Equal(ApprovalStatus.PENDING_APPROVAL, (await dbContext.StockReceipts.FindAsync(overLimitPending.Id))!.Status);
+        cashSession.OpeningBalance = 500_000;
+        await dbContext.SaveChangesAsync();
 
         var completed = await service.CompleteBuybackAsync(
             overLimitPending.Id,

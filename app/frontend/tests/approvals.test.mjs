@@ -3,6 +3,16 @@ import { readFileSync } from 'node:fs'
 import { after, before, describe, test } from 'node:test'
 import { createServer } from 'vite'
 
+test('cash session approval drawer enforces actor-ID separation of duties for both request types', () => {
+  const source = readFileSync(new URL('../src/features/approvals/components/CashSessionApprovalDetailDrawer.tsx', import.meta.url), 'utf8')
+  assert.match(source, /currentUserId === \(adjustment \? adjustment\.requestedBy : session\.closedBy\)/)
+  assert.match(source, /isAdmin && Boolean\(currentUserId\) && !isSelf/)
+  assert.match(source, /canDecide && isPending/)
+  assert.match(source, /Không được tự phê duyệt/)
+  assert.match(source, /variant="primary"/)
+  assert.match(source, /disabled=\{!note\.trim\(\) \|\| mutation\.isPending\}/)
+})
+
 test('approval navigation is a compact header tab bar without screen-code or role-copy clutter', () => {
   const pageSource = readFileSync(new URL('../src/features/approvals/pages/ApprovalsPage.tsx', import.meta.url), 'utf8')
   const tabSource = readFileSync(new URL('../src/features/approvals/components/ApprovalTabBar.tsx', import.meta.url), 'utf8')

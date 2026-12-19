@@ -43,6 +43,29 @@ test('POS shift UI uses the live cash session data layer', () => {
   assert.match(source, /useCurrentCashSessionQuery|useCashSessionEntriesQuery/)
 })
 
+test('cash adjustment dialog preserves overdraft feedback and input until success', () => {
+  const source = readFeatureFile(['features', 'pos', 'components', 'CashAdjustmentModal.tsx'])
+  assert.match(source, /<dialog[^>]*role="dialog"[^>]*aria-modal="true"/)
+  assert.match(source, /dialog\?\.showModal\(\)/)
+  assert.match(source, /mutation\.isError[\s\S]*role="alert"[\s\S]*mutation\.error\.message/)
+  assert.match(source, /value=\{amount\}/)
+  assert.match(source, /value=\{reason\}/)
+  assert.match(source, /onSuccess:[^\n]*onClose\(\)/)
+  assert.doesNotMatch(source, /onError:[^\n]*(?:onClose|setAmount|setReason)/)
+  assert.match(source, /type="submit" variant="primary"/)
+})
+
+test('cash shift primary actions and sale completion invalidate the shared cash session cache', () => {
+  for (const file of [
+    ['features', 'pos', 'pages', 'PosShiftPage.tsx'],
+    ['features', 'pos', 'components', 'CloseShiftDialog.tsx'],
+  ]) {
+    assert.match(readFeatureFile(file), /variant="primary"|variant=\{requiresExplanation \? 'danger' : 'primary'\}/)
+  }
+  const hook = readFeatureFile(['features', 'pos', 'pos-sale.hook.ts'])
+  assert.match(hook, /invalidateQueries\(\{ queryKey: cashSessionKeys\.all \}\)/)
+})
+
 test('POS workspace exposes a permission-aware shift navigation action', () => {
   const pageSource = readFeatureFile(['features', 'pos', 'pages', 'PosWorkspacePage.tsx'])
   assert.match(pageSource, /resolveEffectiveScreenAccess\('posShift'/)
