@@ -58,6 +58,8 @@ NONE - Ready for Gate 1 Approval (Autonomous Execution authorized for `OQ-006` v
 - **AC 5 (`POST /api/payments/{id}/vietqr` - EMVCo + QuickLink Generation & Reuse/Regenerate):**
   Given a `PENDING` `BANK_TRANSFER` `IN` payment and valid `VietQrIntegrationDto` configured in `SystemSettings` (real bank name/BIN and numeric `AccountNo`, non-demo), When calling `POST /api/payments/{id}/vietqr`, Then the backend generates a unique uppercase alphanumeric `QrReference` (`CB{yyMMdd}{8chars}`), sets `QrExpiresAt = now + expireMinutes` (default 15, clamped 5..60), computes a valid EMVCo VietQR `qrPayload` (NAPAS 247 IBFT `A000000727` + CRC16-CCITT) and QuickLink `qrImageUrl`, writes an audit log (`PAYMENT_VIETQR_GENERATED`), and returns `200 OK`.
   Calling again while unexpired (with `forceRegenerate != true`) returns the exact same `QrReference` and `QrExpiresAt` idempotently.
+  Each issued reference snapshots its non-secret beneficiary, which GET, QR reuse, and webhook matching use even after a settings change.
+  A pre-migration reference without a beneficiary snapshot is not shown or automatically settled; the cashier can regenerate it and any incoming credit to the old reference enters reconciliation.
   Calling after expiry (or with `Status == EXPIRED` while source `SaleInvoice` is still `DRAFT`) generates a new unique `QrReference`, resets `Status = PENDING`, and extends `QrExpiresAt`.
   Calling on a `SUCCEEDED` or `CANCELLED` payment -> `409 Conflict`; calling on a `CASH` or `OUT` payment -> `400 Bad Request`; calling when VietQR bank settings are unconfigured/demo -> `503 Service Unavailable`.
 
@@ -66,13 +68,18 @@ NONE - Ready for Gate 1 Approval (Autonomous Execution authorized for `OQ-006` v
   - Missing or invalid HMAC-SHA256 signature (`X-Webhook-Signature` / `X-Casso-Signature`) or API key (`Authorization: Apikey ...` / `secure-token`) -> `401 Unauthorized` (verified with constant-time comparison).
   - Unconfigured webhook secrets in `VietQrIntegrationDto` -> `503 Service Unavailable`.
   - Unsupported provider -> `400 Bad Request`.
-  - Valid authenticated outbound/negative transfer (`transferType = "out"` or `amount <= 0`) -> `200 OK` with `outcome = IGNORED_OUTBOUND` (`PAY-006`), never modifying any payment.
-  - Valid authenticated inbound credit matching `QrReference`, receiving `AccountNo`, `Status == PENDING`, `now <= QrExpiresAt`, and exact `Amount`: atomically marks `Payment.Status = SUCCEEDED`, sets `BankReference` and `PaidAt`, completes linked `DRAFT` `SaleInvoice` (`PAID`, `InvoiceNo`, copies `SOLD`, `EligibleSpend` + tier recalculation), inserts `payment_webhook_events` (`MATCHED`), writes `AuditLogs`, and returns `200 OK`.
+  - HMAC covers the exact bounded request bytes, and each provider accepts only the credential headers defined by ADR-010.
+  - SePay uses `transferType`, generic uses `direction`, and Casso derives credit from a positive amount; invalid JSON, missing required direction, and malformed amounts return `400 Bad Request`.
+  - A valid authenticated outbound or nonpositive transfer returns `200 OK` with `outcome = IGNORED_OUTBOUND` (`PAY-006`), never modifying any payment.
+  - Valid authenticated inbound credit matching `QrReference`, the snapshotted receiving `AccountNo`, `Status == PENDING`, `now < QrExpiresAt`, and exact `Amount`: atomically marks `Payment.Status = SUCCEEDED`, sets `BankReference` and `PaidAt`, completes the linked, settleable `DRAFT` `SaleInvoice` (`PAID`, `InvoiceNo`, copies `SOLD`, `EligibleSpend` + tier recalculation), inserts `payment_webhook_events` (`MATCHED`), writes `AuditLogs`, and returns `200 OK`.
   - Replaying the exact same `(Provider, ExternalEventId)` returns `200 OK` with `duplicate = true`, `outcome = DUPLICATE`, without mutating payment or invoice (`PAY-004`).
 
 - **AC 7 (Discrepancy Queue & Admin-Only Manual Reconciliation - `PAY-005`):**
   Given a valid authenticated inbound webhook with any mismatch (`REFERENCE_NOT_FOUND`, `ACCOUNT_MISMATCH`, `UNDERPAID`, `OVERPAID`, `EXPIRED_LATE`, `INVALID_PAYMENT_STATE`, or `ALREADY_SETTLED` with different `ExternalEventId`), When received by `POST /api/payment-webhooks/{provider}`, Then the payment is NOT marked `SUCCEEDED`, the source invoice is NOT completed, and a `payment_webhook_events` row is persisted with `ProcessingOutcome = RECONCILIATION_REQUIRED`, `ReconciliationStatus = PENDING`, and the exact `MismatchReason`, plus an `AuditLogs` entry (`ActorId = null`).
+  An edited total, missing active lines, or unavailable or rental-only copy is classified against locked source state before success is staged.
   Given `GET /api/payments/reconciliations` and `POST /api/payments/reconciliations/{eventId}/resolve`:
+  - The list accepts one-based `page`, `pageSize` (1 to 200), and `status` (`PENDING` by default, `RESOLVED`, `IGNORED`, or `ALL`), and returns `items`, `page`, `pageSize`, `totalCount`, and `pendingCount`.
+  - Queue records retain the normalized transfer memo and extracted VietQR reference separately from the bank transaction reference.
   - `ADMIN` can list pending/resolved events and resolve a `PENDING` event with mandatory `Reason` via `APPROVE_AND_SETTLE` (atomically marks target `PENDING`/`EXPIRED` payment `SUCCEEDED` and completes linked `DRAFT` `SaleInvoice`), `MARK_RESOLVED`, or `IGNORE`, recording `ResolvedBy`, `ResolvedAt`, `ResolutionNote`, and `AuditLogs`.
   - `CASHIER` and `INVENTORY_MANAGER` receive `403 Forbidden`.
 
@@ -86,6 +93,8 @@ NONE - Ready for Gate 1 Approval (Autonomous Execution authorized for `OQ-006` v
   - On `/pos` (`PosSalePanel` + `PosPaymentPanel`): selecting `VietQR` enables creating a `BANK_TRANSFER` payment (`POST /api/payments`) and generating VietQR (`POST /api/payments/{id}/vietqr`), rendering a crisp inline SVG QR code (from `qrPayload`, zero external image dependency), countdown timer to `qrExpiresAt`, bank/account/amount/transfer reference details, polling `GET /api/payments/{id}` until settled/expired/reconciliation, handling regenerate-on-expiry, switching back to cash fallback (`BR-INT-002`), and automatically refreshing the completed `SaleInvoice` receipt when backend confirms `SUCCEEDED` (with zero client-side "confirm paid" button!).
   - On `/pos`: clicking "Màn hình khách hàng" passes the active `paymentId` via `/pos/customer-display?paymentId={id}` and `BroadcastChannel('cloud-bookstore-pos-display')` (`{ type: 'POS_PAYMENT_SELECTED', paymentId }`); `/pos/customer-display` fetches authoritative status exclusively via `GET /api/payments/{id}` (never trusting status from BroadcastChannel), rendering live line items, VietQR SVG, countdown, paid confirmation, expired/reconciliation warning, or clean standby/error states.
   - On `/pos`: `ADMIN` users (with `Payments.GetReconciliations`) see a "Đối soát VietQR" button + drawer listing pending/resolved webhook discrepancies and allowing Admin resolution with mandatory reason; `CASHIER` and `INVENTORY_MANAGER` do not see it.
+  - Cash and VietQR use separate idempotency keys, and completing the same sale in cash retires its pending or expired bank attempts atomically.
+  - Either screen shows a scannable code only for a pending, unexpired payment with a QR payload; the cashier can retry failed QR generation against the same pending payment.
   - All UI flows pass mobile (`390px`), tablet (`768px`), and desktop (`1440px`) responsive, accessibility, keyboard, and full-stack isolated Playwright E2E checks (`verify-cloudbook`).
 
 ---

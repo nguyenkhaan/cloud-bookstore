@@ -26,6 +26,9 @@ public sealed record PaymentWebhookAckResponse(Guid EventId, string Provider, st
     string Outcome, string? MismatchReason, bool Duplicate, Guid? PaymentId, string? PaymentStatus);
 
 public sealed record PaymentReconciliationItemResponse(Guid EventId, string Provider, string ExternalEventId,
-    DateTime ReceivedAt, long Amount, string? AccountNo, string? BankReference, Guid? PaymentId,
+    DateTime ReceivedAt, long Amount, string? AccountNo, string? BankReference, string? TransferContent, string? ExtractedQrReference, Guid? PaymentId,
     string? PaymentNo, string? MismatchReason, string? Status, Guid? ResolvedBy, DateTime? ResolvedAt,
     string? ResolutionNote);
+
+public sealed record PaymentReconciliationPageResponse(IReadOnlyList<PaymentReconciliationItemResponse> Items,
+    int Page, int PageSize, int TotalCount, int PendingCount);

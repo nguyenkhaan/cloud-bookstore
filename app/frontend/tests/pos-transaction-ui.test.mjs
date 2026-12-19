@@ -105,7 +105,7 @@ test('payment panel shows an inline QR visual and rental changes its QR action l
   const paymentSource = readSource('features', 'pos', 'components', 'PosPaymentPanel.tsx')
   const rentalSource = readSource('features', 'pos', 'components', 'PosRentalPanel.tsx')
 
-  assert.match(paymentSource, /QrCode/)
+  assert.match(paymentSource, /<svg data-testid="vietqr-svg"/)
   assert.match(paymentSource, /method === 'cash'/)
   assert.doesNotMatch(paymentSource, /Mã QR thanh toán sẽ hiển thị trên màn hình phụ/)
   assert.doesNotMatch(paymentSource, /Quét mã VietQR|Thanh toán đúng số tiền hiển thị bên trên/)

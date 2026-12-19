@@ -33,8 +33,9 @@ public sealed class PaymentsController(PaymentService payments) : ControllerBase
     [HttpGet("reconciliations")]
     [Authorize(Roles = "ADMIN")]
     [Permission("ADMIN")]
-    public async Task<ActionResult<IReadOnlyList<PaymentReconciliationItemResponse>>> GetReconciliations([FromQuery] string? status, CancellationToken ct)
-        => Ok(await payments.GetReconciliationsAsync(status, ct));
+    public async Task<ActionResult<PaymentReconciliationPageResponse>> GetReconciliations(CancellationToken ct,
+        [FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 25)
+        => Ok(await payments.GetReconciliationsAsync(status, page, pageSize, ct));
 
     [HttpPost("reconciliations/{eventId:guid}/resolve")]
     [Authorize(Roles = "ADMIN")]

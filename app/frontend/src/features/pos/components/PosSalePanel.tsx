@@ -17,7 +17,6 @@ import {
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
 import { useCreatePaymentMutation, useGenerateVietQrMutation, usePaymentDetailQuery } from '../pos-payment.hook'
-import type { VietQrResponse } from '../pos-payment.service'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
 import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
@@ -82,7 +81,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
   const [cashReceived, setCashReceived] = useState<number>(0)
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null)
-  const [vietQr, setVietQr] = useState<VietQrResponse | null>(null)
   const [panelError, setPanelError] = useState<string | null>(null)
   const [needsOpenShift, setNeedsOpenShift] = useState(false)
   const [quotePreview, setQuotePreview] = useState<SaleQuote | null>(null)
@@ -132,7 +130,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setCustomerSearch('')
     setCashReceived(0)
     setActivePaymentId(null)
-    setVietQr(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -147,7 +144,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setPaymentMethod('cash')
     setCashReceived(0)
     setActivePaymentId(null)
-    setVietQr(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -350,7 +346,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       const completed = await completeSaleMutation.mutateAsync({
         id: invoice.id,
         payload: {
-          idempotencyKey: idempotencyKeyRef.current,
+          idempotencyKey: `cash-${idempotencyKeyRef.current}`,
           method: 'CASH',
           cashReceived,
         },
@@ -369,9 +365,10 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setPanelError(null)
     try {
       let paymentId = activePaymentId
+      if (paymentQuery.data && paymentQuery.data.amount !== total) paymentId = null
       if (!paymentId) {
         const payment = await createPaymentMutation.mutateAsync({
-          idempotencyKey: idempotencyKeyRef.current,
+          idempotencyKey: `vietqr-${idempotencyKeyRef.current}`,
           direction: 'IN',
           paymentType: 'SALE',
           method: 'BANK_TRANSFER',
@@ -382,8 +379,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         paymentId = payment.id
         setActivePaymentId(paymentId)
       }
-      const generated = await generateVietQrMutation.mutateAsync({ id: paymentId, forceRegenerate })
-      setVietQr(generated)
+      await generateVietQrMutation.mutateAsync({ id: paymentId, forceRegenerate })
     } catch (error) {
       const message = toErrorMessage(error, 'Không thể tạo mã VietQR.')
       setPanelError(message)
@@ -751,25 +747,10 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             total={total}
             method={paymentMethod}
             status={paymentStatus}
-            payment={paymentQuery.data}
-            vietQr={vietQr ?? (paymentQuery.data?.qrReference && paymentQuery.data.qrPayload && paymentQuery.data.qrImageUrl && paymentQuery.data.qrExpiresAt ? {
-              paymentId: paymentQuery.data.id,
-              paymentNo: paymentQuery.data.paymentNo,
-              status: paymentQuery.data.status,
-              amount: paymentQuery.data.amount,
-              qrReference: paymentQuery.data.qrReference,
-              qrPayload: paymentQuery.data.qrPayload,
-              qrImageUrl: paymentQuery.data.qrImageUrl,
-              bankName: paymentQuery.data.bankName ?? '',
-              bankBin: paymentQuery.data.bankBin ?? '',
-              accountNo: paymentQuery.data.accountNo ?? '',
-              accountHolder: paymentQuery.data.accountHolder ?? '',
-              qrExpiresAt: paymentQuery.data.qrExpiresAt,
-              expireMinutes: 15,
-            } : null) ?? undefined}
+            payment={paymentQuery.data?.status === 'PENDING' && paymentQuery.data.amount !== total ? undefined : paymentQuery.data}
             cashReceived={displayedCashReceived}
             onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
-            loading={completeSaleMutation.isPending}
+            loading={completeSaleMutation.isPending || createPaymentMutation.isPending || generateVietQrMutation.isPending}
             disabled={Boolean(paymentDisabledReason)}
             disabledReason={paymentDisabledReason}
             onMethodChange={(method) => setPaymentMethod(method)}

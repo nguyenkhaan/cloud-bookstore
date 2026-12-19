@@ -7304,6 +7304,8 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: string;
+                    page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path?: never;
@@ -7317,9 +7319,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PaymentReconciliationItemResponse"][];
-                        "application/json": components["schemas"]["PaymentReconciliationItemResponse"][];
-                        "text/json": components["schemas"]["PaymentReconciliationItemResponse"][];
+                        "text/plain": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationPageResponse"];
                     };
                 };
             };
@@ -11899,6 +11901,8 @@ export interface components {
             amount: number;
             accountNo: null | string;
             bankReference: null | string;
+            transferContent: null | string;
+            extractedQrReference: null | string;
             /** Format: uuid */
             paymentId: null | string;
             paymentNo: null | string;
@@ -11909,6 +11913,17 @@ export interface components {
             /** Format: date-time */
             resolvedAt: null | string;
             resolutionNote: null | string;
+        };
+        PaymentReconciliationPageResponse: {
+            items: components["schemas"]["PaymentReconciliationItemResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pendingCount: number;
         };
         PaymentSourceLineDto: {
             /** Format: uuid */

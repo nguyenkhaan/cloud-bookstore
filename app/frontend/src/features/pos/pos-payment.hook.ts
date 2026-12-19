@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPayment, generateVietQr, getPayment, getPaymentReconciliations, resolvePaymentReconciliation } from './pos-payment.service'
+import type { PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
 
 export const paymentKeys = {
   detail: (id: string) => ['payments', id] as const,
-  reconciliations: (status?: string) => ['payment-reconciliations', status ?? 'all'] as const,
+  reconciliations: () => ['payment-reconciliations'] as const,
+  reconciliationPage: (status: PaymentReconciliationFilter, page: number) => [...paymentKeys.reconciliations(), status, page] as const,
 }
 
 export function usePaymentDetailQuery(id: string | null, enabled = true) {
@@ -25,12 +27,22 @@ export function useGenerateVietQrMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, forceRegenerate = false }: { id: string; forceRegenerate?: boolean }) => generateVietQr(id, forceRegenerate),
-    onSuccess: (qr) => void client.invalidateQueries({ queryKey: paymentKeys.detail(qr.paymentId) }),
+    onSuccess: async (qr) => {
+      const queryKey = paymentKeys.detail(qr.paymentId)
+      await client.cancelQueries({ queryKey })
+      client.setQueryData<PaymentDetail>(queryKey, (payment) => {
+        if (!payment || (payment.status !== 'PENDING' && payment.status !== 'EXPIRED')) return payment
+        return { ...payment, status: qr.status, qrReference: qr.qrReference, qrPayload: qr.qrPayload,
+          qrImageUrl: qr.qrImageUrl, bankName: qr.bankName, bankBin: qr.bankBin, accountNo: qr.accountNo,
+          accountHolder: qr.accountHolder, qrExpiresAt: qr.qrExpiresAt, isExpired: false }
+      })
+      void client.invalidateQueries({ queryKey })
+    },
   })
 }
 
-export function usePaymentReconciliationsQuery(enabled: boolean) {
-  return useQuery({ queryKey: paymentKeys.reconciliations(), queryFn: () => getPaymentReconciliations(), enabled, staleTime: 5000 })
+export function usePaymentReconciliationsQuery(enabled: boolean, status: PaymentReconciliationFilter = 'PENDING', page = 1) {
+  return useQuery({ queryKey: paymentKeys.reconciliationPage(status, page), queryFn: () => getPaymentReconciliations(status, page), enabled, staleTime: 5000, refetchInterval: 5000 })
 }
 
 export function useResolvePaymentReconciliationMutation() {

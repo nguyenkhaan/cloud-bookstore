@@ -40,7 +40,7 @@ internal sealed class PaymentFixture : IAsyncDisposable
         (Sales, Clock, Ids) = SaleServiceTests.CreateFixture(Db);
         Http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Ids.EmployeeId.ToString())], "test"));
         Settings = new(Db, Clock, new EphemeralDataProtectionProvider(), new RolePermissionService(Db));
-        Payments = new(Db, Settings, Clock, Http, Sales);
+        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http));
     }
 
     internal static async Task<PaymentFixture> CreateAsync()
@@ -160,6 +160,52 @@ public sealed class PaymentServiceTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Same_sale_cash_fallback_retires_bank_attempt_once_and_late_credit_is_reconciled(bool legacyEndpoint, bool expired)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var bank = await fixture.PendingAsync();
+        if (expired)
+        {
+            fixture.Clock.Advance(TimeSpan.FromMinutes(16));
+            Assert.Equal(PaymentStatus.EXPIRED, (await fixture.Payments.GetPaymentByIdAsync(bank.Id, default)).Status);
+        }
+        var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
+        const string key = "same-sale-cash-fallback";
+        if (legacyEndpoint)
+        {
+            var cash = new CompleteSaleRequest { IdempotencyKey = key, Method = PaymentMethod.CASH, CashReceived = bank.Amount };
+            var first = await fixture.Sales.CompleteSaleAsync(fixture.InvoiceId, cash, actor);
+            var retry = await fixture.Sales.CompleteSaleAsync(fixture.InvoiceId, cash, actor);
+            Assert.Equal(first.InvoiceNo, retry.InvoiceNo);
+        }
+        else
+        {
+            var cash = fixture.Request(PaymentMethod.CASH) with { IdempotencyKey = key, CashReceived = bank.Amount };
+            var first = await fixture.Payments.CreatePaymentAsync(cash, default);
+            var retry = await fixture.Payments.CreatePaymentAsync(cash, default);
+            Assert.True(first.Created);
+            Assert.False(retry.Created);
+            Assert.Equal(first.Payment.Id, retry.Payment.Id);
+        }
+        fixture.Db.ChangeTracker.Clear();
+        Assert.Equal(PaymentStatus.CANCELLED, (await fixture.Payments.GetPaymentByIdAsync(bank.Id, default)).Status);
+        var lateCredit = await fixture.Payments.ProcessWebhookAsync("generic", new("fallback-credit", "in", bank.Amount, bank.AccountNo, bank.QrReference, "LATE-REF"), default);
+        Assert.Equal("RECONCILIATION_REQUIRED", lateCredit.Outcome);
+        Assert.Equal("INVALID_PAYMENT_STATE", lateCredit.MismatchReason);
+        Assert.Equal(PaymentReconciliationStatus.PENDING, (await fixture.Db.PaymentWebhookEvents.SingleAsync()).ReconciliationStatus);
+        var payments = await fixture.Db.Payments.ToListAsync();
+        Assert.Equal(2, payments.Count);
+        Assert.Equal(PaymentMethod.CASH, Assert.Single(payments, payment => payment.Status == PaymentStatus.SUCCEEDED).Method);
+        Assert.Equal(SaleInvoiceStatus.PAID, (await fixture.Db.SaleInvoices.FindAsync(fixture.InvoiceId))!.Status);
+        Assert.Equal(BookCopyStatus.SOLD, (await fixture.Db.BookCopies.FindAsync(fixture.Ids.CopyBothId))!.Status);
+        Assert.Equal(950_000 + bank.Amount, (await fixture.Db.Customers.FindAsync(fixture.Ids.RegularCustomerId))!.EligibleSpend);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Cash_sale_rejects_closed_session_or_insufficient_cash_without_settlement(bool closeSession)
@@ -194,6 +240,11 @@ public sealed class PaymentServiceTests
             var result = await fixture.Payments.CreatePaymentAsync(request, default);
             Assert.Equal(PaymentStatus.SUCCEEDED, result.Payment.Status);
             Assert.Equal(fixture.Ids.CashSessionId, result.Payment.CashSessionId);
+            var read = await fixture.Payments.GetPaymentByIdAsync(result.Payment.Id, default);
+            Assert.Equal(PaymentType.PAYROLL, read.SourceSummary?.SourceType);
+            Assert.Equal(work.Id, read.SourceSummary?.SourceId);
+            Assert.Equal(work.PaymentStatus.ToString(), read.SourceSummary?.SourceStatus);
+            Assert.Equal(amount, read.SourceSummary?.TotalPayable);
         }
         else
         {
@@ -248,6 +299,49 @@ public sealed class PaymentServiceTests
         Assert.Contains($"amount={pending.Amount}", qr.QrImageUrl);
         Assert.Contains(qr.QrReference, qr.QrImageUrl);
         Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(15), qr.QrExpiresAt);
+    }
+
+    [Theory]
+    [InlineData("ACB", "9876543210", "NEW HOLDER")]
+    [InlineData("UNKNOWN BANK", "bad account", "NEW HOLDER")]
+    public async Task Issued_qr_and_matching_beneficiary_survive_configuration_rotation(string bankName, string accountNo, string accountHolder)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var pending = await fixture.PendingAsync(false);
+        var issued = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
+        var rotated = PaymentFixture.Configuration with { BankName = bankName, AccountNo = accountNo, AccountHolder = accountHolder };
+        await fixture.Settings.UpdateIntegrationsAsync(new(VietQr: rotated, ChangeReason: "Rotate beneficiary after QR is issued"), null);
+        fixture.Db.ChangeTracker.Clear();
+        var retry = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
+        Assert.Equal(issued, retry);
+        var read = await fixture.Payments.GetPaymentByIdAsync(pending.Id, default);
+        Assert.Equal(issued.QrPayload, read.QrPayload);
+        Assert.Equal(issued.QrImageUrl, read.QrImageUrl);
+        Assert.Equal(issued.BankName, read.BankName);
+        Assert.Equal(issued.BankBin, read.BankBin);
+        Assert.Equal(issued.AccountNo, read.AccountNo);
+        Assert.Equal(issued.AccountHolder, read.AccountHolder);
+        var result = await fixture.Payments.ProcessWebhookAsync("generic", new("pre-rotation-credit", "in", issued.Amount, "0123 456 789", issued.QrReference, "OLD-BENEFICIARY"), default);
+        Assert.Equal("MATCHED", result.Outcome);
+        await fixture.AssertSettledAsync(pending.Id);
+    }
+
+    [Fact]
+    public async Task Legacy_reference_without_beneficiary_is_not_rebuilt_from_current_settings()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var pending = await fixture.PendingAsync();
+        var model = (await fixture.Db.Payments.FindAsync(pending.Id))!;
+        model.QrAccountNo = null;
+        await fixture.Db.SaveChangesAsync();
+        var read = await fixture.Payments.GetPaymentByIdAsync(pending.Id, default);
+        Assert.Equal(PaymentStatus.EXPIRED, read.Status);
+        Assert.Null(read.QrPayload);
+        var credit = await fixture.Payments.ProcessWebhookAsync("generic", new("legacy-credit", "in", pending.Amount, pending.AccountNo, pending.QrReference, null), default);
+        Assert.Equal("INVALID_PAYMENT_STATE", credit.MismatchReason);
+        var retry = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
+        Assert.NotEqual(pending.QrReference, retry.QrReference);
+        Assert.Equal(pending.AccountNo, retry.AccountNo);
     }
 
     [Theory]

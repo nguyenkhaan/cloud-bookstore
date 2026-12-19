@@ -636,7 +636,7 @@ public sealed class SaleServiceTests
         httpContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(JwtRegisteredClaimNames.Sub, ids.EmployeeId.ToString())], "test"));
         var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
-        var payments = new PaymentService(db, settings, clock, httpContext, sales);
+        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext));
         var request = new CreatePaymentRequest("payment-cash-idempotency", PaymentDirection.IN, PaymentType.SALE,
             PaymentMethod.CASH, null, 500_000, SaleInvoiceId: invoice.Id);
         var first = await payments.CreatePaymentAsync(request, default);
@@ -661,7 +661,7 @@ public sealed class SaleServiceTests
         httpContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(JwtRegisteredClaimNames.Sub, ids.EmployeeId.ToString())], "test"));
         var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
-        var payments = new PaymentService(db, settings, clock, httpContext, sales);
+        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext));
         var request = new CreatePaymentRequest("payment-bank-idempotency", PaymentDirection.IN, PaymentType.SALE,
             PaymentMethod.BANK_TRANSFER, null, null, SaleInvoiceId: invoice.Id);
         var first = await payments.CreatePaymentAsync(request, default);

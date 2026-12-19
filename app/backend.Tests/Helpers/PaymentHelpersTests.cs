@@ -34,8 +34,8 @@ public sealed class PaymentHelpersTests
         const string secret = "secret";
         var signature = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(payload)));
 
-        Assert.True(PaymentWebhookAuthenticator.VerifyHmac(payload, signature, secret));
-        Assert.False(PaymentWebhookAuthenticator.VerifyHmac(payload + " ", signature, secret));
+        Assert.True(PaymentWebhookAuthenticator.VerifyHmac(Encoding.UTF8.GetBytes(payload), signature, secret));
+        Assert.False(PaymentWebhookAuthenticator.VerifyHmac(Encoding.UTF8.GetBytes(payload + " "), signature, secret));
         Assert.True(PaymentWebhookAuthenticator.VerifyApiKey("key", "key"));
         Assert.False(PaymentWebhookAuthenticator.VerifyApiKey("key", "KEY"));
     }

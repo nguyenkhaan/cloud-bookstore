@@ -5,8 +5,10 @@ import vm from 'node:vm'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
+import { getVietQrDisplay } from '../src/features/pos/pos-payment-display.ts'
+import { generateVietQrSvg } from '../src/features/pos/vietqr-svg.ts'
 
-function loadComponent(file, name, { payment, document, HTMLElement } = {}) {
+function loadComponent(file, name, { payment, document, HTMLElement, useState, queue, resolve } = {}) {
   const effects = []
   const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
   const compiled = ts.transpileModule(source, {
@@ -15,7 +17,7 @@ function loadComponent(file, name, { payment, document, HTMLElement } = {}) {
   const exports = {}
   const hooks = {
     ...React,
-    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useState: useState ?? (initial => [typeof initial === 'function' ? initial() : initial, () => {}]),
     useRef: () => ({ current: null }),
     useEffect: () => {},
     useLayoutEffect: effect => effects.push(effect),
@@ -32,14 +34,15 @@ function loadComponent(file, name, { payment, document, HTMLElement } = {}) {
       if (id === 'react') return { ...hooks, default: React }
       if (id === 'react-dom') return { createPortal: node => node }
       if (id.endsWith('/cn')) return { cn: (...classes) => classes.filter(Boolean).join(' ') }
-      if (id.endsWith('pos-transaction.utils')) return { formatVnd: amount => `${amount} ₫` }
-      if (id.endsWith('vietqr-svg')) return { generateVietQrSvg: () => null }
+      if (id.endsWith('pos-transaction.utils')) return { formatVnd: amount => `${amount} ₫`, paymentStatusLabel: { idle: 'Chưa thanh toán' } }
+      if (id.endsWith('pos-payment-display')) return { getVietQrDisplay }
+      if (id.endsWith('vietqr-svg')) return { generateVietQrSvg }
       if (id.endsWith('pos-payment.hook')) return {
         usePaymentDetailQuery: () => ({ data: payment, isPending: false, isError: false }),
-        usePaymentReconciliationsQuery: () => ({ data: [], isPending: false, isError: false }),
-        useResolvePaymentReconciliationMutation: () => ({ isPending: false }),
+        usePaymentReconciliationsQuery: queue ?? (() => ({ data: { items: [], totalCount: 0, pageSize: 25 }, isPending: false, isError: false })),
+        useResolvePaymentReconciliationMutation: () => ({ isPending: false, mutate: resolve }),
       }
-      return { Button: 'button', Logo: 'span', CheckCircle2: 'svg', Clock3: 'svg', QrCode: 'svg' }
+      return { Button: 'button', Card: 'section', Badge: 'span', SelectBox: 'select-box', TextField: 'text-field', Logo: 'span', CheckCircle2: 'svg', Clock3: 'svg', CreditCard: 'svg', WalletCards: 'svg' }
     },
   })
   return { Component: exports[name], effects }
@@ -65,7 +68,7 @@ test('cart card bounds its non-shrinking actions while preserving their wrapping
 for (const status of ['SUCCEEDED', 'PENDING']) {
   test(`customer display shows bank reference only after authoritative ${status} state`, () => {
     const { Component } = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', {
-      payment: { id: 'payment-1', paymentNo: 'TT-001', amount: 75_000, status, bankReference: 'BANK-EXACT-001', qrExpiresAt: '2030-01-01T00:00:00Z' },
+      payment: { id: 'payment-1', paymentNo: 'TT-001', amount: 75_000, status, bankReference: 'BANK-EXACT-001', qrPayload: 'PAYLOAD', qrExpiresAt: new Date(Date.now() + 600_000).toISOString() },
     })
     const html = renderToStaticMarkup(Component())
     if (status === 'SUCCEEDED') {
@@ -85,6 +88,117 @@ test('paid customer display does not invent a bank reference when none was retur
   const html = renderToStaticMarkup(Component())
   assert.match(html, /Đã thanh toán/)
   assert.doesNotMatch(html, /Mã giao dịch ngân hàng|undefined/)
+})
+
+for (const status of ['PENDING', 'SUCCEEDED', 'EXPIRED', 'CANCELLED', 'FAILED']) {
+  test(`cashier and customer never display an actionable QR for ${status} except PENDING`, () => {
+    const payment = { id: 'payment-1', amount: 75_000, status, qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4', qrExpiresAt: new Date(Date.now() + 600_000).toISOString(), isExpired: false }
+    const panel = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel').Component
+    const page = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', { payment }).Component
+    for (const tree of [panel({ total: payment.amount, method: 'vietqr', status: 'idle', payment }), page()]) {
+      assert.equal(Boolean(findNode(tree, node => node.props?.['data-testid'] === 'vietqr-svg')), status === 'PENDING')
+      assert.equal(Boolean(findNode(tree, node => node.props?.children === 'Quét mã để thanh toán')), status === 'PENDING')
+    }
+  })
+}
+
+test('local expiry and authoritative expiry each hide the QR while payment is still pending', () => {
+  const now = Date.now()
+  const payment = { status: 'PENDING', qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4' }
+  assert.equal(getVietQrDisplay({ ...payment, qrExpiresAt: new Date(now).toISOString(), isExpired: false }, now).payload, null)
+  assert.equal(getVietQrDisplay({ ...payment, qrExpiresAt: new Date(now + 60_000).toISOString(), isExpired: true }, now).payload, null)
+})
+
+test('cashier can retry a pending payment without a QR, with button loading only while generation is in flight', () => {
+  const { Component } = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel')
+  const responses = []
+  const props = { total: 75_000, method: 'vietqr', status: 'idle', payment: { id: 'same-payment', status: 'PENDING' }, onGenerateVietQr: force => responses.push(force) }
+  const button = tree => findNode(tree, node => node.props?.['data-testid'] === 'generate-vietqr-btn')
+  const busy = button(Component({ ...props, loading: true }))
+  assert.equal(busy.props.loading, true)
+  assert.equal(busy.props.disabled, true)
+  const retry = button(Component(props))
+  assert.equal(retry.props.disabled, false)
+  retry.props.onClick()
+  assert.deepEqual(responses, [false])
+  assert.equal(button(Component({ ...props, payment: { ...props.payment, qrReference: 'issued' } })), undefined)
+})
+
+function componentState() {
+  let states
+  let index
+  return {
+    render(component, props, store) {
+      states = store
+      index = 0
+      return component(props)
+    },
+    useState(initial) {
+      const store = states
+      const key = index++
+      if (!(key in store)) store[key] = typeof initial === 'function' ? initial() : initial
+      return [store[key], value => { store[key] = value }]
+    },
+  }
+}
+
+test('reconciliation forms keep action, reason and target isolated per event', () => {
+  const state = componentState()
+  const submitted = []
+  const items = ['first-event', 'second-event'].map(eventId => ({ eventId, status: 'PENDING', externalEventId: eventId, amount: 75_000, transferContent: 'QR memo', bankReference: 'BANK-ID' }))
+  const { Component } = loadComponent('features/pos/components/PaymentReconciliationDrawer.tsx', 'PaymentReconciliationDrawer', {
+    document: { body: {} }, useState: state.useState,
+    queue: () => ({ data: { items, totalCount: 2, pageSize: 25 } }),
+    resolve: value => submitted.push(JSON.parse(JSON.stringify(value))),
+  })
+  const dialog = state.render(Component, { open: true }, [])
+  const formNodes = items.map(({ eventId }) => findNode(dialog, node => node.key === eventId && node.type === 'article'))
+  assert.equal(findNode(formNodes[0], node => node.props?.children === 'QR memo').type, 'dd')
+  assert.equal(findNode(formNodes[0], node => node.props?.children === 'BANK-ID').type, 'dd')
+  const stores = [[], []]
+  const form = index => {
+    const node = findNode(formNodes[index], child => child.props?.item?.eventId === items[index].eventId)
+    return state.render(node.type, node.props, stores[index])
+  }
+  const fields = tree => ({
+    action: findNode(tree, node => node.type === 'select-box'),
+    reason: findNode(tree, node => node.type === 'textarea'),
+    target: findNode(tree, node => node.type === 'text-field'),
+    submit: findNode(tree, node => node.props?.['data-testid'] === 'resolve-reconciliation-submit'),
+  })
+  const first = fields(form(0))
+  first.action.props.onChange('APPROVE_AND_SETTLE')
+  first.reason.props.onChange({ target: { value: 'First reason' } })
+  fields(form(0)).target.props.onChange({ target: { value: 'some-id' } })
+  const second = fields(form(1))
+  assert.equal(second.reason.props.value, '')
+  assert.equal(second.action.props.value, 'MARK_RESOLVED')
+  assert.equal(second.target, undefined)
+  assert.equal(second.submit.props.disabled, true)
+  second.reason.props.onChange({ target: { value: 'Second reason' } })
+  fields(form(1)).submit.props.onClick()
+  fields(form(0)).submit.props.onClick()
+  assert.deepEqual(submitted, [
+    { eventId: 'second-event', action: 'MARK_RESOLVED', reason: 'Second reason' },
+    { eventId: 'first-event', action: 'APPROVE_AND_SETTLE', reason: 'First reason', targetPaymentId: 'some-id' },
+  ])
+})
+
+test('reconciliation drawer starts at pending, requests later pages and resets page on filtering', () => {
+  const state = componentState()
+  const requested = []
+  const { Component } = loadComponent('features/pos/components/PaymentReconciliationDrawer.tsx', 'PaymentReconciliationDrawer', {
+    document: { body: {} }, useState: state.useState,
+    queue: (...args) => { requested.push(args); return { data: { items: [], totalCount: 60, pageSize: 25 } } },
+  })
+  const store = []
+  const render = () => state.render(Component, { open: true }, store)
+  findNode(render(), node => node.props?.children === 'Trang sau').props.onClick()
+  const filter = findNode(render(), node => node.type === 'select-box')
+  assert.equal(filter.props.options.length, 4)
+  filter.props.onChange('RESOLVED')
+  render()
+  assert.deepEqual(requested, [[true, 'PENDING', 1], [true, 'PENDING', 2], [true, 'RESOLVED', 1]])
 })
 
 test('reconciliation modal focuses inside, traps both tab directions, handles Escape and restores its trigger', () => {

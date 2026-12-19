@@ -21,11 +21,13 @@ public static partial class VietQrPayloadBuilder
 
     public static string NormalizeAccountNo(string accountNo)
     {
-        var normalized = NonDigitsRegex().Replace(accountNo, string.Empty);
+        var normalized = AccountDigits(accountNo);
         if (normalized.Length is < 6 or > 19)
             throw new ServiceUnavailableException("VietQR account number is not configured correctly.", new InvalidOperationException());
         return normalized;
     }
+
+    public static string AccountDigits(string accountNo) => NonDigitsRegex().Replace(accountNo, string.Empty);
 
     public static string ResolveBankBin(string bankName)
     {
@@ -39,9 +41,11 @@ public static partial class VietQrPayloadBuilder
 
     public static VietQrDetails Build(string bankName, string accountNo, string accountHolder,
         long amount, string reference)
+        => BuildForBeneficiary(bankName.Trim(), ResolveBankBin(bankName), NormalizeAccountNo(accountNo), accountHolder, amount, reference);
+
+    public static VietQrDetails BuildForBeneficiary(string bankName, string bin, string account, string accountHolder,
+        long amount, string reference)
     {
-        var bin = ResolveBankBin(bankName);
-        var account = NormalizeAccountNo(accountNo);
         var holder = NormalizeText(accountHolder, 25);
         var transferReference = NormalizeText(reference, 25);
         var beneficiary = Tlv("00", bin) + Tlv("01", account);

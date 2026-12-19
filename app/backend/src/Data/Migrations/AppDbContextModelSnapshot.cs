@@ -1036,6 +1036,22 @@ namespace backend.src.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("QrAccountHolder")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)");
+
+                    b.Property<string>("QrAccountNo")
+                        .HasMaxLength(19)
+                        .HasColumnType("character varying(19)");
+
+                    b.Property<string>("QrBankBin")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("QrBankName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<DateTime?>("QrExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1114,6 +1130,10 @@ namespace backend.src.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("ExtractedQrReference")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("MismatchReason")
                         .HasColumnType("text");
 
@@ -1144,6 +1164,10 @@ namespace backend.src.Data.Migrations
 
                     b.Property<Guid?>("ResolvedBy")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("TransferContent")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.HasKey("Id");
 

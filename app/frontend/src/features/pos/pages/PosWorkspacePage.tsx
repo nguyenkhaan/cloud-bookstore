@@ -17,6 +17,7 @@ import { PosRenewalPanel } from '../components/PosRenewalPanel'
 import { PosReturnPanel } from '../components/PosReturnPanel'
 import { PosSalePanel } from '../components/PosSalePanel'
 import { PaymentReconciliationDrawer } from '../components/PaymentReconciliationDrawer'
+import { usePaymentReconciliationsQuery } from '../pos-payment.hook'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
 import { QuickSeriesPickerModal } from '../components/QuickSeriesPickerModal'
 import { getVisiblePosTabs } from '../pos-transaction.fixture'
@@ -44,6 +45,8 @@ export default function PosWorkspacePage() {
   const [damageApprovalStatus, setDamageApprovalStatus] = useState<string>()
   const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
   const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
+  const canReconcile = role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations')
+  const reconciliationQueue = usePaymentReconciliationsQuery(canReconcile)
   const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
   const canOpenCustomerDisplay = role !== null && canReadAccess(
     resolveEffectiveScreenAccess('posCustomerDisplay', role, permissions.permissionCodes, permissionStatus),
@@ -96,8 +99,8 @@ export default function PosWorkspacePage() {
 
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
-        {role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations') && (
-          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát VietQR</Button></div>
+        {canReconcile && (
+          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát VietQR{reconciliationQueue.data && <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">{reconciliationQueue.data.pendingCount}</span>}</Button></div>
         )}
 
         {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
@@ -114,7 +117,7 @@ export default function PosWorkspacePage() {
       </div>
       <QuickSeriesPickerModal open={isQuickPickerOpen} onClose={() => setIsQuickPickerOpen(false)} onApply={(fixture) => setQuickPickerPreview(fixture)} />
       <DamageReviewModal open={damageTarget !== null} copy={damageTarget ?? undefined} onClose={() => setDamageTarget(null)} onConfirm={(path: DamageApprovalPath) => { setDamageApprovalStatus(path === 'local-admin' ? 'Admin đã duyệt tại chỗ' : 'Đã gửi Trung tâm Phê duyệt · Chờ Admin'); setDamageTarget(null) }} />
-      <PaymentReconciliationDrawer open={isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
+      <PaymentReconciliationDrawer open={canReconcile && isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
     </AppLayout>
   )
 }

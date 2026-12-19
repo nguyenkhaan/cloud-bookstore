@@ -1,8 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using backend.src.Controllers;
+using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.PaymentDto;
 using backend.src.Exceptions;
+using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -17,18 +20,94 @@ public sealed class PaymentWebhookTests
     [InlineData("casso", "hmac")]
     [InlineData("generic", "hmac")]
     [InlineData("sepay", "apikey")]
-    [InlineData("casso", "apikey")]
+    [InlineData("casso", "generic-hmac")]
     [InlineData("casso", "secure-token")]
     public async Task Provider_authentication_accepts_valid_credentials(string provider, string authentication)
     {
         await using var fixture = await PaymentFixture.CreateAsync();
-        const string body = "{\"id\":\"auth-event\",\"transferType\":\"out\",\"transferAmount\":75000}";
+        var pending = await fixture.PendingAsync();
+        var body = provider switch
+        {
+            "sepay" => JsonSerializer.Serialize(new { id = 42, transferType = "in", transferAmount = pending.Amount, accountNumber = "0123456789", content = pending.QrReference }),
+            "casso" => JsonSerializer.Serialize(new { data = new[] { new { id = 42, amount = pending.Amount, accountNo = "0123456789", description = pending.QrReference } } }),
+            _ => JsonSerializer.Serialize(new { id = 42, direction = "IN", amount = pending.Amount, accountNo = "0123456789", content = pending.QrReference })
+        };
         var controller = Controller(fixture, body);
-        if (authentication == "hmac") fixture.Http.HttpContext!.Request.Headers[provider == "casso" ? "X-Casso-Signature" : "X-Webhook-Signature"] = "sha256=" + Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(PaymentFixture.Secret), Encoding.UTF8.GetBytes(body)));
+        if (authentication is "hmac" or "generic-hmac") fixture.Http.HttpContext!.Request.Headers[provider == "casso" && authentication == "hmac" ? "X-Casso-Signature" : "X-Webhook-Signature"] = Sign(Encoding.UTF8.GetBytes(body));
         else if (authentication == "secure-token") fixture.Http.HttpContext!.Request.Headers["secure-token"] = PaymentFixture.ApiKey;
         else fixture.Http.HttpContext!.Request.Headers.Authorization = "Apikey " + PaymentFixture.ApiKey;
         var result = await controller.Receive(provider, default);
+        Assert.Equal("MATCHED", Assert.IsType<PaymentWebhookAckResponse>(Assert.IsType<OkObjectResult>(result.Result).Value).Outcome);
+        await fixture.AssertSettledAsync(pending.Id);
+    }
+
+    [Fact]
+    public async Task Hmac_authenticates_exact_bytes_before_utf8_bom_is_removed()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var json = Encoding.UTF8.GetBytes("{\"id\":\"exact-bytes\",\"direction\":\"OUT\",\"amount\":75000,\"content\":\"Kệ sách\"}");
+        byte[] raw = [0xEF, 0xBB, 0xBF, ..json];
+        var controller = Controller(fixture, raw);
+        fixture.Http.HttpContext!.Request.Headers["X-Webhook-Signature"] = Sign(json);
+        Assert.IsType<UnauthorizedResult>((await controller.Receive("generic", default)).Result);
+        Assert.Empty(await fixture.Db.PaymentWebhookEvents.ToListAsync());
+        controller = Controller(fixture, raw);
+        fixture.Http.HttpContext.Request.Headers["X-Webhook-Signature"] = Sign(raw);
+        var result = await controller.Receive("generic", default);
         Assert.Equal("IGNORED_OUTBOUND", Assert.IsType<PaymentWebhookAckResponse>(Assert.IsType<OkObjectResult>(result.Result).Value).Outcome);
+        Assert.Equal("Kệ sách", (await fixture.Db.PaymentWebhookEvents.SingleAsync()).TransferContent);
+    }
+
+    [Theory]
+    [InlineData("generic", "Authorization", "Apikey ")]
+    [InlineData("generic", "secure-token", "")]
+    [InlineData("generic", "X-Casso-Signature", "signature")]
+    [InlineData("sepay", "secure-token", "")]
+    [InlineData("sepay", "Authorization", "")]
+    [InlineData("sepay", "Authorization", "Bearer ")]
+    [InlineData("sepay", "Authorization", "apikey ")]
+    [InlineData("sepay", "Authorization", "Apikey  ")]
+    [InlineData("sepay", "X-Casso-Signature", "signature")]
+    [InlineData("casso", "Authorization", "Apikey ")]
+    public async Task Provider_rejects_valid_secret_in_disallowed_header_or_format(string provider, string header, string prefix)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        const string body = "{\"id\":\"wrong-header\",\"direction\":\"OUT\",\"transferType\":\"out\",\"transferAmount\":100,\"amount\":-100}";
+        var controller = Controller(fixture, body);
+        fixture.Http.HttpContext!.Request.Headers[header] = prefix == "signature" ? Sign(Encoding.UTF8.GetBytes(body)) : prefix + PaymentFixture.ApiKey;
+        Assert.IsType<UnauthorizedResult>((await controller.Receive(provider, default)).Result);
+        Assert.Empty(await fixture.Db.PaymentWebhookEvents.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("generic", "{\"id\":\"event\",\"amount\":75000,\"transferType\":\"in\"}")]
+    [InlineData("sepay", "{\"id\":\"event\",\"transferAmount\":75000,\"direction\":\"IN\"}")]
+    [InlineData("sepay", "{\"id\":\"event\",\"transferAmount\":75000,\"transferType\":\"unknown\"}")]
+    [InlineData("generic", "{\"id\":\"event\",\"direction\":\"IN\",\"amount\":\"invalid\"}")]
+    [InlineData("sepay", "{\"id\":\"event\",\"transferType\":\"in\",\"transferAmount\":12.5}")]
+    [InlineData("casso", "{\"data\":[{\"id\":\"event\",\"amount\":{}}]}")]
+    [InlineData("generic", "{\"id\":\"event\",\"direction\":\"IN\",\"amount\":9223372036854775808}")]
+    [InlineData("generic", "{\"id\":\"event\",\"direction\":\"IN\",\"amount\":100,\"accountNo\":[]}")]
+    [InlineData("generic", "{\"id\":\"event\",\"direction\":\"OUT\",\"amount\":100")]
+    [InlineData("generic", "[]")]
+    [InlineData("sepay", "null")]
+    [InlineData("casso", "{\"data\":[{\"id\":\"valid-first\",\"amount\":75000},false]}")]
+    public async Task Authenticated_invalid_payload_returns_bad_request_without_persisting_any_event(string provider, string body)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var controller = Controller(fixture, body);
+        fixture.Http.HttpContext!.Request.Headers["X-Webhook-Signature"] = Sign(Encoding.UTF8.GetBytes(body));
+        await Assert.ThrowsAsync<BadRequestException>(() => controller.Receive(provider, default));
+        Assert.Empty(await fixture.Db.PaymentWebhookEvents.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Chunked_request_body_is_bounded_even_without_content_length()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var controller = Controller(fixture, new byte[256 * 1024 + 1]);
+        Assert.Equal(413, Assert.IsType<StatusCodeResult>((await controller.Receive("generic", default)).Result).StatusCode);
+        Assert.Empty(await fixture.Db.PaymentWebhookEvents.ToListAsync());
     }
 
     [Theory]
@@ -153,7 +232,7 @@ public sealed class PaymentWebhookTests
         var audit = await fixture.Db.AuditLogs.SingleAsync(item => item.Action == "PAYMENT_WEBHOOK_RECEIVED");
         Assert.Null(audit.ActorId);
         Assert.Contains(reason.ToString(), audit.AfterData);
-        var queued = Assert.Single(await fixture.Payments.GetReconciliationsAsync("PENDING", default));
+        var queued = Assert.Single((await fixture.Payments.GetReconciliationsAsync("PENDING", 1, 25, default)).Items);
         Assert.Equal(stored.Id, queued.EventId);
     }
 
@@ -180,12 +259,13 @@ public sealed class PaymentWebhookTests
         var audit = await fixture.Db.AuditLogs.SingleAsync(item => item.Action == "PAYMENT_RECONCILIATION_RESOLVED");
         Assert.Equal(fixture.Ids.EmployeeId, audit.ActorId);
         Assert.Equal(result.ResolutionNote, audit.Reason);
-        Assert.Empty(await fixture.Payments.GetReconciliationsAsync("PENDING", default));
+        Assert.Empty((await fixture.Payments.GetReconciliationsAsync("PENDING", 1, 25, default)).Items);
         await Assert.ThrowsAsync<ConflictException>(() => fixture.Payments.ResolveReconciliationAsync(mismatch.EventId, new(action, "Duplicate resolution"), default));
     }
 
     [Theory]
     [InlineData(null)]
+    [InlineData("ALL")]
     [InlineData("PENDING")]
     [InlineData("RESOLVED")]
     [InlineData("IGNORED")]
@@ -206,16 +286,98 @@ public sealed class PaymentWebhookTests
         retained.Add(unresolved.EventId, "PENDING");
         await fixture.Payments.ProcessWebhookAsync("sepay", request with { ExternalEventId = "matched" }, default);
         fixture.Db.ChangeTracker.Clear();
-        var queue = await fixture.Payments.GetReconciliationsAsync(status, default);
-        Assert.Equal(status is null ? 3 : 1, queue.Count);
-        foreach (var item in queue)
+        var queue = await fixture.Payments.GetReconciliationsAsync(status, 1, 25, default);
+        Assert.Equal(status == "ALL" ? 3 : 1, queue.TotalCount);
+        Assert.Equal(1, queue.PendingCount);
+        Assert.Equal(queue.TotalCount, queue.Items.Count);
+        foreach (var item in queue.Items)
         {
             Assert.True(retained.ContainsKey(item.EventId));
             Assert.Equal(retained[item.EventId], item.Status);
-            if (status is not null) Assert.Equal(status, item.Status);
+            if (status != "ALL") Assert.Equal(status ?? "PENDING", item.Status);
         }
         Assert.Equal(5, await fixture.Db.PaymentWebhookEvents.CountAsync());
         Assert.Equal(2, await fixture.Db.PaymentWebhookEvents.CountAsync(item => item.ReconciliationStatus == null));
+    }
+
+    [Theory]
+    [InlineData("raised-total", "UNDERPAID")]
+    [InlineData("lowered-total", "OVERPAID")]
+    [InlineData("removed-lines", "INVALID_PAYMENT_STATE")]
+    [InlineData("unavailable-copy", "INVALID_PAYMENT_STATE")]
+    [InlineData("rental-only-copy", "INVALID_PAYMENT_STATE")]
+    public async Task Deterministic_source_conflict_persists_reconciliation_and_does_not_settle(string fault, string reason)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var pending = await fixture.PendingAsync();
+        var invoice = (await fixture.Db.SaleInvoices.FindAsync(fixture.InvoiceId))!;
+        var line = await fixture.Db.SaleInvoiceLines.SingleAsync();
+        var copy = (await fixture.Db.BookCopies.FindAsync(fixture.Ids.CopyBothId))!;
+        switch (fault)
+        {
+            case "raised-total": line.FinalPrice++; invoice.TotalPayable++; break;
+            case "lowered-total": line.FinalPrice--; invoice.TotalPayable--; break;
+            case "removed-lines": await fixture.Sales.RemoveSaleLineAsync(invoice.Id, line.Id, new AuditLogContext(fixture.Ids.EmployeeId, null)); break;
+            case "unavailable-copy": copy.Status = BookCopyStatus.RENTED; break;
+            case "rental-only-copy": copy.Availability = BookChannelAvailability.RENTAL_ONLY; break;
+        }
+        await fixture.Db.SaveChangesAsync();
+        var expectedCopyStatus = copy.Status;
+        var expectedTotal = invoice.TotalPayable;
+        var request = Event(pending);
+        var result = await fixture.Payments.ProcessWebhookAsync("generic", request, default);
+        Assert.Equal("RECONCILIATION_REQUIRED", result.Outcome);
+        Assert.Equal(reason, result.MismatchReason);
+        fixture.Db.ChangeTracker.Clear();
+        var replay = await fixture.Payments.ProcessWebhookAsync("generic", request, default);
+        Assert.True(replay.Duplicate);
+        Assert.Equal(result.EventId, replay.EventId);
+        Assert.Equal(result.EventId, Assert.Single((await fixture.Payments.GetReconciliationsAsync(null, 1, 25, default)).Items).EventId);
+        Assert.Equal(PaymentStatus.PENDING, (await fixture.Db.Payments.FindAsync(pending.Id))!.Status);
+        invoice = (await fixture.Db.SaleInvoices.FindAsync(fixture.InvoiceId))!;
+        Assert.Equal(SaleInvoiceStatus.DRAFT, invoice.Status);
+        Assert.Equal(expectedTotal, invoice.TotalPayable);
+        Assert.Equal(expectedCopyStatus, (await fixture.Db.BookCopies.FindAsync(fixture.Ids.CopyBothId))!.Status);
+        Assert.Equal(950_000, (await fixture.Db.Customers.FindAsync(fixture.Ids.RegularCustomerId))!.EligibleSpend);
+        var audit = await fixture.Db.AuditLogs.SingleAsync(item => item.Action == "PAYMENT_WEBHOOK_RECEIVED");
+        Assert.Null(audit.ActorId);
+        Assert.Equal(result.EventId, audit.EntityId);
+    }
+
+    [Fact]
+    public async Task Unmatched_webhook_retains_bounded_memo_reference_and_separate_bank_transaction_id()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var memo = "Chuyen khoan cb261216notfound " + new string('x', 510);
+        var result = await fixture.Payments.ProcessWebhookAsync("generic", new("memo", "in", 100, "0123456789", $" {memo} ", "BANK-REF"), default);
+        Assert.Equal("REFERENCE_NOT_FOUND", result.MismatchReason);
+        var item = Assert.Single((await fixture.Payments.GetReconciliationsAsync(null, 1, 25, default)).Items);
+        Assert.Null(item.PaymentId);
+        Assert.Equal(memo[..500], item.TransferContent);
+        Assert.Equal("CB261216NOTFOUND", item.ExtractedQrReference);
+        Assert.Equal("BANK-REF", item.BankReference);
+    }
+
+    [Fact]
+    public async Task Queue_can_reach_older_pending_events_beyond_first_two_hundred()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
+        fixture.Db.PaymentWebhookEvents.AddRange(Enumerable.Range(0, 403).Select(index => new PaymentWebhookEventModel
+        {
+            Provider = "generic", ExternalEventId = $"queue-{index}", ReceivedAt = now.AddSeconds(index),
+            ProcessingOutcome = PaymentWebhookOutcome.RECONCILIATION_REQUIRED,
+            ReconciliationStatus = index < 202 ? PaymentReconciliationStatus.PENDING : PaymentReconciliationStatus.RESOLVED,
+            MismatchReason = PaymentWebhookMismatchReason.REFERENCE_NOT_FOUND
+        }));
+        await fixture.Db.SaveChangesAsync();
+        var all = await fixture.Payments.GetReconciliationsAsync("ALL", 1, 200, default);
+        Assert.Equal(403, all.TotalCount);
+        Assert.Equal(202, all.PendingCount);
+        Assert.All(all.Items, item => Assert.Equal("RESOLVED", item.Status));
+        var older = await fixture.Payments.GetReconciliationsAsync(null, 2, 200, default);
+        Assert.Equal(202, older.TotalCount);
+        Assert.Equal(new[] { "queue-1", "queue-0" }, older.Items.Select(item => item.ExternalEventId));
     }
 
     [Theory]
@@ -234,8 +396,14 @@ public sealed class PaymentWebhookTests
     private static PaymentWebhookRequest Event(PaymentDetailResponse payment) => new("bank-event-001", "in", payment.Amount, "0123456789", payment.QrReference, "BANK-REF-001");
 
     private static PaymentWebhooksController Controller(PaymentFixture fixture, string body)
+        => Controller(fixture, Encoding.UTF8.GetBytes(body));
+
+    private static string Sign(byte[] body)
+        => "sha256=" + Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(PaymentFixture.Secret), body));
+
+    private static PaymentWebhooksController Controller(PaymentFixture fixture, byte[] body)
     {
-        fixture.Http.HttpContext!.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        fixture.Http.HttpContext!.Request.Body = new MemoryStream(body);
         return new(fixture.Payments, fixture.Settings) { ControllerContext = new() { HttpContext = fixture.Http.HttpContext } };
     }
 }

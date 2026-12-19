@@ -52,3 +52,20 @@ test('VietQR SVG encodes standard byte-mode medium error correction vectors loca
     assert.doesNotMatch(component, /src=\{(?:vietQr|payment)\.qrImageUrl\}/)
   }
 })
+
+test('rendered VietQR modules match Python qrcode 8.2 byte mode, M correction, mask 0 bit-for-bit', async () => {
+  const { generateVietQrSvg } = await import('../src/features/pos/vietqr-svg.ts')
+  const payload = '00020101021238540010A00000072701240006970436011001234567890208QRIBFTTA5204000053037045405750005802VN5913NHA SACH TEST6005HANOI62200816CB261220A1B2C3D463040112'
+  const reference = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH8cEakdEfwCCgi3zNXIIBdFvigtEl0AulD81Wxq6AXU22fVHxdAIIu0YsqIggH9VVVVVVfwAAfQ2ODNAABVI8/9d1xIA6Ul9TEVFSAU45WRmLqVAIkZrlqI1NAF/d16hHWWQC8GPVzTVVIBbYt39bmrUAOIFGHM7V2AP2vlVXVZZABTNggxA1UADEeTbb9YiwApNGFMyoSQAlMLntVFlUADTzpRRJRSAZd+HxlVvRALkWfUSAkJgCf3nf1nX9QDY2wONRUjIAdcclWZmVUAGNiRjVTY0AB+lJ/5xP5AAGjSjXNRQgC3EABaqYYQCsN60EyNpYBt/vMbRXGoAhbS8FUVZEAEVR1N25hHAHEGhSSsw0AH0stxFHY2QDtBL2lMdxYBDvdpeXWG0AhWpO5syDAAf7+SPXdBVAAWRHFBUREgG+MnUsnYaQBh4dkU8MNAAJuBl8WVfsAAK0riV1YyAfxtlV2plVAIJomIhU2NAF1yXfxed+QC6eEHQXMjgBddeelauVwAgixGkszZUAf1hxSEV9bAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='
+  const { size, path: svgPath } = generateVietQrSvg(payload)
+  assert.equal(size, 61)
+  const matrix = new Uint8Array(size * size)
+  const runs = [...svgPath.matchAll(/M(\d+),(\d+)h(\d+)v1h-\3z/g)]
+  assert.equal(runs.map(run => run[0]).join(''), svgPath)
+  for (const [, column, row, width] of runs) {
+    const start = Number(row) * size + Number(column)
+    matrix.fill(1, start, start + Number(width))
+  }
+  const packedHex = BigInt(`0b${matrix.join('')}`).toString(16).padStart(Math.ceil(matrix.length / 8) * 2, '0')
+  assert.deepEqual(Buffer.from(packedHex, 'hex'), Buffer.from(reference, 'base64'))
+})
