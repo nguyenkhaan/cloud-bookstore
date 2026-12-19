@@ -582,6 +582,8 @@ public class BookCopyService(
         var copy = await dbContext.BookCopies.FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Bản sách với ID '{id}' không tồn tại.");
 
+        if (copy.Status == BookCopyStatus.INVENTORY_LOCKED || target == BookCopyStatus.INVENTORY_LOCKED)
+            throw new ConflictException("Trạng thái khóa kiểm kê chỉ được thay đổi qua đợt kiểm kê.");
         BookCopyValidator.EnsureStatusTransitionAllowed(copy.Status, target, isAdmin);
         await BookCopyValidator.EnsureNoActiveReferenceAsync(dbContext, id, cancellationToken);
 

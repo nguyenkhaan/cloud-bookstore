@@ -130,7 +130,7 @@ public class StockOutService(
 
         foreach (var copy in copies)
         {
-            if (copy.Status is BookCopyStatus.RENTED or BookCopyStatus.SOLD)
+            if (copy.Status is BookCopyStatus.RENTED or BookCopyStatus.SOLD or BookCopyStatus.INVENTORY_LOCKED)
             {
                 throw new ConflictException(
                     $"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status} nên không thể xuất kho.");

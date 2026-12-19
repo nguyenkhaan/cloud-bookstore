@@ -132,6 +132,7 @@ namespace backend.src.Data.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
@@ -814,10 +815,39 @@ namespace backend.src.Data.Migrations
                     b.ToTable("inventory_adjustment_requests", (string)null);
                 });
 
+            modelBuilder.Entity("backend.src.Models.InventoryCheckBatchModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.ToTable("inventory_check_batches", (string)null);
+                });
+
             modelBuilder.Entity("backend.src.Models.InventoryCheckModel", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BatchId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("CheckCode")
@@ -859,6 +889,9 @@ namespace backend.src.Data.Migrations
                     b.HasIndex("CheckedBy");
 
                     b.HasIndex("CopyId");
+
+                    b.HasIndex("BatchId", "CopyId")
+                        .IsUnique();
 
                     b.HasIndex("CheckCode", "CopyId")
                         .IsUnique();
@@ -2467,8 +2500,22 @@ namespace backend.src.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("backend.src.Models.InventoryCheckBatchModel", b =>
+                {
+                    b.HasOne("backend.src.Models.EmployeeModel", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("backend.src.Models.InventoryCheckModel", b =>
                 {
+                    b.HasOne("backend.src.Models.InventoryCheckBatchModel", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("backend.src.Models.EmployeeModel", null)
                         .WithMany()
                         .HasForeignKey("CheckedBy")

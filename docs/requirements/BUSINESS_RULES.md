@@ -34,8 +34,8 @@
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
 | BR-INV-001 | Proposed | Bản sách mới chỉ chuyển sang Khả dụng sau khi liên kết đúng ấn bản, có CopyBarcode, tình trạng và giá bán được xác nhận. |
-| BR-INV-002 | Proposed | Khi kiểm kê, các bản thuộc phạm vi bị khóa khỏi giao dịch xuất kho. |
-| BR-INV-003 | Proposed | Chênh lệch kiểm kê chỉ làm thay đổi tồn kho sau khi Admin duyệt. |
+| BR-INV-002 | Accepted | Khi kiểm kê, các bản thuộc phạm vi bị khóa khỏi giao dịch xuất kho. |
+| BR-INV-003 | Accepted | Chênh lệch kiểm kê chỉ làm thay đổi tồn kho sau khi Admin duyệt. |
 | BR-INV-004 | Proposed | Bản Đã bán, Thất lạc, Thanh lý hoặc Ngừng kinh doanh không được dùng cho giao dịch mới. |
 | BR-INV-005 | Proposed | Dữ liệu sách đã được giao dịch tham chiếu phải ngừng sử dụng thay vì xóa vật lý. |
 | BR-INV-006 | Accepted | Cảnh báo tồn tính theo từng ấn bản và từng nhóm Bán/Thuê: đếm bản Khả dụng cho phép kênh tương ứng; bản hỗ trợ cả hai được tính cho cả hai nhóm, rồi so với ngưỡng riêng của ấn bản. |

@@ -22,6 +22,7 @@ public class AuditLogService(AppDbContext dbContext, IHttpContextAccessor? httpC
         "category", "categories",
         "stockreceipt", "stock_receipt", "stockreceipts", "stock_receipts",
         "inventorycheck", "inventory_check", "inventorychecks", "inventory_checks",
+        "inventory_check_batch",
         "inventoryadjustment", "inventory_adjustment",
         "inventoryadjustmentrequest", "inventory_adjustment_request",
         "buybackapproval", "buyback_approval",

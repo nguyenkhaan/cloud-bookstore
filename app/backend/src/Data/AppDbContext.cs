@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<StockReceiptLineModel> StockReceiptLines => Set<StockReceiptLineModel>();
     public DbSet<BookCopyModel> BookCopies => Set<BookCopyModel>();
     public DbSet<InventoryCheckModel> InventoryChecks => Set<InventoryCheckModel>();
+    public DbSet<InventoryCheckBatchModel> InventoryCheckBatches => Set<InventoryCheckBatchModel>();
     public DbSet<InventoryAdjustmentRequestModel> InventoryAdjustmentRequests => Set<InventoryAdjustmentRequestModel>();
     public DbSet<SaleInvoiceModel> SaleInvoices => Set<SaleInvoiceModel>();
     public DbSet<SaleInvoiceLineModel> SaleInvoiceLines => Set<SaleInvoiceLineModel>();
@@ -95,6 +96,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<StockReceiptLineModel>().ToTable("stock_receipt_lines");
         modelBuilder.Entity<BookCopyModel>().ToTable("book_copies");
         modelBuilder.Entity<InventoryCheckModel>().ToTable("inventory_checks");
+        modelBuilder.Entity<InventoryCheckBatchModel>().ToTable("inventory_check_batches");
         modelBuilder.Entity<InventoryAdjustmentRequestModel>().ToTable("inventory_adjustment_requests");
         modelBuilder.Entity<SaleInvoiceModel>().ToTable("sale_invoices");
         modelBuilder.Entity<SaleInvoiceLineModel>().ToTable("sale_invoice_lines");
@@ -177,7 +179,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         var bookCopy = modelBuilder.Entity<BookCopyModel>();
         bookCopy.Property(x => x.Availability).HasDefaultValue(BookChannelAvailability.BOTH);
-        bookCopy.Property(x => x.Status).HasDefaultValue(BookCopyStatus.PENDING_RECEIPT);
+        bookCopy.Property(x => x.Status).HasDefaultValue(BookCopyStatus.PENDING_RECEIPT).IsConcurrencyToken();
         bookCopy.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
 
         var inventoryCheck = modelBuilder.Entity<InventoryCheckModel>();
@@ -324,6 +326,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Reference<BookCopyModel, EditionModel, Guid>(modelBuilder, x => x.EditionId);
         Reference<BookCopyModel, StockReceiptLineModel, Guid>(modelBuilder, x => x.ReceiptLineId);
         Reference<InventoryCheckModel, BookCopyModel, Guid>(modelBuilder, x => x.CopyId);
+        Reference<InventoryCheckModel, InventoryCheckBatchModel, Guid?>(modelBuilder, x => x.BatchId, false);
+        Reference<InventoryCheckBatchModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
         Reference<InventoryCheckModel, EmployeeModel, Guid>(modelBuilder, x => x.CheckedBy);
         Reference<InventoryAdjustmentRequestModel, InventoryCheckModel, Guid>(modelBuilder, x => x.InventoryCheckId);
         Reference<InventoryAdjustmentRequestModel, EmployeeModel, Guid>(modelBuilder, x => x.RequestedBy);
@@ -403,6 +407,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<StockReceiptModel>().HasIndex(x => x.Code).IsUnique();
         modelBuilder.Entity<BookCopyModel>().HasIndex(x => x.CopyBarcode).IsUnique();
         modelBuilder.Entity<InventoryCheckModel>().HasIndex(x => new { x.CheckCode, x.CopyId }).IsUnique();
+        modelBuilder.Entity<InventoryCheckModel>().HasIndex(x => new { x.BatchId, x.CopyId }).IsUnique();
         modelBuilder.Entity<SaleInvoiceModel>().HasIndex(x => x.InvoiceNo).IsUnique();
         modelBuilder.Entity<SaleInvoiceLineModel>().HasIndex(x => x.CopyId).IsUnique()
             .HasDatabaseName("uq_sale_line_active_copy")
