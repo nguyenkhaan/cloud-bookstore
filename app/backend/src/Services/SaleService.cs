@@ -636,6 +636,15 @@ public class SaleService(
         AuditLogContext auditContext,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var result = await FinalizeSaleWithPaymentInCurrentContextAsync(id, request, auditContext, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    internal async Task<SaleInvoiceDetailResponse> FinalizeSaleWithPaymentInCurrentContextAsync(
+        Guid id, CompleteSaleRequest request, AuditLogContext auditContext, CancellationToken cancellationToken = default)
+    {
         var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? throw new BadRequestException("IdempotencyKey không được để trống.")
             : request.IdempotencyKey.Trim();
@@ -643,8 +652,6 @@ public class SaleService(
         var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
         var now = timeProvider.GetUtcNow().UtcDateTime;
-
-        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
 
         var existingPaymentByKey = await dbContext.Payments.AsNoTracking()
             .FirstOrDefaultAsync(p => p.IdempotencyKey == idempotencyKey, cancellationToken);
@@ -874,11 +881,6 @@ public class SaleService(
                 $"Hoàn tất hóa đơn bán {invoice.InvoiceNo} ({settledPayment.Method})",
                 effectiveAuditCtx),
             cancellationToken);
-
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-        }
 
         return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
     }

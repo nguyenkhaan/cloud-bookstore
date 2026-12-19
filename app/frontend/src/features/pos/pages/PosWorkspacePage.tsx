@@ -16,6 +16,7 @@ import { PosRentalPanel } from '../components/PosRentalPanel'
 import { PosRenewalPanel } from '../components/PosRenewalPanel'
 import { PosReturnPanel } from '../components/PosReturnPanel'
 import { PosSalePanel } from '../components/PosSalePanel'
+import { PaymentReconciliationDrawer } from '../components/PaymentReconciliationDrawer'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
 import { QuickSeriesPickerModal } from '../components/QuickSeriesPickerModal'
 import { getVisiblePosTabs } from '../pos-transaction.fixture'
@@ -42,6 +43,7 @@ export default function PosWorkspacePage() {
   const [damageTarget, setDamageTarget] = useState<ReturnLineFixture | null>(null)
   const [damageApprovalStatus, setDamageApprovalStatus] = useState<string>()
   const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
+  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
   const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
   const canOpenCustomerDisplay = role !== null && canReadAccess(
     resolveEffectiveScreenAccess('posCustomerDisplay', role, permissions.permissionCodes, permissionStatus),
@@ -94,6 +96,10 @@ export default function PosWorkspacePage() {
 
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
+        {role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations') && (
+          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát VietQR</Button></div>
+        )}
+
         {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
@@ -108,6 +114,7 @@ export default function PosWorkspacePage() {
       </div>
       <QuickSeriesPickerModal open={isQuickPickerOpen} onClose={() => setIsQuickPickerOpen(false)} onApply={(fixture) => setQuickPickerPreview(fixture)} />
       <DamageReviewModal open={damageTarget !== null} copy={damageTarget ?? undefined} onClose={() => setDamageTarget(null)} onConfirm={(path: DamageApprovalPath) => { setDamageApprovalStatus(path === 'local-admin' ? 'Admin đã duyệt tại chỗ' : 'Đã gửi Trung tâm Phê duyệt · Chờ Admin'); setDamageTarget(null) }} />
+      <PaymentReconciliationDrawer open={isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
     </AppLayout>
   )
 }

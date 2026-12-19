@@ -27,15 +27,17 @@ test('POS transaction mock stays local and preserves domain identifiers', () => 
   const featureSource = [
     readSource('features', 'pos', 'pos-transaction.type.ts'),
     readSource('features', 'pos', 'pos-transaction.fixture.ts'),
-    readSource('features', 'pos', 'pages', 'PosWorkspacePage.tsx'),
-    readSource('features', 'pos', 'pages', 'PosCustomerDisplayPage.tsx'),
   ].join('\n')
+  const customerDisplayPage = readSource('features', 'pos', 'pages', 'PosCustomerDisplayPage.tsx')
 
-  assert.match(featureSource, /CopyBarcode/)
+  assert.match(featureSource, /CopyBarcode/i)
   assert.match(featureSource, /100%|actualSellingPrice|actual selling price/i)
   assert.match(featureSource, /Admin/)
   assert.match(featureSource, /fixture|mock/i)
   assert.doesNotMatch(featureSource, /axios|@tanstack\/react-query|fetch\(|\.service|\.hook/)
+  assert.match(customerDisplayPage, /usePaymentDetailQuery/)
+  assert.match(customerDisplayPage, /POS_PAYMENT_SELECTED/)
+  assert.doesNotMatch(customerDisplayPage, /customerDisplayFixture/)
 })
 
 test('POS transaction fixture covers empty, invalid, pending, success, and insufficient-deposit states', () => {

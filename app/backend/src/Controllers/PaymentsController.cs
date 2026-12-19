@@ -1,0 +1,44 @@
+using backend.src.Configurations;
+using backend.src.Dto.PaymentDto;
+using backend.src.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace backend.src.Controllers;
+
+[ApiController]
+[Route("api/payments")]
+public sealed class PaymentsController(PaymentService payments) : ControllerBase
+{
+    [HttpPost]
+    [Permission("ADMIN,CASHIER")]
+    [ProducesResponseType<PaymentDetailResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<PaymentDetailResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaymentDetailResponse>> CreatePayment(CreatePaymentRequest request, CancellationToken ct)
+    {
+        var result = await payments.CreatePaymentAsync(request, ct);
+        return result.Created ? StatusCode(StatusCodes.Status201Created, result.Payment) : Ok(result.Payment);
+    }
+
+    [HttpGet("{id:guid}")]
+    [Permission("ADMIN,CASHIER")]
+    public async Task<ActionResult<PaymentDetailResponse>> GetPayment(Guid id, CancellationToken ct)
+        => Ok(await payments.GetPaymentByIdAsync(id, ct));
+
+    [HttpPost("{id:guid}/vietqr")]
+    [Permission("ADMIN,CASHIER")]
+    public async Task<ActionResult<VietQrResponse>> GenerateVietQr(Guid id, GenerateVietQrRequest? request, CancellationToken ct)
+        => Ok(await payments.GenerateVietQrAsync(id, request ?? new(), ct));
+
+    [HttpGet("reconciliations")]
+    [Authorize(Roles = "ADMIN")]
+    [Permission("ADMIN")]
+    public async Task<ActionResult<IReadOnlyList<PaymentReconciliationItemResponse>>> GetReconciliations([FromQuery] string? status, CancellationToken ct)
+        => Ok(await payments.GetReconciliationsAsync(status, ct));
+
+    [HttpPost("reconciliations/{eventId:guid}/resolve")]
+    [Authorize(Roles = "ADMIN")]
+    [Permission("ADMIN")]
+    public async Task<ActionResult<PaymentReconciliationItemResponse>> ResolveReconciliation(Guid eventId, ResolvePaymentReconciliationRequest request, CancellationToken ct)
+        => Ok(await payments.ResolveReconciliationAsync(eventId, request, ct));
+}

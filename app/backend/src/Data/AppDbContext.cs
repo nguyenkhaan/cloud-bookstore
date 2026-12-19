@@ -33,6 +33,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RentalExtensionModel> RentalExtensions => Set<RentalExtensionModel>();
     public DbSet<CashSessionModel> CashSessions => Set<CashSessionModel>();
     public DbSet<PaymentModel> Payments => Set<PaymentModel>();
+    public DbSet<PaymentWebhookEventModel> PaymentWebhookEvents => Set<PaymentWebhookEventModel>();
     public DbSet<EmployeeWorkRecordModel> EmployeeWorkRecords => Set<EmployeeWorkRecordModel>();
     public DbSet<HrRequestModel> HrRequests => Set<HrRequestModel>();
     public DbSet<HrRequestHistoryModel> HrRequestHistories => Set<HrRequestHistoryModel>();
@@ -105,6 +106,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<RentalExtensionModel>().ToTable("rental_extensions");
         modelBuilder.Entity<CashSessionModel>().ToTable("cash_sessions");
         modelBuilder.Entity<PaymentModel>().ToTable("payments");
+        modelBuilder.Entity<PaymentWebhookEventModel>().ToTable("payment_webhook_events");
         modelBuilder.Entity<EmployeeWorkRecordModel>().ToTable("employee_work_records");
         modelBuilder.Entity<PayrollPeriodModel>().ToTable("payroll_periods");
         modelBuilder.Entity<PayrollEntryModel>().ToTable("payroll_entries");
@@ -356,6 +358,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Reference<PaymentModel, ReturnModel, Guid?>(modelBuilder, x => x.ReturnId, false);
         Reference<PaymentModel, EmployeeWorkRecordModel, Guid?>(modelBuilder, x => x.WorkRecordId, false);
         Reference<PaymentModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
+        Reference<PaymentWebhookEventModel, PaymentModel, Guid?>(modelBuilder, x => x.PaymentId, false);
         Reference<EmployeeWorkRecordModel, EmployeeModel, Guid>(modelBuilder, x => x.EmployeeId);
         Reference<EmployeeWorkRecordModel, EmployeeModel, Guid?>(modelBuilder, x => x.ApprovedBy, false);
         Reference<HrRequestModel, EmployeeModel, Guid>(modelBuilder, x => x.RequesterId);
@@ -424,6 +427,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.PaymentNo).IsUnique();
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.IdempotencyKey).IsUnique();
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.QrReference).IsUnique();
+        modelBuilder.Entity<PaymentWebhookEventModel>().HasIndex(x => new { x.Provider, x.ExternalEventId })
+            .IsUnique().HasDatabaseName("uq_payment_webhook_provider_event");
         modelBuilder.Entity<EmployeeWorkRecordModel>().HasIndex(x => new { x.EmployeeId, x.WorkDate, x.ShiftNo }).IsUnique();
         modelBuilder.Entity<PayrollPeriodModel>().HasIndex(x => x.PeriodKey).IsUnique();
         modelBuilder.Entity<PayrollPeriodModel>().HasIndex(x => x.PayrollCode).IsUnique();
@@ -444,6 +449,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         EnumAsString(modelBuilder.Entity<RoleModel>(), x => x.RoleName); EnumAsString(modelBuilder.Entity<EmployeeModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<MembershipTierModel>(), x => x.Name); EnumAsString(modelBuilder.Entity<DamageLevelModel>(), x => x.Level); EnumAsString(modelBuilder.Entity<DamageLevelModel>(), x => x.CopyStatusAfter); EnumAsString(modelBuilder.Entity<EditionModel>(), x => x.MetadataSource); EnumAsString(modelBuilder.Entity<StockReceiptModel>(), x => x.SourceType); EnumAsString(modelBuilder.Entity<StockReceiptModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<StockReceiptLineModel>(), x => x.Availability); EnumAsString(modelBuilder.Entity<StockReceiptLineModel>(), x => x.ConditionGrade); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.Availability); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.ConditionGrade); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.ExpectedStatus); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.ObservedStatus); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.VarianceType); EnumAsString(modelBuilder.Entity<InventoryAdjustmentRequestModel>(), x => x.RequestedStatus); EnumAsString(modelBuilder.Entity<InventoryAdjustmentRequestModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<SaleInvoiceModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<SaleInvoiceLineModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalSlipModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<ReturnModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalLineModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalLineModel>(), x => x.CopyCondition); EnumAsString(modelBuilder.Entity<CashSessionModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Direction); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.PaymentType); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Method); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<EmployeeWorkRecordModel>(), x => x.AttendanceStatus); EnumAsString(modelBuilder.Entity<EmployeeWorkRecordModel>(), x => x.PaymentStatus); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.Channel); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.RecipientType); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<HrRequestModel>(), x => x.Type);
+        EnumAsString(modelBuilder.Entity<PaymentWebhookEventModel>(), x => x.ProcessingOutcome);
+        EnumAsString(modelBuilder.Entity<PaymentWebhookEventModel>(), x => x.MismatchReason);
+        EnumAsString(modelBuilder.Entity<PaymentWebhookEventModel>(), x => x.ReconciliationStatus);
         EnumAsString(modelBuilder.Entity<HrRequestModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<PayrollPeriodModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<PayrollEntryModel>(), x => x.PayoutStatus);
