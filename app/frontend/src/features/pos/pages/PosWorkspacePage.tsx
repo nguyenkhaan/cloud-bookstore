@@ -9,8 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { posPaths } from '../pos.route'
-import type { DamageApprovalPath, PosTab, QuickSeriesFixture, ReturnLineFixture } from '../pos-transaction.type'
-import { DamageReviewModal } from '../components/DamageReviewModal'
+import type { PosTab, QuickSeriesFixture } from '../pos-transaction.type'
 import { PosBuybackPanel } from '../components/PosBuybackPanel'
 import { PosRentalPanel } from '../components/PosRentalPanel'
 import { PosRenewalPanel } from '../components/PosRenewalPanel'
@@ -36,10 +35,9 @@ export default function PosWorkspacePage() {
     [permissionStatus, permissions.permissionCodes, roleCode],
   )
   const firstVisibleTab = visibleTabs[0]?.id ?? 'buyback'
-  const [selectedTab, setActiveTab] = useState<PosTab>(firstVisibleTab)
+  const [selectedTab, setSelectedTab] = useState<PosTab>(firstVisibleTab)
+  const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
   const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
-  const [damageTarget, setDamageTarget] = useState<ReturnLineFixture | null>(null)
-  const [damageApprovalStatus, setDamageApprovalStatus] = useState<string>()
   const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
   const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
   const canOpenCustomerDisplay = role !== null && canReadAccess(
@@ -50,10 +48,8 @@ export default function PosWorkspacePage() {
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
 
-  const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
-
   const changeTab = (tab: PosTab) => {
-    if (visibleTabs.some((candidate) => candidate.id === tab)) setActiveTab(tab)
+    if (visibleTabs.some((candidate) => candidate.id === tab)) setSelectedTab(tab)
   }
 
   return (
@@ -74,7 +70,7 @@ export default function PosWorkspacePage() {
             </a>
           )}
           {canStartSale && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setActiveTab('sale')} icon={<RotateCcw aria-hidden="true" className="size-3.5" />}>Giao dịch mới</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedTab('sale')} icon={<RotateCcw aria-hidden="true" className="size-3.5" />}>Giao dịch mới</Button>
           )}
         </div>
       ) : undefined}
@@ -83,12 +79,9 @@ export default function PosWorkspacePage() {
       <div className="space-y-4">
         <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span>Ca đang mở · 08:00 · 18/10/2026</span>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
+            <p className="text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
           </div>
-          <div className="text-left text-xs text-slate-500 sm:text-right"><div className="font-semibold text-slate-800">Alola, {currentUser.name}</div></div>
+          <div className="text-left text-xs text-slate-500 sm:text-right"><div className="font-semibold text-slate-800">{currentUser.name}</div></div>
         </div>
 
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
@@ -96,7 +89,7 @@ export default function PosWorkspacePage() {
         {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
-        {activeTab === 'return' && <PosReturnPanel damageApprovalStatus={damageApprovalStatus} onOpenDamageReview={(line) => setDamageTarget(line)} />}
+        {activeTab === 'return' && <PosReturnPanel />}
         {activeTab === 'buyback' && (
           <PosBuybackPanel
             onConsumeQuickPickerBatch={() => setQuickPickerPreview(undefined)}
@@ -106,7 +99,6 @@ export default function PosWorkspacePage() {
         )}
       </div>
       <QuickSeriesPickerModal open={isQuickPickerOpen} onClose={() => setIsQuickPickerOpen(false)} onApply={(fixture) => setQuickPickerPreview(fixture)} />
-      <DamageReviewModal open={damageTarget !== null} copy={damageTarget ?? undefined} onClose={() => setDamageTarget(null)} onConfirm={(path: DamageApprovalPath) => { setDamageApprovalStatus(path === 'local-admin' ? 'Admin đã duyệt tại chỗ' : 'Đã gửi Trung tâm Phê duyệt · Chờ Admin'); setDamageTarget(null) }} />
     </AppLayout>
   )
 }
