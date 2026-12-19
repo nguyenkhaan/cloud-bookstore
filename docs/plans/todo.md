@@ -103,10 +103,10 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P07-S02` | [Tính giá thành viên](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
 | `P07-S03` | [Hoàn tất thanh toán bán](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
 | `P07-S04` | [Đảo giao dịch quét nhầm](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | Tái sử dụng phê duyệt xuất hủy/đảo hiện có; hiện service chủ yếu ghi audit, cần liên kết chứng từ và thực hiện đảo tiền, tồn, chi tiêu hợp lệ trong transaction. |
-| `P08-S01` | [Kiểm tra điều kiện thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P08-S02` | [Khóa bản cho phiếu thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P08-S03` | [Thu cọc](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P08-S04` | [Phát hành chứng từ thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
+| `P08-S01` | [Kiểm tra điều kiện thuê](./phase-08-thue-sach.md) | Khánh | IN_PROGRESS | BE xong (`POST /api/rentals`, `RentalService`, `RentalServiceTests`); còn nối FE `/pos` ở Đợt 4. |
+| `P08-S02` | [Khóa bản cho phiếu thuê](./phase-08-thue-sach.md) | Khánh | IN_PROGRESS | BE xong (`POST/DELETE /api/rentals/{id}/lines`, `POST /api/rentals/{id}/cancel`, khóa `PENDING_DEPOSIT` + unique index); còn nối FE `/pos` ở Đợt 4. |
+| `P08-S03` | [Thu cọc](./phase-08-thue-sach.md) | Khánh | IN_PROGRESS | BE xong (`POST /api/rentals/{id}/complete`, cọc 100% + CCCD/địa chỉ > 1 triệu + idempotency + `PaymentModel`); còn nối FE `/pos` ở Đợt 4. |
+| `P08-S04` | [Phát hành chứng từ thuê](./phase-08-thue-sach.md) | Khánh | IN_PROGRESS | BE xong (`GET /api/rentals`, `GET /api/rentals/{id}` kèm `previewDays`, RBAC `Rentals.*`); còn nối FE `/pos` ở Đợt 4. |
 | `P09-S01` | [Gia hạn tại quầy](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
 | `P09-S02` | [Tiếp nhận trả toàn bộ](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
 | `P09-S03` | [Tính nghĩa vụ trả](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
