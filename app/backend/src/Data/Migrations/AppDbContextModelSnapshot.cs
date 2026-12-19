@@ -25,6 +25,8 @@ namespace backend.src.Data.Migrations
 
             modelBuilder.HasSequence("seq_copy_barcode");
 
+            modelBuilder.HasSequence("seq_sale_invoice_no");
+
             modelBuilder.Entity("backend.src.Models.AuditLogModel", b =>
                 {
                     b.Property<Guid>("Id")

@@ -65,7 +65,8 @@ public sealed class RolePermissionService(AppDbContext db)
             ["DisposalReversalApprovals"] = "Phê duyệt xuất hủy/đảo giao dịch", ["AuditLog"] = "Nhật ký kiểm toán",
             ["Settings"] = "Cấu hình hệ thống", ["Employee"] = "Vai trò nhân viên", ["Employees"] = "Quản lý nhân viên",
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
-            ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương"
+            ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
+            ["Sales"] = "Bán hàng tại quầy"
         };
         var result = new List<RbacMatrixItemDto>();
         foreach (var controller in typeof(RolePermissionService).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t)))
@@ -93,6 +94,10 @@ public sealed class RolePermissionService(AppDbContext db)
                     "GetBuybacks" => "thu mua", "GetViolations" => "vi phạm",
                     "GetSummary" => "tổng hợp", "CheckDuplicate" => "kiểm tra trùng khách hàng",
                     "GetAvailableReceiptLines" => "dòng nhập kho còn số lượng", "CreateSignature" => "chữ ký tải ảnh",
+                    "CreateSale" => "hóa đơn nháp", "GetSaleById" => "chi tiết hóa đơn",
+                    "UpdateSaleCustomer" => "khách hàng hóa đơn", "AddSaleLine" => "quét bản sách",
+                    "RemoveSaleLine" => "bỏ dòng hóa đơn", "CancelSale" => "hủy hóa đơn",
+                    "QuoteSale" => "tính giá hóa đơn", "CompleteSale" => "hoàn tất thanh toán",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
                         var t when t.Contains("image") => "ảnh", var t when t.Contains("status") => "trạng thái",
