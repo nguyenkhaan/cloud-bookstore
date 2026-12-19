@@ -292,6 +292,13 @@ public sealed class HrPayrollServiceTests
         await Assert.ThrowsAsync<ConflictException>(() => service.PayoutAsync(admin.Id, "10/2026",
             new BatchPayoutRequest([staff1.Id], PaymentMethod.CASH, null, new DateOnly(2026, 11, 3)), ctx));
 
+        cashSession.OpeningBalance = 100_000;
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ConflictException>(() => service.PayoutAsync(admin.Id, "10/2026",
+            new BatchPayoutRequest([staff2.Id], PaymentMethod.CASH, null, new DateOnly(2026, 11, 3), "Insufficient drawer"), ctx));
+        cashSession.OpeningBalance = 2_000_000;
+        await db.SaveChangesAsync();
+
         // Remaining staff2 via CASH auto-generates PC-YYYYMMDD-001 and links active open CashSession
         var settled = await service.PayoutAsync(admin.Id, "10/2026",
             new BatchPayoutRequest([staff2.Id], PaymentMethod.CASH, null, new DateOnly(2026, 11, 3), "Chi tiền mặt"), ctx);

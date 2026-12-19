@@ -47,7 +47,7 @@ export function ScrSys03RbacMatrix({ isAdmin }: { isAdmin: boolean }) {
             {roles.map(([key, title]) => <td key={key} className="p-1 text-center">
               <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
                 <span className="sr-only">{title}: {item.permissionName}</span>
-                <input type="checkbox" className="size-5 accent-indigo-600" checked={item[key]} disabled={item.adminOnly || mutation.isPending}
+                <input type="checkbox" className="size-5 accent-indigo-600" checked={item[key]} disabled={item.adminOnly || mutation.isPending || (key === 'warehouseAllowed' && item.permissionCode.startsWith('CashSessions.'))}
                   onChange={event => setDraft(items.map(row => row.permissionCode === item.permissionCode ? { ...row, [key]: event.target.checked } : row))} />
               </label>
             </td>)}

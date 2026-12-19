@@ -32,6 +32,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RentalLineModel> RentalLines => Set<RentalLineModel>();
     public DbSet<RentalExtensionModel> RentalExtensions => Set<RentalExtensionModel>();
     public DbSet<CashSessionModel> CashSessions => Set<CashSessionModel>();
+    public DbSet<CashSessionAdjustmentModel> CashSessionAdjustments => Set<CashSessionAdjustmentModel>();
     public DbSet<PaymentModel> Payments => Set<PaymentModel>();
     public DbSet<EmployeeWorkRecordModel> EmployeeWorkRecords => Set<EmployeeWorkRecordModel>();
     public DbSet<HrRequestModel> HrRequests => Set<HrRequestModel>();
@@ -68,6 +69,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.HasSequence<long>("seq_copy_barcode").StartsAt(1).IncrementsBy(1);
         modelBuilder.HasSequence<long>("seq_sale_invoice_no").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("seq_cash_adjustment_no").StartsAt(1).IncrementsBy(1);
 
         ConfigureTables(modelBuilder);
         ConfigureProperties(modelBuilder);
@@ -104,6 +106,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<RentalLineModel>().ToTable("rental_lines");
         modelBuilder.Entity<RentalExtensionModel>().ToTable("rental_extensions");
         modelBuilder.Entity<CashSessionModel>().ToTable("cash_sessions");
+        modelBuilder.Entity<CashSessionAdjustmentModel>().ToTable("cash_session_adjustments");
         modelBuilder.Entity<PaymentModel>().ToTable("payments");
         modelBuilder.Entity<EmployeeWorkRecordModel>().ToTable("employee_work_records");
         modelBuilder.Entity<PayrollPeriodModel>().ToTable("payroll_periods");
@@ -234,6 +237,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         cashSession.Property(x => x.Status).HasDefaultValue(CashSessionStatus.OPEN);
         cashSession.Property(x => x.OpenedAt).HasDefaultValueSql("now()");
 
+        var cashAdjustment = modelBuilder.Entity<CashSessionAdjustmentModel>();
+        cashAdjustment.Property(x => x.Status).HasDefaultValue(CashAdjustmentStatus.PENDING_APPROVAL);
+        cashAdjustment.Property(x => x.RequestedAt).HasDefaultValueSql("now()");
+
         var payment = modelBuilder.Entity<PaymentModel>();
         payment.Property(x => x.Status).HasDefaultValue(PaymentStatus.PENDING);
         payment.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
@@ -349,6 +356,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Reference<CashSessionModel, EmployeeModel, Guid>(modelBuilder, x => x.OpenedBy);
         Reference<CashSessionModel, EmployeeModel, Guid?>(modelBuilder, x => x.VarianceApprovedBy, false);
         Reference<CashSessionModel, EmployeeModel, Guid?>(modelBuilder, x => x.ClosedBy, false);
+        Reference<CashSessionAdjustmentModel, CashSessionModel, Guid>(modelBuilder, x => x.CashSessionId);
+        Reference<CashSessionAdjustmentModel, EmployeeModel, Guid>(modelBuilder, x => x.RequestedBy);
+        Reference<CashSessionAdjustmentModel, EmployeeModel, Guid?>(modelBuilder, x => x.ReviewedBy, false);
         Reference<PaymentModel, CashSessionModel, Guid?>(modelBuilder, x => x.CashSessionId, false);
         Reference<PaymentModel, SaleInvoiceModel, Guid?>(modelBuilder, x => x.SaleInvoiceId, false);
         Reference<PaymentModel, RentalSlipModel, Guid?>(modelBuilder, x => x.RentalSlipId, false);
@@ -421,6 +431,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<CashSessionModel>().HasIndex(x => x.Status).IsUnique()
             .HasDatabaseName("uq_cash_single_open")
             .HasFilter("\"Status\" <> 'CLOSED'");
+        modelBuilder.Entity<CashSessionAdjustmentModel>().HasIndex(x => x.AdjustmentNo).IsUnique();
+        modelBuilder.Entity<CashSessionAdjustmentModel>().HasIndex(x => x.IdempotencyKey).IsUnique()
+            .HasFilter("\"IdempotencyKey\" IS NOT NULL");
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.PaymentNo).IsUnique();
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.IdempotencyKey).IsUnique();
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.QrReference).IsUnique();
@@ -442,7 +455,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     private static void ConfigureEnumConversions(ModelBuilder modelBuilder)
     {
-        EnumAsString(modelBuilder.Entity<RoleModel>(), x => x.RoleName); EnumAsString(modelBuilder.Entity<EmployeeModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<MembershipTierModel>(), x => x.Name); EnumAsString(modelBuilder.Entity<DamageLevelModel>(), x => x.Level); EnumAsString(modelBuilder.Entity<DamageLevelModel>(), x => x.CopyStatusAfter); EnumAsString(modelBuilder.Entity<EditionModel>(), x => x.MetadataSource); EnumAsString(modelBuilder.Entity<StockReceiptModel>(), x => x.SourceType); EnumAsString(modelBuilder.Entity<StockReceiptModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<StockReceiptLineModel>(), x => x.Availability); EnumAsString(modelBuilder.Entity<StockReceiptLineModel>(), x => x.ConditionGrade); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.Availability); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.ConditionGrade); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.ExpectedStatus); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.ObservedStatus); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.VarianceType); EnumAsString(modelBuilder.Entity<InventoryAdjustmentRequestModel>(), x => x.RequestedStatus); EnumAsString(modelBuilder.Entity<InventoryAdjustmentRequestModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<SaleInvoiceModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<SaleInvoiceLineModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalSlipModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<ReturnModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalLineModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalLineModel>(), x => x.CopyCondition); EnumAsString(modelBuilder.Entity<CashSessionModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Direction); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.PaymentType); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Method); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<EmployeeWorkRecordModel>(), x => x.AttendanceStatus); EnumAsString(modelBuilder.Entity<EmployeeWorkRecordModel>(), x => x.PaymentStatus); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.Channel); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.RecipientType); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.Status);
+        EnumAsString(modelBuilder.Entity<RoleModel>(), x => x.RoleName); EnumAsString(modelBuilder.Entity<EmployeeModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<MembershipTierModel>(), x => x.Name); EnumAsString(modelBuilder.Entity<DamageLevelModel>(), x => x.Level); EnumAsString(modelBuilder.Entity<DamageLevelModel>(), x => x.CopyStatusAfter); EnumAsString(modelBuilder.Entity<EditionModel>(), x => x.MetadataSource); EnumAsString(modelBuilder.Entity<StockReceiptModel>(), x => x.SourceType); EnumAsString(modelBuilder.Entity<StockReceiptModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<StockReceiptLineModel>(), x => x.Availability); EnumAsString(modelBuilder.Entity<StockReceiptLineModel>(), x => x.ConditionGrade); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.Availability); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<BookCopyModel>(), x => x.ConditionGrade); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.ExpectedStatus); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.ObservedStatus); EnumAsString(modelBuilder.Entity<InventoryCheckModel>(), x => x.VarianceType); EnumAsString(modelBuilder.Entity<InventoryAdjustmentRequestModel>(), x => x.RequestedStatus); EnumAsString(modelBuilder.Entity<InventoryAdjustmentRequestModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<SaleInvoiceModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<SaleInvoiceLineModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalSlipModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<ReturnModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalLineModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<RentalLineModel>(), x => x.CopyCondition); EnumAsString(modelBuilder.Entity<CashSessionModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<CashSessionModel>(), x => x.VarianceDecision); EnumAsString(modelBuilder.Entity<CashSessionAdjustmentModel>(), x => x.Direction); EnumAsString(modelBuilder.Entity<CashSessionAdjustmentModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Direction); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.PaymentType); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Method); EnumAsString(modelBuilder.Entity<PaymentModel>(), x => x.Status); EnumAsString(modelBuilder.Entity<EmployeeWorkRecordModel>(), x => x.AttendanceStatus); EnumAsString(modelBuilder.Entity<EmployeeWorkRecordModel>(), x => x.PaymentStatus); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.Channel); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.RecipientType); EnumAsString(modelBuilder.Entity<NotificationOutboxModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<HrRequestModel>(), x => x.Type);
         EnumAsString(modelBuilder.Entity<HrRequestModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<PayrollPeriodModel>(), x => x.Status);

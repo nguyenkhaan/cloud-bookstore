@@ -58,7 +58,12 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
                 .ToListAsync(cancellationToken);
 
         var cashDrawerBalance = openSessions.Sum(s => s.OpeningBalance) +
-            cashPaymentsInOpenSessions.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount);
+            cashPaymentsInOpenSessions.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount) +
+            (openSessionIds.Count == 0
+                ? 0L
+                : await dbContext.CashSessionAdjustments.AsNoTracking()
+                    .Where(a => openSessionIds.Contains(a.CashSessionId) && a.Status == CashAdjustmentStatus.APPROVED && !a.IsPostClose)
+                    .SumAsync(a => a.Direction == CashAdjustmentDirection.IN ? a.Amount : -a.Amount, cancellationToken));
 
         // Trend window in Vietnam time
         var trendFromVn = normalizedRange == "month"
@@ -633,7 +638,10 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
                 .Select(p => new { p.Direction, p.Amount })
                 .ToListAsync(cancellationToken);
             suggestedCashBalance = openCashSessions.Sum(s => s.OpeningBalance) +
-                sessionCashMoves.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount);
+                sessionCashMoves.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount) +
+                await dbContext.CashSessionAdjustments.AsNoTracking()
+                    .Where(a => openIds.Contains(a.CashSessionId) && a.Status == CashAdjustmentStatus.APPROVED && !a.IsPostClose)
+                    .SumAsync(a => a.Direction == CashAdjustmentDirection.IN ? a.Amount : -a.Amount, cancellationToken);
         }
         else
         {

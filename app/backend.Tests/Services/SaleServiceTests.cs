@@ -274,6 +274,27 @@ public sealed class SaleServiceTests
     }
 
     [Fact]
+    public async Task CompleteSale_with_cash_rejects_a_closed_session()
+    {
+        await using var db = CreateDbContext();
+        var (service, _, ids) = CreateFixture(db);
+        var draft = await service.CreateSaleAsync(null, Actor(ids.EmployeeId));
+        await service.AddSaleLineAsync(draft.Id, new AddSaleLineRequest { CopyBarcode = "BC00000001" }, Actor(ids.EmployeeId));
+        var session = await db.CashSessions.FindAsync(ids.CashSessionId);
+        session!.Status = CashSessionStatus.CLOSED;
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.CompleteSaleAsync(draft.Id, new CompleteSaleRequest
+        {
+            IdempotencyKey = "closed-cash-session-sale",
+            Method = PaymentMethod.CASH,
+            CashReceived = 100_000
+        }, Actor(ids.EmployeeId)));
+
+        Assert.Empty(db.Payments);
+    }
+
+    [Fact]
     public async Task AddSaleLine_enforces_availability_status_uniqueness_and_applies_away_from_zero_rounding()
     {
         await using var db = CreateDbContext();

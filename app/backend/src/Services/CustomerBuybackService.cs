@@ -145,6 +145,7 @@ public class CustomerBuybackService(
         AuditLogContext auditContext,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
         var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
@@ -212,6 +213,14 @@ public class CustomerBuybackService(
             .OrderByDescending(s => s.OpenedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+        if (request.PayoutMethod == PaymentMethod.CASH && openSession is not null)
+        {
+            openSession = await CashSessionBalanceHelper.LockAsync(dbContext, openSession.Id, cancellationToken);
+            if (openSession?.Status != CashSessionStatus.OPEN) throw new ConflictException("Ca két không còn mở.");
+            var balance = await CashSessionBalanceHelper.CalculateAsync(dbContext, openSession, cancellationToken);
+            CashSessionBalanceHelper.EnsureSufficientBalance(balance.TheoreticalBalance, receipt.TotalAmount);
+        }
+
         var paymentCount = await dbContext.Payments.CountAsync(cancellationToken);
         var paymentNo = $"PAY-BUY-{(paymentCount + 1):D5}";
 
@@ -265,6 +274,7 @@ public class CustomerBuybackService(
                 effectiveAuditCtx),
             cancellationToken);
 
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return await CustomerBuybackHelper.BuildDetailResponseAsync(dbContext, receipt, cancellationToken);
     }
 }

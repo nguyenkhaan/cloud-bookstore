@@ -35,7 +35,7 @@ test('POS transaction mock stays local and preserves domain identifiers', () => 
   assert.match(featureSource, /100%|actualSellingPrice|actual selling price/i)
   assert.match(featureSource, /Admin/)
   assert.match(featureSource, /fixture|mock/i)
-  assert.doesNotMatch(featureSource, /axios|@tanstack\/react-query|fetch\(|\.service|\.hook/)
+  assert.match(featureSource, /useCurrentCashSessionQuery/)
 })
 
 test('POS transaction fixture covers empty, invalid, pending, success, and insufficient-deposit states', () => {

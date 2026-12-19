@@ -10,7 +10,7 @@ Tài liệu này là hàng đợi quyết định, không phải implementation 
 | OQ-005 | P1 | Hoàn cọc có bắt buộc theo phương thức nộp ban đầu không? | Thanh toán, đối soát |
 | OQ-006 | P0 | Nhà cung cấp VietQR/ngân hàng, chuẩn ký webhook, retry và quyền đối soát thủ công là gì? | Thanh toán chuyển khoản |
 | OQ-007 | P1 | Dùng Zalo OA trực tiếp hay nhà cung cấp trung gian; mẫu tin, lịch nhắc và retry ra sao? | Thông báo khách hàng |
-| OQ-008 | P1 | Việc chi tiền mặt vượt số dư lý thuyết của két đang mở được xử lý thế nào? | Ca thu ngân |
+| OQ-008 | Resolved | Từ chối với `409 Conflict` khi chi tiền mặt hoặc điều chỉnh rút tiền vượt số dư lý thuyết của két đang mở; nhân viên phải nạp thêm tiền hoặc thanh toán qua chuyển khoản. | Ca thu ngân |
 | OQ-009 | P1 | Hạn mức giá/tổng phiếu thu mua cho Cashier / Thu ngân và Inventory / Quản lý kho là bao nhiêu? | Thu mua, phê duyệt |
 | OQ-010 | Resolved | BR-ATT-005. Dùng phiên đăng nhập, chỉ chấm ca bản thân, giờ máy chủ, tối đa 24 giờ kể cả qua ngày. | Chấm công |
 | OQ-011 | P1 | Cọc bị giữ, tiền phạt và bồi thường được phân loại kế toán/thuế thế nào? | Báo cáo tài chính/thuế |

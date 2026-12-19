@@ -1,8 +1,9 @@
 import type { components } from '@/contract/api-contract'
 
 export type ApprovalStatus = components['schemas']['ApprovalStatus']
+export const CASH_SESSION_APPROVAL_SCREEN = 'approvalsCashSessions' as const
 
-export type ApprovalTabKey = 'old-book-price' | 'damage-penalty' | 'inventory-adjustment' | 'disposal-reversal'
+export type ApprovalTabKey = 'old-book-price' | 'damage-penalty' | 'inventory-adjustment' | 'disposal-reversal' | 'cash-sessions'
 
 export type BookCopyStatus =
   | 'PENDING_RECEIPT'
