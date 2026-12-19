@@ -46,7 +46,7 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | ID | Step | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
 | `P00-S01` | [Chốt cơ chế xác thực](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | BLOCKED | `OQ-002` |
-| `P00-S02` | [Chốt chính sách tài chính thuê](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | TODO | — |
+| `P00-S02` | [Chốt chính sách tài chính thuê](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Khánh | IN_PROGRESS | Đã chốt `OQ-003` và `OQ-004` tại [`PDR-010`](../decisions/PDR-010-rental-pricing-rounding-and-damage-policy.md) và đặc tả [`RENT-001`](../specs/RENT-001-rental-extension-return.md). Còn mở `OQ-006` (VietQR/webhook) và các OQ P1 của phase 06. |
 | `P00-S03` | [Chốt phạm vi tích hợp](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | TODO | — |
 | `P00-S04` | [Duyệt đầu vào triển khai](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | TODO | — |
 | `P01-S01` | [Chuẩn hóa môi trường local](./phase-01-setup-nen-tang.md) | Chưa gán | TODO | — |

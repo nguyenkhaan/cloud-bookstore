@@ -100,7 +100,7 @@
 | RETURN-003 | Required | Tính phí thuê, gia hạn, quá hạn, hư hỏng hoặc mất sách. |
 | RETURN-004 | Required | Khấu trừ nghĩa vụ vào cọc; thu thêm nếu thiếu và hoàn phần còn lại nếu dư. |
 | RETURN-005 | Required | Cập nhật trạng thái bản sách và chỉ đóng phiếu khi đã quyết toán xong. |
-| RETURN-006 | Open policy | Áp dụng mức hư hỏng và tỷ lệ bồi thường do hệ thống cấu hình. |
+| RETURN-006 | Required | Áp dụng mức hư hỏng và tỷ lệ bồi thường do hệ thống cấu hình tại `SCR-SYS-01` (`PDR-010`). |
 
 ## 7. Khách hàng và thành viên
 
