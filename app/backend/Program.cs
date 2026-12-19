@@ -195,6 +195,7 @@ builder.Services.AddScoped<BookCopyService>();
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<MembershipService>();
+builder.Services.AddScoped<SaleService>();
 builder.Services.AddScoped<InventoryAdjustmentService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.BuybackApprovalService>();

@@ -1,87 +1,752 @@
-import { useMemo, useState } from 'react'
-import { Trash2, UserRound } from 'lucide-react'
-import { Badge, Button, Card } from '@/components/common'
-import { copyFixtures, guestCustomer, memberCustomer, saleFixture } from '../pos-transaction.fixture'
-import type { PaymentMethod, PaymentStatus, QuickSeriesFixture, SaleLineFixture } from '../pos-transaction.type'
-import { formatVnd, sumBy } from '../pos-transaction.utils'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
+import { Badge, Button, Card, ConfirmationDialog, TextField } from '@/components/common'
+import { notify } from '@/components/common/Toast'
+import type { Customer } from '@/features/customers/customers.type'
+import {
+  useAddSaleLineMutation,
+  useCancelSaleMutation,
+  useCompleteSaleMutation,
+  useCreateSaleMutation,
+  usePosCustomerSearchQuery,
+  useQuoteSaleMutation,
+  useRemoveSaleLineMutation,
+  useSaleDetailQuery,
+  useUpdateSaleCustomerMutation,
+} from '../pos-sale.hook'
+import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
+import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
+import { formatVnd } from '../pos-transaction.utils'
 import { PosPaymentPanel } from './PosPaymentPanel'
 import { PosScannerField } from './PosScannerField'
 
 interface PosSalePanelProps {
   quickPickerPreview?: QuickSeriesFixture
   onOpenQuickPicker: () => void
+  resetSignal?: number
 }
 
-function getLineTotal(price: number, discountRate: number) {
-  return Math.round(price * (1 - discountRate / 100))
+const ACTIVE_SALE_STORAGE_KEY = 'cloud-bookstore.pos.active-sale-id'
+
+const TIER_LABELS: Record<MembershipTierName, string> = {
+  REGULAR: 'Thường',
+  SILVER: 'Bạc',
+  GOLD: 'Vàng',
 }
 
-export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker }: PosSalePanelProps) {
-  const [lines, setLines] = useState<SaleLineFixture[]>(saleFixture.lines)
-  const [customer, setCustomer] = useState(saleFixture.customer)
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(saleFixture.paymentMethod)
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(saleFixture.paymentStatus)
+function normalizeTierName(value?: string | null): MembershipTierName {
+  if (value === 'GOLD' || value === 'SILVER' || value === 'REGULAR') return value
+  return 'REGULAR'
+}
 
-  const discountRate = customer?.discountRate ?? 0
-  const subtotal = sumBy(lines, (line) => line.actualSellingPrice)
-  const total = sumBy(lines, (line) => getLineTotal(line.actualSellingPrice, discountRate))
-  const discount = subtotal - total
-  const statusMessage = customer ? `Hạng ${customer.tier} · Giảm ${customer.discountRate}% trên giá bán` : 'Khách vãng lai · Không bắt buộc tạo hồ sơ'
+function readStoredSaleId(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(ACTIVE_SALE_STORAGE_KEY) : null
+  } catch {
+    return null
+  }
+}
 
-  const addCopy = (barcode: string) => {
-    const copy = copyFixtures.find((item) => item.copyBarcode === barcode)
-    if (!copy) return `Không tìm thấy bản sách ${barcode}.`
-    if (lines.some((line) => line.copyBarcode === barcode)) return 'Bản sách đã có trong giỏ hàng.'
-    if (copy.status !== 'AVAILABLE' || !['BOTH', 'SALE_ONLY'].includes(copy.availability)) return 'Bản sách không khả dụng cho kênh bán.'
-    setLines((current) => [...current, { ...copy, discountRate, lineTotal: getLineTotal(copy.actualSellingPrice, discountRate) }])
-    return undefined
+function writeStoredSaleId(id: string | null) {
+  try {
+    if (typeof window === 'undefined') return
+    if (id) window.sessionStorage.setItem(ACTIVE_SALE_STORAGE_KEY, id)
+    else window.sessionStorage.removeItem(ACTIVE_SALE_STORAGE_KEY)
+  } catch {
+    // Ignore storage failures in restricted browser environments.
+  }
+}
+
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `pos-sale-${crypto.randomUUID()}`
+  }
+  return `pos-sale-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function toErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof PosSaleApiError) return error.message
+  if (error instanceof Error && error.message.trim()) return error.message
+  return fallback
+}
+
+export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSignal = 0 }: PosSalePanelProps) {
+  const [activeSaleId, setActiveSaleId] = useState<string | null>(() => readStoredSaleId())
+  const [pendingCustomer, setPendingCustomer] = useState<Customer | null>(null)
+  const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
+  const [cashReceived, setCashReceived] = useState<number>(0)
+  const [panelError, setPanelError] = useState<string | null>(null)
+  const [needsOpenShift, setNeedsOpenShift] = useState(false)
+  const [quotePreview, setQuotePreview] = useState<SaleQuote | null>(null)
+  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelError, setCancelError] = useState<string | undefined>(undefined)
+
+  const idempotencyKeyRef = useRef<string>(createIdempotencyKey())
+  const prevResetSignalRef = useRef<number>(resetSignal)
+
+  const saleQuery = useSaleDetailQuery(activeSaleId)
+  const customerSearchQuery = usePosCustomerSearchQuery(customerSearch, isCustomerPickerOpen)
+
+  const createSaleMutation = useCreateSaleMutation()
+  const updateCustomerMutation = useUpdateSaleCustomerMutation()
+  const addLineMutation = useAddSaleLineMutation()
+  const removeLineMutation = useRemoveSaleLineMutation()
+  const cancelSaleMutation = useCancelSaleMutation()
+  const quoteSaleMutation = useQuoteSaleMutation()
+  const completeSaleMutation = useCompleteSaleMutation()
+
+  const saleNotFound =
+    saleQuery.isError && saleQuery.error instanceof PosSaleApiError && saleQuery.error.status === 404
+  const invoice = saleNotFound ? null : (saleQuery.data ?? null)
+
+  useEffect(() => {
+    writeStoredSaleId(saleNotFound ? null : activeSaleId)
+  }, [activeSaleId, saleNotFound])
+
+  useEffect(() => {
+    if (prevResetSignalRef.current === resetSignal) return
+    prevResetSignalRef.current = resetSignal
+    setActiveSaleId(null)
+    setPendingCustomer(null)
+    setIsCustomerPickerOpen(false)
+    setCustomerSearch('')
+    setCashReceived(0)
+    setPanelError(null)
+    setNeedsOpenShift(false)
+    setQuotePreview(null)
+    idempotencyKeyRef.current = createIdempotencyKey()
+  }, [resetSignal])
+
+  const resetForNewSale = () => {
+    setActiveSaleId(null)
+    setPendingCustomer(null)
+    setIsCustomerPickerOpen(false)
+    setCustomerSearch('')
+    setPaymentMethod('cash')
+    setCashReceived(0)
+    setPanelError(null)
+    setNeedsOpenShift(false)
+    setQuotePreview(null)
+    idempotencyKeyRef.current = createIdempotencyKey()
   }
 
-  const visibleLines = useMemo(() => lines.map((line) => ({ ...line, lineTotal: getLineTotal(line.actualSellingPrice, discountRate) })), [discountRate, lines])
+  const isBusy =
+    createSaleMutation.isPending ||
+    updateCustomerMutation.isPending ||
+    addLineMutation.isPending ||
+    removeLineMutation.isPending ||
+    cancelSaleMutation.isPending ||
+    quoteSaleMutation.isPending ||
+    completeSaleMutation.isPending
+
+  const activeLines = useMemo(
+    () => (invoice?.lines ?? []).filter((line) => line.status === 'ACTIVE'),
+    [invoice?.lines],
+  )
+  const subtotal = invoice?.subtotal ?? 0
+  const discount = invoice?.discountTotal ?? 0
+  const total = invoice?.totalPayable ?? 0
+  const invoiceStatus = invoice?.status ?? 'DRAFT'
+  const isDraftEditable = !invoice || invoiceStatus === 'DRAFT'
+
+  const effectiveTierName: MembershipTierName =
+    invoice?.appliedTierName ?? normalizeTierName(pendingCustomer?.tierName)
+  const effectiveDiscountPct =
+    invoice?.appliedDiscountPct ??
+    (pendingCustomer
+      ? pendingCustomer.tierName === 'GOLD'
+        ? 10
+        : pendingCustomer.tierName === 'SILVER'
+          ? 5
+          : 0
+      : 0)
+  const effectiveCustomerName = invoice
+    ? invoice.customer?.fullName ?? 'Khách vãng lai'
+    : pendingCustomer?.fullName ?? 'Khách vãng lai'
+  const effectiveCustomerPhone = invoice
+    ? invoice.customer?.phone ?? 'Không bắt buộc số điện thoại'
+    : pendingCustomer?.phone ?? 'Không bắt buộc số điện thoại'
+  const isWalkIn = invoice ? invoice.isWalkIn : !pendingCustomer
+
+  const statusMessage = isWalkIn
+    ? 'Khách vãng lai · Không bắt buộc tạo hồ sơ'
+    : `Hạng ${TIER_LABELS[effectiveTierName]} · Giảm ${effectiveDiscountPct}% trên giá bán`
+
+  const paymentStatus: PaymentStatus = useMemo(() => {
+    if (invoice?.status === 'PAID') return 'success'
+    if (completeSaleMutation.isError) return 'error'
+    return 'idle'
+  }, [completeSaleMutation.isError, invoice?.status])
+
+  const lastPayment = invoice?.payments[0] ?? null
+  const displayedCashReceived =
+    invoice?.status === 'PAID'
+      ? (lastPayment?.cashReceived ?? invoice.totalPayable)
+      : cashReceived
+
+  const startDraftSale = async (customerId?: string | null) => {
+    setPanelError(null)
+    setNeedsOpenShift(false)
+    try {
+      const created = await createSaleMutation.mutateAsync({
+        customerId: customerId ?? pendingCustomer?.id ?? null,
+      })
+      setActiveSaleId(created.id)
+      setQuotePreview(null)
+      idempotencyKeyRef.current = createIdempotencyKey()
+      return created
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể tạo hóa đơn nháp.')
+      setPanelError(message)
+      if (error instanceof PosSaleApiError && error.status === 409) {
+        setNeedsOpenShift(message.toLowerCase().includes('ca thu ngân'))
+      }
+      throw error
+    }
+  }
+
+  const handleScanCopy = async (barcode: string): Promise<string | undefined> => {
+    setPanelError(null)
+    setNeedsOpenShift(false)
+    try {
+      let targetSaleId = invoice?.status === 'DRAFT' ? invoice.id : null
+      if (!targetSaleId) {
+        const created = await startDraftSale(pendingCustomer?.id ?? null)
+        targetSaleId = created.id
+      }
+      const updated = await addLineMutation.mutateAsync({ id: targetSaleId, copyBarcode: barcode })
+      setQuotePreview(null)
+      idempotencyKeyRef.current = createIdempotencyKey()
+      if (cashReceived === 0 || cashReceived < updated.totalPayable) {
+        setCashReceived(updated.totalPayable)
+      }
+      return undefined
+    } catch (error) {
+      const message = toErrorMessage(error, `Không thể thêm bản sách ${barcode}.`)
+      if (error instanceof PosSaleApiError && error.status === 409 && message.toLowerCase().includes('ca thu ngân')) {
+        setNeedsOpenShift(true)
+        setPanelError(message)
+      }
+      return message
+    }
+  }
+
+  const handleSelectCustomer = async (selected: Customer | null) => {
+    setPanelError(null)
+    if (!invoice || invoice.status !== 'DRAFT') {
+      setPendingCustomer(selected)
+      setIsCustomerPickerOpen(false)
+      return
+    }
+    try {
+      const updated = await updateCustomerMutation.mutateAsync({
+        id: invoice.id,
+        customerId: selected?.id ?? null,
+      })
+      setPendingCustomer(selected)
+      setQuotePreview(null)
+      setIsCustomerPickerOpen(false)
+      idempotencyKeyRef.current = createIdempotencyKey()
+      if (cashReceived < updated.totalPayable) {
+        setCashReceived(updated.totalPayable)
+      }
+      notify.success(
+        selected
+          ? `Đã gắn khách ${selected.fullName} (hạng ${TIER_LABELS[updated.appliedTierName]}).`
+          : 'Đã chuyển hóa đơn sang khách vãng lai.',
+      )
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể cập nhật khách hàng cho hóa đơn.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
+  const handleRemoveLine = async (lineId: string) => {
+    if (!invoice || invoice.status !== 'DRAFT') return
+    setPanelError(null)
+    try {
+      const updated = await removeLineMutation.mutateAsync({ id: invoice.id, lineId })
+      setQuotePreview(null)
+      idempotencyKeyRef.current = createIdempotencyKey()
+      if (updated.totalPayable === 0) setCashReceived(0)
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể xóa dòng hóa đơn.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
+  const handleCheckQuote = async (applyToDraft: boolean) => {
+    if (!invoice || invoice.status !== 'DRAFT') return
+    setPanelError(null)
+    try {
+      const result = await quoteSaleMutation.mutateAsync({
+        id: invoice.id,
+        payload: { applyToDraft },
+      })
+      setQuotePreview(applyToDraft ? null : result)
+      if (applyToDraft) {
+        idempotencyKeyRef.current = createIdempotencyKey()
+        if (cashReceived < result.totalPayable) {
+          setCashReceived(result.totalPayable)
+        }
+        notify.success('Đã đồng bộ lại đơn giá hiện tại cho hóa đơn nháp.')
+      } else if (!result.lines.some((line) => line.priceChangedSinceScan)) {
+        notify.success('Giá tất cả bản sách vẫn khớp với thời điểm quét.')
+      }
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể kiểm tra bảng giá.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
+  const handleConfirmCancel = async () => {
+    if (!invoice || invoice.status !== 'DRAFT') return
+    setCancelError(undefined)
+    try {
+      await cancelSaleMutation.mutateAsync({ id: invoice.id, reason: cancelReason })
+      setIsCancelDialogOpen(false)
+      setCancelReason('')
+      setQuotePreview(null)
+      setCashReceived(0)
+      notify.success('Đã hủy hóa đơn nháp và giải phóng các bản sách đã khóa.')
+    } catch (error) {
+      setCancelError(toErrorMessage(error, 'Không thể hủy hóa đơn nháp.'))
+    }
+  }
+
+  const handleCompleteCashSale = async () => {
+    if (!invoice || invoice.status !== 'DRAFT') return
+    setPanelError(null)
+    try {
+      const completed = await completeSaleMutation.mutateAsync({
+        id: invoice.id,
+        payload: {
+          idempotencyKey: idempotencyKeyRef.current,
+          method: 'CASH',
+          cashReceived,
+        },
+      })
+      setQuotePreview(null)
+      notify.success(`Đã hoàn tất hóa đơn ${completed.invoiceNo ?? ''}.`)
+    } catch (error) {
+      const message = toErrorMessage(error, 'Hoàn tất thanh toán thất bại.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
+  const paymentDisabledReason = useMemo(() => {
+    if (invoice?.status === 'CANCELLED') return 'Hóa đơn đã hủy. Hãy tạo giao dịch mới.'
+    if (!invoice || activeLines.length === 0) return 'Quét ít nhất 1 bản sách hợp lệ để thanh toán.'
+    if (paymentMethod === 'vietqr') {
+      return 'Thanh toán chuyển khoản VietQR hiện chưa khả dụng tại quầy. Vui lòng chọn Tiền mặt để hoàn tất hóa đơn.'
+    }
+    if (cashReceived < total) {
+      return `Tiền khách đưa (${formatVnd(cashReceived)}) chưa đủ tổng thanh toán (${formatVnd(total)}).`
+    }
+    return undefined
+  }, [activeLines.length, cashReceived, invoice, paymentMethod, total])
+
+  const hasQuotePriceDiff = quotePreview?.lines.some((line) => line.priceChangedSinceScan) ?? false
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.6fr)]">
       <div className="space-y-4">
-        <Card title="Giỏ hàng tại quầy" action={<Button type="button" size="xs" variant="outline" onClick={onOpenQuickPicker}>Chọn nhanh theo bộ truyện</Button>} bodyClassName="space-y-4">
+        <Card
+          title="Giỏ hàng tại quầy"
+          subtitle={
+            invoice
+              ? invoice.invoiceNo
+                ? `Mã hóa đơn: ${invoice.invoiceNo} · ${invoice.status}`
+                : `Hóa đơn nháp · ${invoice.status}`
+              : 'Quét CopyBarcode để tự tạo hóa đơn nháp'
+          }
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {!invoice && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  disabled={isBusy}
+                  onClick={() => void startDraftSale(pendingCustomer?.id ?? null).catch(() => undefined)}
+                >
+                  Tạo hóa đơn nháp
+                </Button>
+              )}
+              {invoice?.status === 'DRAFT' && activeLines.length > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  disabled={isBusy}
+                  onClick={() => void handleCheckQuote(false)}
+                  icon={<RefreshCw aria-hidden="true" className="size-3.5" />}
+                >
+                  Kiểm tra giá
+                </Button>
+              )}
+              {invoice?.status === 'DRAFT' && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="danger"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setCancelError(undefined)
+                    setIsCancelDialogOpen(true)
+                  }}
+                  icon={<XCircle aria-hidden="true" className="size-3.5" />}
+                >
+                  Hủy hóa đơn
+                </Button>
+              )}
+              {(invoice?.status === 'PAID' || invoice?.status === 'CANCELLED') && (
+                <Button type="button" size="xs" variant="primary" onClick={resetForNewSale}>
+                  Giao dịch mới
+                </Button>
+              )}
+              <Button type="button" size="xs" variant="outline" onClick={onOpenQuickPicker}>
+                Chọn nhanh theo bộ truyện
+              </Button>
+            </div>
+          }
+          bodyClassName="space-y-4"
+        >
+          {panelError && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800"
+              role="alert"
+            >
+              <span>{panelError}</span>
+              {needsOpenShift && (
+                <Link
+                  to="/pos/shift"
+                  className="font-semibold text-indigo-700 underline hover:text-indigo-900"
+                >
+                  Mở ca két ngay
+                </Link>
+              )}
+            </div>
+          )}
+
+          {invoice?.status === 'PAID' && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800"
+              role="status"
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />
+                Hóa đơn {invoice.invoiceNo} đã thanh toán thành công · Bản sách đã chuyển SOLD.
+              </span>
+              {invoice.customer && (
+                <Link
+                  to={`/customers/${invoice.customer.id}`}
+                  className="font-semibold text-emerald-900 underline"
+                >
+                  Xem hồ sơ khách ({formatVnd(invoice.customer.eligibleSpend)})
+                </Link>
+              )}
+            </div>
+          )}
+
+          {invoice?.status === 'CANCELLED' && (
+            <div
+              className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-xs text-slate-700"
+              role="status"
+            >
+              Hóa đơn nháp đã được hủy và toàn bộ bản sách đã được giải phóng.
+            </div>
+          )}
+
+          {hasQuotePriceDiff && quotePreview && invoice?.status === 'DRAFT' && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
+              role="status"
+            >
+              <span>
+                Giá danh mục có thay đổi: tổng mới {formatVnd(quotePreview.totalPayable)} (đơn hiện tại{' '}
+                {formatVnd(total)}).
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={isBusy}
+                onClick={() => void handleCheckQuote(true)}
+              >
+                Cập nhật theo giá mới
+              </Button>
+            </div>
+          )}
+
           <PosScannerField
             label="Quét CopyBarcode bản sách"
-            placeholder="Quét mã bản sách hoặc nhập mã…"
-            onScan={addCopy}
+            placeholder="Quét mã bản sách hoặc nhập mã (VD: BC-000003)…"
+            disabled={!isDraftEditable}
+            onScan={handleScanCopy}
           />
+
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="min-w-full text-left text-xs">
               <thead className="bg-indigo-50/70 text-[10px] uppercase tracking-wide text-slate-500">
-                <tr><th className="px-3 py-3 font-bold">STT</th><th className="px-3 py-3 font-bold">CopyBarcode / Đầu sách — Tập</th><th className="px-3 py-3 font-bold">Grade</th><th className="px-3 py-3 text-right font-bold">Niêm yết</th><th className="px-3 py-3 text-right font-bold">Giảm</th><th className="px-3 py-3 text-right font-bold">Thành tiền</th><th className="px-2 py-3" /></tr>
+                <tr>
+                  <th className="px-3 py-3 font-bold">STT</th>
+                  <th className="px-3 py-3 font-bold">CopyBarcode / Đầu sách — Tập</th>
+                  <th className="px-3 py-3 font-bold">Grade</th>
+                  <th className="px-3 py-3 text-right font-bold">Niêm yết</th>
+                  <th className="px-3 py-3 text-right font-bold">Giảm</th>
+                  <th className="px-3 py-3 text-right font-bold">Thành tiền</th>
+                  <th className="px-2 py-3" />
+                </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleLines.map((line, index) => (
-                  <tr key={line.copyBarcode} className="text-slate-600">
+                {activeLines.map((line, index) => (
+                  <tr key={line.id} className="text-slate-600">
                     <td className="px-3 py-3 text-slate-400">{String(index + 1).padStart(2, '0')}</td>
-                    <td className="px-3 py-3"><div className="font-semibold text-slate-800">{line.title} · {line.volume}</div><div className="mt-0.5 font-mono text-[10px] text-slate-400">{line.copyBarcode}</div></td>
-                    <td className="px-3 py-3"><Badge variant={line.grade === 'A' ? 'success' : 'warning'} size="xs">{line.grade}</Badge></td>
-                    <td className="px-3 py-3 text-right">{formatVnd(line.actualSellingPrice)}</td>
-                    <td className="px-3 py-3 text-right">{discountRate}%</td>
-                    <td className="px-3 py-3 text-right font-semibold text-slate-800">{formatVnd(line.lineTotal)}</td>
-                    <td className="px-2 py-3"><button type="button" aria-label={`Xóa ${line.title} ${line.volume}`} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={() => setLines((current) => current.filter((item) => item.copyBarcode !== line.copyBarcode))}><Trash2 aria-hidden="true" className="size-4" /></button></td>
+                    <td className="px-3 py-3">
+                      <div className="font-semibold text-slate-800">
+                        {line.titleName}
+                        {line.volumeLabel ? ` · ${line.volumeLabel}` : ''}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px] text-slate-400">{line.copyBarcode}</div>
+                    </td>
+                    <td className="px-3 py-3">
+                      <Badge variant={line.conditionGrade === 'A' ? 'success' : 'warning'} size="xs">
+                        {line.conditionGrade}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-3 text-right">{formatVnd(line.listPrice)}</td>
+                    <td className="px-3 py-3 text-right">
+                      {line.discountPct}%
+                      {line.discountAmount > 0 && (
+                        <div className="text-[10px] text-emerald-700">-{formatVnd(line.discountAmount)}</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold text-slate-800">
+                      {formatVnd(line.finalPrice)}
+                    </td>
+                    <td className="px-2 py-3">
+                      {invoice?.status === 'DRAFT' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          aria-label={`Xóa ${line.titleName} ${line.copyBarcode}`}
+                          className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-50"
+                          onClick={() => void handleRemoveLine(line.id)}
+                        >
+                          <Trash2 aria-hidden="true" className="size-4" />
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
-                {visibleLines.length === 0 && <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">Chưa có bản sách. Quét CopyBarcode để bắt đầu.</td></tr>}
+                {activeLines.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
+                      {saleQuery.isFetching
+                        ? 'Đang tải thông tin hóa đơn…'
+                        : 'Chưa có bản sách. Quét CopyBarcode để bắt đầu.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs"><span className="text-slate-500">{lines.length} bản sách · Tổng tiền hàng</span><strong className="text-lg text-slate-900">{formatVnd(subtotal)}</strong></div>
-          {quickPickerPreview && <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">Đã chọn nhanh {quickPickerPreview.selectedVolumes.length} tập · Giá dự kiến {formatVnd(quickPickerPreview.selectedVolumes.length * quickPickerPreview.agreedPricePerVolume)}.</div>}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs">
+            <span className="text-slate-500">{activeLines.length} bản sách · Tổng tiền hàng</span>
+            <strong className="text-lg text-slate-900">{formatVnd(subtotal)}</strong>
+          </div>
+          {quickPickerPreview && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+              Đã chọn nhanh {quickPickerPreview.selectedVolumes.length} tập · Giá dự kiến{' '}
+              {formatVnd(quickPickerPreview.selectedVolumes.length * quickPickerPreview.agreedPricePerVolume)}.
+            </div>
+          )}
         </Card>
-          <Card title="Xem trước hóa đơn" subtitle=""><div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600"><div className="font-bold text-slate-800">NHÀ SÁCH MÂY</div><div>{lines.length} bản sách · {formatVnd(total)}</div><div>Giảm thành viên · -{formatVnd(discount)}</div><div className="border-t border-slate-200 pt-2 font-semibold text-slate-900">Tạm tính · {formatVnd(total)}</div></div></Card>
+
+        <Card title="Xem trước hóa đơn" subtitle="">
+          <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+            <div className="flex items-center justify-between font-bold text-slate-800">
+              <span>NHÀ SÁCH MÂY</span>
+              <span className="font-mono">{invoice?.invoiceNo ?? 'NHÁP'}</span>
+            </div>
+            <div>
+              Khách hàng: <strong className="text-slate-800">{effectiveCustomerName}</strong> (
+              {TIER_LABELS[effectiveTierName]})
+            </div>
+            <div className="flex justify-between">
+              <span>{activeLines.length} bản sách</span>
+              <span>{formatVnd(subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Giảm thành viên ({effectiveDiscountPct}%)</span>
+              <span>-{formatVnd(discount)}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold text-slate-900">
+              <span>{invoice?.status === 'PAID' ? 'Đã thanh toán' : 'Tạm tính'}</span>
+              <span>{formatVnd(total)}</span>
+            </div>
+            {invoice?.status === 'PAID' && lastPayment && (
+              <div className="flex justify-between text-[11px] text-slate-500">
+                <span>Mã giao dịch: {lastPayment.paymentNo}</span>
+                <span>Tiền thừa: {formatVnd(lastPayment.changeAmount)}</span>
+              </div>
+            )}
+          </div>
+        </Card>
       </div>
 
       <div className="space-y-4">
         <Card title="Khách hàng & Thanh toán" bodyClassName="space-y-4">
-          <div className="rounded-xl border border-slate-200 p-3"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className="flex size-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"><UserRound aria-hidden="true" className="size-4" /></span><div><div className="text-sm font-semibold text-slate-900">{customer?.name ?? guestCustomer.name}</div><div className="text-[11px] text-slate-500">{customer?.phone || 'Không bắt buộc số điện thoại'}</div></div></div><Badge variant={customer ? 'brand' : 'neutral'} size="xs">{customer?.tier ?? 'Vãng lai'}</Badge></div><div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="xs" variant="secondary" onClick={() => setCustomer(customer ? null : memberCustomer)} icon={<UserRound aria-hidden="true" className="size-3.5" />}>{customer ? 'Dùng khách vãng lai' : 'Chọn khách hàng'}</Button><span className="self-center text-[11px] text-slate-500">{statusMessage}</span></div></div>
-          <div className="rounded-xl bg-indigo-50/70 p-3 text-xs text-indigo-800"><div className="font-semibold">Tổng thanh toán</div><div className="mt-1 text-2xl font-bold text-indigo-600">{formatVnd(total)}</div>{discount > 0 && <div className="mt-1 text-emerald-700">Đã giảm {formatVnd(discount)} theo hạng thành viên</div>}</div>
-          <PosPaymentPanel total={total} method={paymentMethod} status={paymentStatus} cashReceived={saleFixture.cashReceived} onMethodChange={(method) => { setPaymentMethod(method); setPaymentStatus('idle') }} onComplete={() => { setPaymentStatus(paymentMethod === 'vietqr' ? 'pending' : 'success') }} actionLabel="Thanh toán & In hóa đơn" />
+          <div className="rounded-xl border border-slate-200 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <UserRound aria-hidden="true" className="size-4" />
+                </span>
+                <div>
+                  <div className="text-sm font-semibold text-slate-900">{effectiveCustomerName}</div>
+                  <div className="text-[11px] text-slate-500">{effectiveCustomerPhone}</div>
+                </div>
+              </div>
+              <Badge variant={isWalkIn ? 'neutral' : 'brand'} size="xs">
+                {isWalkIn ? 'Vãng lai' : TIER_LABELS[effectiveTierName]}
+              </Badge>
+            </div>
+
+            {isDraftEditable && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  disabled={isBusy}
+                  onClick={() => setIsCustomerPickerOpen((open) => !open)}
+                  icon={<UserRound aria-hidden="true" className="size-3.5" />}
+                >
+                  {isCustomerPickerOpen ? 'Đóng tìm khách' : 'Chọn khách hàng'}
+                </Button>
+                {!isWalkIn && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={isBusy}
+                    onClick={() => void handleSelectCustomer(null)}
+                  >
+                    Dùng khách vãng lai
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <div className="mt-2 text-[11px] text-slate-500">{statusMessage}</div>
+
+            {isCustomerPickerOpen && isDraftEditable && (
+              <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                <TextField
+                  label="Tìm khách hàng (tên hoặc SĐT)"
+                  value={customerSearch}
+                  onChange={(event) => setCustomerSearch(event.target.value)}
+                  placeholder="Nhập SĐT hoặc họ tên…"
+                  suffix={<Search aria-hidden="true" className="size-4 text-slate-400" />}
+                />
+                <div className="max-h-48 space-y-1 overflow-y-auto">
+                  {customerSearchQuery.isPending && (
+                    <div className="px-2 py-2 text-xs text-slate-500">Đang tìm khách hàng…</div>
+                  )}
+                  {(customerSearchQuery.data?.items ?? []).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleSelectCustomer(item)}
+                      className="flex w-full items-center justify-between rounded-lg border border-slate-100 px-2.5 py-2 text-left text-xs hover:border-indigo-200 hover:bg-indigo-50/70"
+                    >
+                      <span>
+                        <strong className="block text-slate-800">{item.fullName}</strong>
+                        <span className="text-[11px] text-slate-500">{item.phone}</span>
+                      </span>
+                      <Badge variant="brand" size="xs">
+                        {TIER_LABELS[item.tierName as MembershipTierName] ?? item.tierName}
+                      </Badge>
+                    </button>
+                  ))}
+                  {!customerSearchQuery.isPending && (customerSearchQuery.data?.items.length ?? 0) === 0 && (
+                    <div className="px-2 py-2 text-xs text-slate-500">Không tìm thấy khách hàng phù hợp.</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl bg-indigo-50/70 p-3 text-xs text-indigo-800">
+            <div className="font-semibold">Tổng thanh toán</div>
+            <div className="mt-1 text-2xl font-bold text-indigo-600">{formatVnd(total)}</div>
+            {discount > 0 && (
+              <div className="mt-1 text-emerald-700">
+                Đã giảm {formatVnd(discount)} theo hạng thành viên
+              </div>
+            )}
+          </div>
+
+          <PosPaymentPanel
+            total={total}
+            method={paymentMethod}
+            status={paymentStatus}
+            cashReceived={displayedCashReceived}
+            onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
+            loading={completeSaleMutation.isPending}
+            disabled={Boolean(paymentDisabledReason)}
+            disabledReason={paymentDisabledReason}
+            onMethodChange={(method) => setPaymentMethod(method)}
+            onComplete={() => void handleCompleteCashSale()}
+            actionLabel="Thanh toán & In hóa đơn"
+          />
         </Card>
       </div>
+
+      {isCancelDialogOpen && (
+        <ConfirmationDialog
+          title="Hủy hóa đơn bán nháp"
+          message="Hóa đơn sẽ chuyển sang trạng thái đã hủy và toàn bộ bản sách đang giữ sẽ được giải phóng ngay."
+          error={cancelError}
+          onClose={() => setIsCancelDialogOpen(false)}
+          actions={
+            <div className="space-y-3">
+              <TextField
+                label="Lý do hủy (tùy chọn)"
+                maxLength={500}
+                value={cancelReason}
+                onChange={(event) => setCancelReason(event.target.value)}
+                placeholder="VD: Khách đổi ý không mua…"
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setIsCancelDialogOpen(false)}>
+                  Đóng
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={cancelSaleMutation.isPending}
+                  onClick={() => void handleConfirmCancel()}
+                >
+                  Xác nhận hủy
+                </Button>
+              </div>
+            </div>
+          }
+        />
+      )}
     </div>
   )
 }
