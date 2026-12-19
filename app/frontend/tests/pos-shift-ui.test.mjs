@@ -38,9 +38,9 @@ test('cash shift contains the operational states and summary', () => {
   assert.match(source, /Admin xử lý|Admin duyệt/)
 })
 
-test('POS shift UI stays local and does not introduce data access layers', () => {
+test('POS shift UI uses the live cash session data layer', () => {
   const source = featureFiles.map(readFeatureFile).join('\n')
-  assert.doesNotMatch(source, /\.service|\.hook|axios|@tanstack\/react-query|fetch\(/)
+  assert.match(source, /useCurrentCashSessionQuery|useCashSessionEntriesQuery/)
 })
 
 test('POS workspace exposes a permission-aware shift navigation action', () => {
@@ -53,7 +53,7 @@ test('POS workspace exposes a permission-aware shift navigation action', () => {
 test('POS shift page exposes the POS breadcrumb and back action', () => {
   const pageSource = readFeatureFile(['features', 'pos', 'pages', 'PosShiftPage.tsx'])
   assert.match(pageSource, /label: 'Quầy giao dịch', to: posPaths\.root/)
-  assert.match(pageSource, /label: 'Ca làm việc & Két lương'/)
+  assert.match(pageSource, /Ca làm việc & Két tiền mặt/)
   assert.match(pageSource, /navigate\(posPaths\.root\)/)
   assert.match(pageSource, /ArrowLeft/)
   assert.match(pageSource, /pageTitle=\{<span className="flex flex-col items-start gap-1"><Button/)

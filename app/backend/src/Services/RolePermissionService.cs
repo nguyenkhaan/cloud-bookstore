@@ -67,7 +67,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["HrShifts"] = "Bản ghi ca", ["HrAttendance"] = "Chấm công",
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
-            ["Sales"] = "Bán hàng tại quầy"
+            ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt"
         };
         var result = new List<RbacMatrixItemDto>();
         foreach (var controller in typeof(RolePermissionService).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t)))
@@ -100,6 +100,10 @@ public sealed class RolePermissionService(AppDbContext db)
                     "UpdateSaleCustomer" => "khách hàng hóa đơn", "AddSaleLine" => "quét bản sách",
                     "RemoveSaleLine" => "bỏ dòng hóa đơn", "CancelSale" => "hủy hóa đơn",
                     "QuoteSale" => "tính giá hóa đơn", "CompleteSale" => "hoàn tất thanh toán",
+                    "GetCurrent" => "ca két hiện tại", "Open" => "mở ca két", "Close" => "đóng ca két",
+                    "GetEntries" => "sổ quỹ", "CreateAdjustment" => "đề nghị điều chỉnh két",
+                    "ListAdjustments" => "điều chỉnh két", "DecideAdjustment" => "duyệt điều chỉnh két",
+                    "DecideVariance" => "duyệt chênh lệch ca két",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
                         var t when t.Contains("image") => "ảnh", var t when t.Contains("status") => "trạng thái",

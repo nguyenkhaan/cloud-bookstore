@@ -4,13 +4,14 @@ import type { CashDenomination } from '../pos-shift.type'
 type CashCountPanelProps = {
   denominations: CashDenomination[]
   readOnly?: boolean
+  countedTotal?: number
   onChange: (denomination: number, noteCount: number) => void
 }
 
 const formatVnd = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amount)}đ`
 
-export function CashCountPanel({ denominations, readOnly = false, onChange }: CashCountPanelProps) {
-  const total = denominations.reduce((sum, row) => sum + row.denomination * row.noteCount, 0)
+export function CashCountPanel({ denominations, readOnly = false, countedTotal, onChange }: CashCountPanelProps) {
+  const total = countedTotal ?? denominations.reduce((sum, row) => sum + row.denomination * row.noteCount, 0)
 
   return (
     <Card
@@ -33,18 +34,19 @@ export function CashCountPanel({ denominations, readOnly = false, onChange }: Ca
                 <th className="px-3 py-2.5 font-semibold text-slate-800">{formatVnd(row.denomination)}</th>
                 <td className="px-3 py-2.5">
                   <label className="sr-only" htmlFor={`cash-${row.denomination}`}>Số tờ mệnh giá {formatVnd(row.denomination)}</label>
-                  <input
+                  {readOnly ? <span className="text-slate-500">-</span> : <input
                     aria-label={`Số tờ mệnh giá ${formatVnd(row.denomination)}`}
                     className="h-9 w-20 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 outline-none transition focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15 disabled:bg-slate-50 disabled:text-slate-400"
                     disabled={readOnly}
                     id={`cash-${row.denomination}`}
                     min="0"
-                    onChange={(event) => onChange(row.denomination, Math.max(0, Number(event.target.value) || 0))}
+                    onChange={(event) => onChange(row.denomination, Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+                    step="1"
                     type="number"
                     value={row.noteCount}
-                  />
+                  />}
                 </td>
-                <td className="px-3 py-2.5 text-right text-slate-500">{formatVnd(row.denomination * row.noteCount)}</td>
+                <td className="px-3 py-2.5 text-right text-slate-500">{readOnly ? '-' : formatVnd(row.denomination * row.noteCount)}</td>
               </tr>
             ))}
           </tbody>

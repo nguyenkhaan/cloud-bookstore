@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
+import { useCurrentCashSessionQuery } from '../cash-session.hook'
 import { ExternalLink, RotateCcw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
@@ -50,6 +51,7 @@ export default function PosWorkspacePage() {
     resolveEffectiveScreenAccess('posShift', role, permissions.permissionCodes, permissionStatus),
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
+  const cashSessionQuery = useCurrentCashSessionQuery(canOpenShift)
 
   const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
 
@@ -85,7 +87,9 @@ export default function PosWorkspacePage() {
         <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span>Ca đang mở · 08:00 · 18/10/2026</span>
+              {canOpenShift && <button type="button" className="min-h-11 text-left font-semibold text-indigo-700 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={() => navigate(posPaths.shift)}>
+                {cashSessionQuery.isPending ? 'Đang tải ca két...' : cashSessionQuery.isError ? 'Không tải được ca két' : cashSessionQuery.data?.session ? `${cashSessionQuery.data.session.status === 'OPEN' ? 'Ca đang mở' : 'Ca chờ duyệt chênh lệch'} · ${cashSessionQuery.data.session.sessionCode}` : 'Chưa mở ca két'}
+              </button>}
             </div>
             <p className="mt-2 text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
           </div>

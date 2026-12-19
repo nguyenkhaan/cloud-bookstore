@@ -336,6 +336,7 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
 
     public async Task<PayrollPeriodDetailDto> PayoutAsync(Guid actorId, string periodKey, BatchPayoutRequest request, AuditLogContext context, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
         var (_, _, key) = PayrollHelper.ParsePeriodKey(periodKey);
         if (!Enum.IsDefined(request.Method)) throw new BadRequestException("Phương thức chi trả không hợp lệ.");
         var employeeIds = (request.EmployeeIds ?? []).Distinct().ToArray();
@@ -373,6 +374,14 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
             ? await dbContext.CashSessions.AsNoTracking().Where(session => session.Status == CashSessionStatus.OPEN)
                 .Select(session => (Guid?)session.Id).FirstOrDefaultAsync(cancellationToken)
             : null;
+
+        if (cashSessionId.HasValue)
+        {
+            var cashSession = await CashSessionBalanceHelper.LockAsync(dbContext, cashSessionId.Value, cancellationToken);
+            if (cashSession?.Status != CashSessionStatus.OPEN) throw new ConflictException("Ca két không còn mở.");
+            var balance = await CashSessionBalanceHelper.CalculateAsync(dbContext, cashSession, cancellationToken);
+            CashSessionBalanceHelper.EnsureSufficientBalance(balance.TheoreticalBalance, selected.Sum(entry => Math.Max(0, entry.NetPay)));
+        }
 
         var batch = new PayrollPayoutBatchModel
         {
@@ -430,6 +439,7 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
             throw new ConflictException("Khoản chi này vừa được ghi nhận bởi người khác. Vui lòng tải lại bảng lương.");
         }
 
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return await GetPeriodAsync(key, new PayrollPeriodQuery(), cancellationToken);
     }
 

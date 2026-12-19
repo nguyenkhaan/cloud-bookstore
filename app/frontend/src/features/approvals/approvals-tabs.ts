@@ -1,4 +1,5 @@
 import type { ApprovalTabKey } from './approvals.type'
+import { CASH_SESSION_APPROVAL_SCREEN } from './approvals.type'
 import { normalizeRoleCode } from '@/features/auth/role'
 import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
 import type { AppRole } from '@/features/auth/role'
@@ -15,6 +16,7 @@ export const APPROVAL_TABS: readonly ApprovalTabDefinition[] = [
   { key: 'damage-penalty', label: 'Phạt hư hỏng', screenId: 'approvalsRequests' },
   { key: 'inventory-adjustment', label: 'Điều chỉnh kho', screenId: 'approvalsInventoryAdjustment' },
   { key: 'disposal-reversal', label: 'Xuất hủy / Đảo hóa đơn', screenId: 'approvalsRequests' },
+  { key: 'cash-sessions', label: 'Ca két & Chênh lệch', screenId: CASH_SESSION_APPROVAL_SCREEN },
 ]
 
 export function getVisibleApprovalTabs(

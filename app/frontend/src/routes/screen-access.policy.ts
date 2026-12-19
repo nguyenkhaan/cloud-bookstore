@@ -161,10 +161,14 @@ export const SCREEN_POLICIES = {
 
   approvals: policy('/approvals', access('U', 'U', 'U'), {
     navId: 'approvals',
-    children: ['approvalsRequests', 'approvalsInventoryAdjustment'],
+    children: ['approvalsRequests', 'approvalsInventoryAdjustment', 'approvalsCashSessions'],
     dataScope: 'OWN_REQUESTS',
   }),
   approvalsRequests: policy('/approvals', access('U', 'U', 'U'), { navId: 'approvals.requests' }),
+  approvalsCashSessions: policy('/approvals', access('U', 'U', 'N'), {
+    navId: 'approvals.cash-sessions',
+    maximumAccessByRole: { INVENTORY_MANAGER: 'N' },
+  }),
   approvalsInventoryAdjustment: policy('/approvals', access('N', 'U', 'U'), {
     navId: 'approvals.inventory-adjustment',
     dataScope: 'OWN_REQUESTS',

@@ -1,47 +1,44 @@
-import { Button, Card } from '@/components/common'
-import type { CashLedgerEntry } from '../pos-shift.type'
+import { Badge, Button, Card, SelectBox } from '@/components/common'
+import type { CashEntriesQuery, CashEntry } from '../cash-session.service'
 
 type CashLedgerTableProps = {
-  entries: CashLedgerEntry[]
-  onToggleEmpty: () => void
+  entries: readonly CashEntry[]
+  query: CashEntriesQuery
+  totalItems: number
+  isPending: boolean
+  error?: string
+  onQueryChange: (query: CashEntriesQuery) => void
+  onRetry: () => void
 }
 
-const formatVnd = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amount)}đ`
+const formatVnd = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + 'đ'
+const statusLabels: Record<string, string> = { SUCCEEDED: 'Thành công', PENDING_APPROVAL: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối' }
 
-export function CashLedgerTable({ entries, onToggleEmpty }: CashLedgerTableProps) {
+export function CashLedgerTable({ entries, query, totalItems, isPending, error, onQueryChange, onRetry }: CashLedgerTableProps) {
+  const page = query.page ?? 1
+  const pageSize = query.pageSize ?? 10
   return (
-    <Card
-      action={<Button aria-label="Chuyển trạng thái sổ quỹ rỗng" onClick={onToggleEmpty} size="xs" variant="ghost">{entries.length ? 'Sổ quỹ rỗng' : 'Hiện giao dịch mẫu'}</Button>}
-      padding="lg"
-      title="Sổ quỹ ca làm việc"
-    >
-      {entries.length === 0 ? (
-        <div className="flex min-h-50 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
-          <p className="text-sm font-semibold text-slate-800">Sổ quỹ đang rỗng</p>
-          <p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">Chưa có giao dịch trong ca. Summary và tiền kiểm đếm vẫn được giữ để đối soát.</p>
-        </div>
+    <Card padding="lg" title="Sổ quỹ ca làm việc">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <SelectBox label="Chiều thu chi" value={query.direction ?? ''} onChange={(value) => onQueryChange({ ...query, page: 1, direction: value === 'IN' || value === 'OUT' ? value : undefined })} options={[{ value: '', label: 'Tất cả' }, { value: 'IN', label: 'Thu' }, { value: 'OUT', label: 'Chi' }]} />
+        <SelectBox label="Loại bút toán" value={query.entryType ?? ''} onChange={(value) => onQueryChange({ ...query, page: 1, entryType: value === 'PAYMENT' || value === 'ADJUSTMENT' ? value : undefined })} options={[{ value: '', label: 'Tất cả' }, { value: 'PAYMENT', label: 'Thanh toán' }, { value: 'ADJUSTMENT', label: 'Điều chỉnh' }]} />
+      </div>
+      {error ? <div role="alert" className="text-sm text-rose-700">{error} <Button variant="secondary" onClick={onRetry}>Thử lại</Button></div> : isPending ? <p role="status" className="py-8 text-sm text-slate-600">Đang tải sổ quỹ...</p> : entries.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center"><p className="text-sm font-semibold text-slate-800">Sổ quỹ đang rỗng</p><p className="mt-1 text-xs text-slate-600">Chưa có bút toán phù hợp bộ lọc.</p></div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-100 text-left text-xs">
-            <thead className="bg-indigo-50 text-[11px] font-semibold text-slate-500">
-              <tr>
-                <th className="rounded-l-lg px-3 py-2.5">Giao dịch gần nhất</th>
-                <th className="px-3 py-2.5 text-right">Thu</th>
-                <th className="rounded-r-lg px-3 py-2.5 text-right">Chi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {entries.map((entry) => (
-                <tr key={entry.id}>
-                  <th className="px-3 py-3 font-semibold text-slate-800">{entry.time} · {entry.reference}</th>
-                  <td className="px-3 py-3 text-right text-emerald-600">{entry.kind === 'income' ? `+ ${formatVnd(entry.amount)}` : '—'}</td>
-                  <td className="px-3 py-3 text-right text-rose-600">{entry.kind === 'expense' ? `− ${formatVnd(entry.amount)}` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
+          <table className="w-full min-w-140 text-left text-xs">
+            <thead className="bg-indigo-50 text-slate-600"><tr><th className="px-3 py-3">Giao dịch</th><th className="px-3 py-3">Người thực hiện</th><th className="px-3 py-3">Trạng thái</th><th className="px-3 py-3 text-right">Số tiền</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{entries.map((entry) => <tr key={entry.id}>
+              <td className="px-3 py-3"><p className="font-semibold text-slate-900">{entry.referenceNo}</p><p className="mt-1 text-slate-600">{new Date(entry.occurredAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>{entry.note && <p className="mt-1 max-w-60 whitespace-normal wrap-break-word text-slate-600">{entry.note}</p>}</td>
+              <td className="px-3 py-3 text-slate-700">{entry.actorName}</td>
+              <td className="px-3 py-3"><Badge variant={entry.status === 'PENDING_APPROVAL' ? 'warning' : entry.status === 'REJECTED' ? 'danger' : 'success'}>{statusLabels[entry.status] ?? entry.status}</Badge>{entry.isPostClose && <p className="mt-1 text-slate-600">Sau đóng ca</p>}{!entry.affectsBalance && <p className="mt-1 text-slate-600">Không đổi tiền lý thuyết</p>}</td>
+              <td className={entry.direction === 'IN' ? 'px-3 py-3 text-right font-semibold text-emerald-700' : 'px-3 py-3 text-right font-semibold text-rose-700'}>{entry.direction === 'IN' ? '+' : '-'} {formatVnd(entry.amount)}</td>
+            </tr>)}</tbody>
           </table>
         </div>
       )}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600"><span>Trang {page} · {totalItems} bút toán</span><div className="flex gap-2"><Button variant="secondary" disabled={page <= 1 || isPending} onClick={() => onQueryChange({ ...query, page: page - 1 })}>Trước</Button><Button variant="secondary" disabled={page * pageSize >= totalItems || isPending} onClick={() => onQueryChange({ ...query, page: page + 1 })}>Sau</Button></div></div>
     </Card>
   )
 }
