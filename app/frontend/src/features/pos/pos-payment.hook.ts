@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { cashSessionKeys } from './cash-session.hook'
 import { createPayment, generateVietQr, getPayment, getPaymentReconciliations, resolvePaymentReconciliation } from './pos-payment.service'
 import type { PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
 
@@ -20,7 +21,13 @@ export function usePaymentDetailQuery(id: string | null, enabled = true) {
 
 export function useCreatePaymentMutation() {
   const client = useQueryClient()
-  return useMutation({ mutationFn: createPayment, onSuccess: (payment) => client.setQueryData(paymentKeys.detail(payment.id), payment) })
+  return useMutation({
+    mutationFn: createPayment,
+    onSuccess: (payment) => {
+      client.setQueryData(paymentKeys.detail(payment.id), payment)
+      if (payment.method === 'CASH') void client.invalidateQueries({ queryKey: cashSessionKeys.all })
+    },
+  })
 }
 
 export function useGenerateVietQrMutation() {
@@ -49,6 +56,9 @@ export function useResolvePaymentReconciliationMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ eventId, action, reason, targetPaymentId }: { eventId: string; action: 'APPROVE_AND_SETTLE' | 'MARK_RESOLVED' | 'IGNORE'; reason: string; targetPaymentId?: string }) => resolvePaymentReconciliation(eventId, { action, reason, targetPaymentId }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: paymentKeys.reconciliations() }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: paymentKeys.reconciliations() })
+      void client.invalidateQueries({ queryKey: ['payments'] })
+    },
   })
 }

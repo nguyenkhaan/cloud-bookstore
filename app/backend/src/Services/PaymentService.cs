@@ -114,9 +114,7 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         var session = await SaleInvoiceHelper.LockCashSessionAsync(db, sessionId, ct)
             ?? throw new ConflictException("Không có ca két đang mở.");
         if (session.Status != CashSessionStatus.OPEN) throw new ConflictException("Ca két không còn mở.");
-        var cashIn = await db.Payments.Where(payment => payment.CashSessionId == session.Id && payment.Method == PaymentMethod.CASH && payment.Direction == PaymentDirection.IN && payment.Status == PaymentStatus.SUCCEEDED).SumAsync(payment => (long?)payment.Amount, ct) ?? 0;
-        var cashOut = await db.Payments.Where(payment => payment.CashSessionId == session.Id && payment.Method == PaymentMethod.CASH && payment.Direction == PaymentDirection.OUT && payment.Status == PaymentStatus.SUCCEEDED).SumAsync(payment => (long?)payment.Amount, ct) ?? 0;
-        var balance = session.OpeningBalance + cashIn - cashOut;
+        var balance = (await CashSessionBalanceHelper.CalculateAsync(db, session, ct)).TheoreticalBalance;
         if (requestedAmount > balance) throw new ConflictException($"Số dư két hiện tại ({balance:N0} VNĐ) không đủ để chi {requestedAmount:N0} VNĐ.");
         var now = clock.GetUtcNow().UtcDateTime;
         var payment = new PaymentModel

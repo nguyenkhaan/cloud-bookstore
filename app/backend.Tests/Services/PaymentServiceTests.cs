@@ -270,6 +270,58 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Cash_payout_balance_includes_approved_cash_session_adjustments_only()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var work = new EmployeeWorkRecordModel { EmployeeId = fixture.Ids.EmployeeId };
+        fixture.Db.EmployeeWorkRecords.Add(work);
+        fixture.Db.CashSessionAdjustments.AddRange(
+            new CashSessionAdjustmentModel
+            {
+                AdjustmentNo = "CA-000001",
+                CashSessionId = fixture.Ids.CashSessionId,
+                Direction = CashAdjustmentDirection.IN,
+                Amount = 200_000,
+                Reason = "Nạp thêm quỹ đầu ca",
+                Status = CashAdjustmentStatus.APPROVED,
+                RequestedBy = fixture.Ids.EmployeeId,
+                ReviewedBy = Guid.NewGuid(),
+                ReviewedAt = fixture.Clock.GetUtcNow().UtcDateTime
+            },
+            new CashSessionAdjustmentModel
+            {
+                AdjustmentNo = "CA-000002",
+                CashSessionId = fixture.Ids.CashSessionId,
+                Direction = CashAdjustmentDirection.OUT,
+                Amount = 50_000,
+                Reason = "Chi rút được duyệt",
+                Status = CashAdjustmentStatus.APPROVED,
+                RequestedBy = fixture.Ids.EmployeeId,
+                ReviewedBy = Guid.NewGuid(),
+                ReviewedAt = fixture.Clock.GetUtcNow().UtcDateTime
+            },
+            new CashSessionAdjustmentModel
+            {
+                AdjustmentNo = "CA-000003",
+                CashSessionId = fixture.Ids.CashSessionId,
+                Direction = CashAdjustmentDirection.IN,
+                Amount = 1_000_000,
+                Reason = "Chờ duyệt không được cộng vào số dư",
+                Status = CashAdjustmentStatus.PENDING_APPROVAL,
+                RequestedBy = fixture.Ids.EmployeeId
+            });
+        await fixture.Db.SaveChangesAsync();
+
+        // Opening 500_000 + 200_000 (approved IN) - 50_000 (approved OUT) = 650_000
+        var over = new CreatePaymentRequest("payout-over", PaymentDirection.OUT, PaymentType.PAYROLL, PaymentMethod.CASH, 650_001, null, WorkRecordId: work.Id);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Payments.CreatePaymentAsync(over, default));
+
+        var exact = await fixture.Payments.CreatePaymentAsync(over with { IdempotencyKey = "payout-exact", Amount = 650_000 }, default);
+        Assert.Equal(PaymentStatus.SUCCEEDED, exact.Payment.Status);
+        Assert.Equal(650_000, exact.Payment.Amount);
+    }
+
+    [Fact]
     public async Task Get_lazily_expires_pending_qr_without_settling_invoice()
     {
         await using var fixture = await PaymentFixture.CreateAsync();
