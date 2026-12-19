@@ -171,7 +171,8 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         var reference = $"CB{now:yyMMdd}{Guid.NewGuid():N}"[..16].ToUpperInvariant();
         var details = VietQrPayloadBuilder.Build(config.BankName, config.AccountNo, config.AccountHolder, payment.Amount, reference);
         payment.QrReference = reference;
-        payment.QrExpiresAt = now.AddMinutes(Math.Clamp(config.ExpireMinutes, (short)5, (short)60));
+        var expiresAt = now.AddMinutes(Math.Clamp(config.ExpireMinutes, (short)5, (short)60));
+        payment.QrExpiresAt = new DateTime(expiresAt.Ticks - expiresAt.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
         payment.Status = PaymentStatus.PENDING;
         await db.SaveChangesAsync(ct);
         await AddAuditAsync("PAYMENT_VIETQR_GENERATED", payment.Id, new { payment.PaymentNo, payment.Amount, reference }, "Tạo mã VietQR", ResolveActorId(), ct);
@@ -243,7 +244,10 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
 
     public async Task<IReadOnlyList<PaymentReconciliationItemResponse>> GetReconciliationsAsync(string? status, CancellationToken ct)
     {
-        var query = db.PaymentWebhookEvents.AsNoTracking().AsQueryable();
+        var query = db.PaymentWebhookEvents.AsNoTracking().Where(item =>
+            item.ReconciliationStatus == PaymentReconciliationStatus.PENDING ||
+            item.ReconciliationStatus == PaymentReconciliationStatus.RESOLVED ||
+            item.ReconciliationStatus == PaymentReconciliationStatus.IGNORED);
         if (Enum.TryParse<PaymentReconciliationStatus>(status, true, out var parsed)) query = query.Where(item => item.ReconciliationStatus == parsed);
         return await query.OrderByDescending(item => item.ReceivedAt).Select(item => new PaymentReconciliationItemResponse(
             item.Id, item.Provider, item.ExternalEventId, item.ReceivedAt, item.Amount, item.AccountNo, item.BankReference,

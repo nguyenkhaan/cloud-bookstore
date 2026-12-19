@@ -251,6 +251,24 @@ public sealed class PaymentServiceTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(1_234_567)]
+    public async Task Vietqr_expiry_uses_postgresql_precision_for_identical_retry_responses(long fractionalTicks)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        fixture.Clock.Advance(TimeSpan.FromTicks(fractionalTicks));
+        var pending = await fixture.PendingAsync(false);
+        var first = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
+        Assert.Equal(0, first.QrExpiresAt.Ticks % TimeSpan.TicksPerMicrosecond);
+        var expected = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(15);
+        Assert.InRange(expected.Ticks - first.QrExpiresAt.Ticks, 0, TimeSpan.TicksPerMicrosecond - 1);
+        fixture.Db.ChangeTracker.Clear();
+        var retry = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(retry));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Vietqr_regenerates_on_force_or_expiry(bool force)

@@ -185,6 +185,40 @@ public sealed class PaymentWebhookTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("PENDING")]
+    [InlineData("RESOLVED")]
+    [InlineData("IGNORED")]
+    public async Task Reconciliation_queue_excludes_matched_and_outbound_events(string? status)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var pending = await fixture.PendingAsync();
+        var request = Event(pending);
+        await fixture.Payments.ProcessWebhookAsync("sepay", request with { ExternalEventId = "outbound", TransferType = "out" }, default);
+        var retained = new Dictionary<Guid, string>();
+        foreach (var resolution in new[] { PaymentReconciliationAction.MARK_RESOLVED, PaymentReconciliationAction.IGNORE })
+        {
+            var mismatch = await fixture.Payments.ProcessWebhookAsync("sepay", request with { ExternalEventId = resolution.ToString(), Amount = pending.Amount - 1 }, default);
+            var resolved = await fixture.Payments.ResolveReconciliationAsync(mismatch.EventId, new(resolution, "Queue filtering verification"), default);
+            retained.Add(resolved.EventId, resolved.Status!);
+        }
+        var unresolved = await fixture.Payments.ProcessWebhookAsync("sepay", request with { ExternalEventId = "unresolved", Amount = pending.Amount + 1 }, default);
+        retained.Add(unresolved.EventId, "PENDING");
+        await fixture.Payments.ProcessWebhookAsync("sepay", request with { ExternalEventId = "matched" }, default);
+        fixture.Db.ChangeTracker.Clear();
+        var queue = await fixture.Payments.GetReconciliationsAsync(status, default);
+        Assert.Equal(status is null ? 3 : 1, queue.Count);
+        foreach (var item in queue)
+        {
+            Assert.True(retained.ContainsKey(item.EventId));
+            Assert.Equal(retained[item.EventId], item.Status);
+            if (status is not null) Assert.Equal(status, item.Status);
+        }
+        Assert.Equal(5, await fixture.Db.PaymentWebhookEvents.CountAsync());
+        Assert.Equal(2, await fixture.Db.PaymentWebhookEvents.CountAsync(item => item.ReconciliationStatus == null));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     public async Task Reconciliation_requires_a_reason_without_mutating_event(string reason)

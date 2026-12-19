@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, SelectBox, TextField } from '@/components/common'
 import { usePaymentReconciliationsQuery, useResolvePaymentReconciliationMutation } from '../pos-payment.hook'
@@ -22,16 +22,52 @@ export function PaymentReconciliationDrawer({ open, onClose }: { open: boolean; 
   const [reason, setReason] = useState('')
   const [action, setAction] = useState<'APPROVE_AND_SETTLE' | 'MARK_RESOLVED' | 'IGNORE'>('MARK_RESOLVED')
   const [targetPaymentId, setTargetPaymentId] = useState('')
+  const dialogRef = useRef<HTMLElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const close = useEffectEvent(onClose)
   const queue = usePaymentReconciliationsQuery(open)
   const resolve = useResolvePaymentReconciliationMutation()
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!open || !dialog) return
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    closeButtonRef.current?.focus()
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        close()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]'))
+        .filter((element) => element.tabIndex >= 0 && !element.matches(':disabled, [inert], [aria-hidden="true"]') && element.getClientRects().length > 0)
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!first) {
+        event.preventDefault()
+        dialog.focus()
+      } else if (!dialog.contains(document.activeElement) || (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [open])
+
   if (!open) return null
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <aside className="fixed inset-y-0 right-0 flex h-full w-full max-w-xl flex-col bg-white shadow-xl" role="dialog" aria-modal="true" aria-labelledby="payment-reconciliation-title">
+      <aside ref={dialogRef} tabIndex={-1} className="fixed inset-y-0 right-0 flex h-full w-full max-w-xl flex-col bg-white shadow-xl" role="dialog" aria-modal="true" aria-labelledby="payment-reconciliation-title">
         <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 id="payment-reconciliation-title" className="text-lg font-bold text-slate-900">Đối soát VietQR</h2>
-          <Button type="button" variant="secondary" onClick={onClose}>Đóng</Button>
+          <Button ref={closeButtonRef} type="button" variant="secondary" onClick={onClose}>Đóng</Button>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
           {queue.isPending && <p role="status">Đang tải sự kiện đối soát…</p>}
