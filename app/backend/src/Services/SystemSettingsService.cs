@@ -259,6 +259,9 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
     public async Task<IntegrationsConfigDto> GetIntegrationsAsync(CancellationToken cancellationToken = default)
         => MaskSecrets(await ReadIntegrationsAsync(cancellationToken));
 
+    public async Task<VietQrIntegrationDto> GetVietQrConfigInternalAsync(CancellationToken cancellationToken = default)
+        => (await ReadIntegrationsAsync(cancellationToken)).VietQr;
+
     private async Task<IntegrationsConfigDto> ReadIntegrationsAsync(CancellationToken cancellationToken)
     {
         var setting = await dbContext.SystemSettings

@@ -7720,6 +7720,269 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePaymentRequest"];
+                    "text/json": components["schemas"]["CreatePaymentRequest"];
+                    "application/*+json": components["schemas"]["CreatePaymentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}/vietqr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["GenerateVietQrRequest"];
+                    "text/json": null | components["schemas"]["GenerateVietQrRequest"];
+                    "application/*+json": null | components["schemas"]["GenerateVietQrRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["VietQrResponse"];
+                        "application/json": components["schemas"]["VietQrResponse"];
+                        "text/json": components["schemas"]["VietQrResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/reconciliations/{eventId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    eventId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                    "text/json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                    "application/*+json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentReconciliationItemResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationItemResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationItemResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payment-webhooks/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    provider: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentWebhookAckResponse"];
+                        "application/json": components["schemas"]["PaymentWebhookAckResponse"];
+                        "text/json": components["schemas"]["PaymentWebhookAckResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/overview": {
         parameters: {
             query?: never;
@@ -10903,6 +11166,27 @@ export interface components {
             checkCode?: null | string;
             checkNote?: null | string;
         };
+        CreatePaymentRequest: {
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            amount: null | number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: uuid */
+            saleInvoiceId?: null | string;
+            /** Format: uuid */
+            rentalSlipId?: null | string;
+            /** Format: uuid */
+            returnId?: null | string;
+            /** Format: uuid */
+            stockReceiptId?: null | string;
+            /** Format: uuid */
+            workRecordId?: null | string;
+            note?: null | string;
+        };
         CreatePayrollAdjustmentRequest: {
             /** Format: uuid */
             employeeId: string;
@@ -11658,6 +11942,10 @@ export interface components {
         ForgotPasswordRequest: {
             email: string;
         };
+        GenerateVietQrRequest: {
+            /** @default false */
+            forceRegenerate: boolean;
+        };
         HrRequestDto: {
             /** Format: uuid */
             id: string;
@@ -12349,10 +12637,139 @@ export interface components {
             deduction: number;
             note?: null | string;
         };
+        PaymentDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: int64 */
+            changeAmount: number;
+            /** Format: uuid */
+            cashSessionId: null | string;
+            /** Format: uuid */
+            saleInvoiceId: null | string;
+            /** Format: uuid */
+            rentalSlipId: null | string;
+            /** Format: uuid */
+            returnId: null | string;
+            /** Format: uuid */
+            stockReceiptId: null | string;
+            /** Format: uuid */
+            workRecordId: null | string;
+            qrReference: null | string;
+            qrPayload: null | string;
+            qrImageUrl: null | string;
+            /** Format: date-time */
+            qrExpiresAt: null | string;
+            bankName: null | string;
+            bankBin: null | string;
+            accountNo: null | string;
+            accountHolder: null | string;
+            bankReference: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+            isExpired: boolean;
+            hasReconciliationIssue: boolean;
+            reconciliationReason: null | string;
+            sourceSummary: null | components["schemas"]["PaymentSourceSummaryDto"];
+        };
+        /** @enum {unknown} */
+        PaymentDirection: "IN" | "OUT";
         /** @enum {unknown} */
         PaymentMethod: "CASH" | "BANK_TRANSFER";
         /** @enum {unknown} */
+        PaymentReconciliationAction: "APPROVE_AND_SETTLE" | "MARK_RESOLVED" | "IGNORE";
+        PaymentReconciliationItemResponse: {
+            /** Format: uuid */
+            eventId: string;
+            provider: string;
+            externalEventId: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: int64 */
+            amount: number;
+            accountNo: null | string;
+            bankReference: null | string;
+            transferContent: null | string;
+            extractedQrReference: null | string;
+            /** Format: uuid */
+            paymentId: null | string;
+            paymentNo: null | string;
+            mismatchReason: null | string;
+            status: null | string;
+            /** Format: uuid */
+            resolvedBy: null | string;
+            /** Format: date-time */
+            resolvedAt: null | string;
+            resolutionNote: null | string;
+        };
+        PaymentReconciliationPageResponse: {
+            items: components["schemas"]["PaymentReconciliationItemResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pendingCount: number;
+        };
+        PaymentSourceLineDto: {
+            /** Format: uuid */
+            id: string;
+            copyBarcode: string;
+            titleName: string;
+            /** Format: int64 */
+            listPrice: number;
+            /** Format: double */
+            discountPct: number;
+            /** Format: int64 */
+            discountAmount: number;
+            /** Format: int64 */
+            finalPrice: number;
+        };
+        PaymentSourceSummaryDto: {
+            sourceType: components["schemas"]["PaymentType"];
+            /** Format: uuid */
+            sourceId: string;
+            sourceCode: null | string;
+            sourceStatus: string;
+            customerName: null | string;
+            customerTier: null | string;
+            /** Format: int64 */
+            subtotal: number;
+            /** Format: int64 */
+            discountTotal: number;
+            /** Format: int64 */
+            totalPayable: number;
+            lines: components["schemas"]["PaymentSourceLineDto"][];
+        };
+        /** @enum {unknown} */
         PaymentStatus: "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED";
+        /** @enum {unknown} */
+        PaymentType: "SALE" | "RENTAL_DEPOSIT" | "RETURN_CHARGE" | "DEPOSIT_REFUND" | "BUYBACK" | "PAYROLL";
+        PaymentWebhookAckResponse: {
+            /** Format: uuid */
+            eventId: string;
+            provider: string;
+            externalEventId: string;
+            outcome: string;
+            mismatchReason: null | string;
+            duplicate: boolean;
+            /** Format: uuid */
+            paymentId: null | string;
+            paymentStatus: null | string;
+        };
         PayrollAdjustmentDto: {
             /** Format: uuid */
             id: string;
@@ -12732,6 +13149,12 @@ export interface components {
         ResetPasswordRequest: {
             token: string;
             newPassword: string;
+        };
+        ResolvePaymentReconciliationRequest: {
+            action: components["schemas"]["PaymentReconciliationAction"];
+            reason: string;
+            /** Format: uuid */
+            targetPaymentId?: null | string;
         };
         RespondPayslipDisputeRequest: {
             status: components["schemas"]["PayslipDisputeStatus"];
@@ -13526,6 +13949,25 @@ export interface components {
             expireMinutes: number;
             webhookUrl: string;
             status: string;
+        };
+        VietQrResponse: {
+            /** Format: uuid */
+            paymentId: string;
+            paymentNo: string;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            qrReference: string;
+            qrPayload: string;
+            qrImageUrl: string;
+            bankName: string;
+            bankBin: string;
+            accountNo: string;
+            accountHolder: string;
+            /** Format: date-time */
+            qrExpiresAt: string;
+            /** Format: int16 */
+            expireMinutes: number;
         };
         /** @enum {unknown} */
         WorkRecordPaymentStatus: "UNPAID" | "PAID";

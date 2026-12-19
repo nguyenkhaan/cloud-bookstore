@@ -636,6 +636,43 @@ public class SaleService(
         AuditLogContext auditContext,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        if (transaction is not null && request.IdempotencyKey?.Trim() is { Length: > 0 } key)
+        {
+            await dbContext.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"payment:{key}"}, 0))", cancellationToken);
+        }
+        var result = await FinalizeSaleWithPaymentInCurrentContextAsync(id, request, auditContext, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    internal Task<List<SaleInvoiceLineModel>> LockSettlementLinesAsync(Guid invoiceId, CancellationToken ct)
+        => (dbContext.Database.IsRelational()
+            ? dbContext.SaleInvoiceLines.FromSqlInterpolated($"SELECT * FROM sale_invoice_lines WHERE \"InvoiceId\" = {invoiceId} ORDER BY \"Id\" FOR UPDATE")
+            : dbContext.SaleInvoiceLines)
+            .Where(line => line.InvoiceId == invoiceId && line.Status == SaleInvoiceLineStatus.ACTIVE)
+            .OrderBy(line => line.Id).ToListAsync(ct);
+
+    internal async Task<List<BookCopyModel>> LockSellableCopiesAsync(IReadOnlyList<SaleInvoiceLineModel> activeLines, CancellationToken ct)
+    {
+        var copyIds = activeLines.Select(line => line.CopyId).Distinct().ToList();
+        var copies = await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, copyIds, ct);
+        var copyMap = copies.ToDictionary(copy => copy.Id);
+        foreach (var line in activeLines)
+        {
+            if (!copyMap.TryGetValue(line.CopyId, out var copy))
+                throw new NotFoundException($"Không tìm thấy bản sách '{line.CopyId}' trong hóa đơn.");
+            if (copy.Status != BookCopyStatus.AVAILABLE)
+                throw new ConflictException($"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status}, không thể hoàn tất bán.");
+            if (copy.Availability == BookChannelAvailability.RENTAL_ONLY)
+                throw new ConflictException($"Bản sách '{copy.CopyBarcode}' chỉ cho phép thuê (RENTAL_ONLY), không thể hoàn tất bán.");
+        }
+        return copies;
+    }
+
+    internal async Task<SaleInvoiceDetailResponse> FinalizeSaleWithPaymentInCurrentContextAsync(
+        Guid id, CompleteSaleRequest request, AuditLogContext auditContext, CancellationToken cancellationToken = default)
+    {
         var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? throw new BadRequestException("IdempotencyKey không được để trống.")
             : request.IdempotencyKey.Trim();
@@ -644,14 +681,12 @@ public class SaleService(
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
-        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
-
         var existingPaymentByKey = await dbContext.Payments.AsNoTracking()
             .FirstOrDefaultAsync(p => p.IdempotencyKey == idempotencyKey, cancellationToken);
 
         if (existingPaymentByKey is not null)
         {
-            if (existingPaymentByKey.SaleInvoiceId == id && existingPaymentByKey.Status == PaymentStatus.SUCCEEDED)
+            if (existingPaymentByKey.SaleInvoiceId == id && existingPaymentByKey.Status == PaymentStatus.SUCCEEDED && existingPaymentByKey.Method == request.Method)
             {
                 var paidInvoice = await dbContext.SaleInvoices.AsNoTracking()
                     .FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
@@ -693,10 +728,7 @@ public class SaleService(
             throw new ConflictException("Hóa đơn đã bị hủy, không thể hoàn tất thanh toán.");
         }
 
-        var activeLines = await dbContext.SaleInvoiceLines
-            .Where(l => l.InvoiceId == invoice.Id && l.Status == SaleInvoiceLineStatus.ACTIVE)
-            .OrderBy(l => l.Id)
-            .ToListAsync(cancellationToken);
+        var activeLines = await LockSettlementLinesAsync(invoice.Id, cancellationToken);
 
         if (activeLines.Count == 0)
         {
@@ -745,7 +777,6 @@ public class SaleService(
                 CreatedAt = now,
                 PaidAt = now
             };
-            dbContext.Payments.Add(settledPayment);
         }
         else if (request.Method == PaymentMethod.BANK_TRANSFER)
         {
@@ -788,31 +819,16 @@ public class SaleService(
             throw new BadRequestException($"Phương thức thanh toán '{request.Method}' không được hỗ trợ.");
         }
 
-        var copyIds = activeLines.Select(l => l.CopyId).Distinct().ToList();
-        var lockedCopies = await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, copyIds, cancellationToken);
-        var copyMap = lockedCopies.ToDictionary(c => c.Id);
-
-        foreach (var line in activeLines)
+        var lockedCopies = await LockSellableCopiesAsync(activeLines, cancellationToken);
+        if (request.Method == PaymentMethod.CASH)
         {
-            if (!copyMap.TryGetValue(line.CopyId, out var copy))
-            {
-                throw new NotFoundException($"Không tìm thấy bản sách '{line.CopyId}' trong hóa đơn.");
-            }
-
-            if (copy.Status != BookCopyStatus.AVAILABLE)
-            {
-                throw new ConflictException(
-                    $"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status}, không thể hoàn tất bán.");
-            }
-
-            if (copy.Availability == BookChannelAvailability.RENTAL_ONLY)
-            {
-                throw new ConflictException(
-                    $"Bản sách '{copy.CopyBarcode}' chỉ cho phép thuê (RENTAL_ONLY), không thể hoàn tất bán.");
-            }
-
-            copy.Status = BookCopyStatus.SOLD;
+            var bankAttempts = await dbContext.Payments.Where(payment => payment.SaleInvoiceId == invoice.Id
+                && payment.Method == PaymentMethod.BANK_TRANSFER
+                && (payment.Status == PaymentStatus.PENDING || payment.Status == PaymentStatus.EXPIRED)).ToListAsync(cancellationToken);
+            foreach (var attempt in bankAttempts) attempt.Status = PaymentStatus.CANCELLED;
+            dbContext.Payments.Add(settledPayment);
         }
+        foreach (var copy in lockedCopies) copy.Status = BookCopyStatus.SOLD;
 
         var invoiceNo = await SaleInvoiceHelper.GenerateInvoiceNoAsync(dbContext, cancellationToken);
         invoice.InvoiceNo = invoiceNo;
@@ -874,11 +890,6 @@ public class SaleService(
                 $"Hoàn tất hóa đơn bán {invoice.InvoiceNo} ({settledPayment.Method})",
                 effectiveAuditCtx),
             cancellationToken);
-
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-        }
 
         return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
     }

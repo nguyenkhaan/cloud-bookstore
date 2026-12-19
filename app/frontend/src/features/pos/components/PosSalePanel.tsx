@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
 import { Badge, Button, Card, ConfirmationDialog, TextField } from '@/components/common'
@@ -15,6 +16,8 @@ import {
   useSaleDetailQuery,
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
+import { useCreatePaymentMutation, useGenerateVietQrMutation, usePaymentDetailQuery } from '../pos-payment.hook'
+import { publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
 import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
@@ -78,6 +81,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const [customerSearch, setCustomerSearch] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
   const [cashReceived, setCashReceived] = useState<number>(0)
+  const [activePaymentId, setActivePaymentId] = useState<string | null>(null)
   const [panelError, setPanelError] = useState<string | null>(null)
   const [needsOpenShift, setNeedsOpenShift] = useState(false)
   const [quotePreview, setQuotePreview] = useState<SaleQuote | null>(null)
@@ -98,10 +102,21 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const cancelSaleMutation = useCancelSaleMutation()
   const quoteSaleMutation = useQuoteSaleMutation()
   const completeSaleMutation = useCompleteSaleMutation()
+  const createPaymentMutation = useCreatePaymentMutation()
+  const generateVietQrMutation = useGenerateVietQrMutation()
+  const paymentQuery = usePaymentDetailQuery(activePaymentId)
+  const queryClient = useQueryClient()
 
   const saleNotFound =
     saleQuery.isError && saleQuery.error instanceof PosSaleApiError && saleQuery.error.status === 404
   const invoice = saleNotFound ? null : (saleQuery.data ?? null)
+
+  useEffect(() => {
+    if (paymentQuery.data?.status === 'SUCCEEDED' && invoice?.status === 'DRAFT') {
+      void queryClient.invalidateQueries({ queryKey: ['pos-sales', 'detail', invoice.id] })
+      notify.success(`Đã xác nhận thanh toán hóa đơn ${paymentQuery.data.sourceSummary?.sourceCode ?? invoice.invoiceNo ?? paymentQuery.data.paymentNo}.`)
+    }
+  }, [invoice, paymentQuery.data, queryClient])
 
   useEffect(() => {
     writeStoredSaleId(saleNotFound ? null : activeSaleId)
@@ -115,6 +130,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setIsCustomerPickerOpen(false)
     setCustomerSearch('')
     setCashReceived(0)
+    setActivePaymentId(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -128,6 +144,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setCustomerSearch('')
     setPaymentMethod('cash')
     setCashReceived(0)
+    setActivePaymentId(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -142,10 +159,12 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     cancelSaleMutation.isPending ||
     quoteSaleMutation.isPending ||
     completeSaleMutation.isPending
+    || createPaymentMutation.isPending
+    || generateVietQrMutation.isPending
 
   const activeLines = useMemo(
     () => (invoice?.lines ?? []).filter((line) => line.status === 'ACTIVE'),
-    [invoice?.lines],
+    [invoice],
   )
   const subtotal = invoice?.subtotal ?? 0
   const discount = invoice?.discountTotal ?? 0
@@ -328,7 +347,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       const completed = await completeSaleMutation.mutateAsync({
         id: invoice.id,
         payload: {
-          idempotencyKey: idempotencyKeyRef.current,
+          idempotencyKey: `cash-${idempotencyKeyRef.current}`,
           method: 'CASH',
           cashReceived,
         },
@@ -342,12 +361,38 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     }
   }
 
+  const handleCreateVietQr = async (forceRegenerate = false) => {
+    if (!invoice || invoice.status !== 'DRAFT' || activeLines.length === 0) return
+    setPanelError(null)
+    try {
+      let paymentId = activePaymentId
+      if (paymentQuery.data && paymentQuery.data.amount !== total) paymentId = null
+      if (!paymentId) {
+        const payment = await createPaymentMutation.mutateAsync({
+          idempotencyKey: `vietqr-${idempotencyKeyRef.current}`,
+          direction: 'IN',
+          paymentType: 'SALE',
+          method: 'BANK_TRANSFER',
+          amount: total,
+          cashReceived: null,
+          saleInvoiceId: invoice.id,
+        })
+        paymentId = payment.id
+        setActivePaymentId(paymentId)
+      }
+      const qr = await generateVietQrMutation.mutateAsync({ id: paymentId, forceRegenerate })
+      publishPaymentSelection(qr.paymentId)
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể tạo mã VietQR.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
   const paymentDisabledReason = useMemo(() => {
     if (invoice?.status === 'CANCELLED') return 'Hóa đơn đã hủy. Hãy tạo giao dịch mới.'
     if (!invoice || activeLines.length === 0) return 'Quét ít nhất 1 bản sách hợp lệ để thanh toán.'
-    if (paymentMethod === 'vietqr') {
-      return 'Thanh toán chuyển khoản VietQR hiện chưa khả dụng tại quầy. Vui lòng chọn Tiền mặt để hoàn tất hóa đơn.'
-    }
+    if (paymentMethod === 'vietqr') return undefined
     if (cashReceived < total) {
       return `Tiền khách đưa (${formatVnd(cashReceived)}) chưa đủ tổng thanh toán (${formatVnd(total)}).`
     }
@@ -357,8 +402,8 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const hasQuotePriceDiff = quotePreview?.lines.some((line) => line.priceChangedSinceScan) ?? false
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.6fr)]">
-      <div className="space-y-4">
+    <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.6fr)]">
+      <div className="min-w-0 space-y-4">
         <Card
           title="Giỏ hàng tại quầy"
           subtitle={
@@ -368,8 +413,9 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
                 : `Hóa đơn nháp · ${invoice.status}`
               : 'Quét CopyBarcode để tự tạo hóa đơn nháp'
           }
+          headerClassName="flex-wrap"
           action={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               {!invoice && (
                 <Button
                   type="button"
@@ -605,7 +651,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         </Card>
       </div>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <Card title="Khách hàng & Thanh toán" bodyClassName="space-y-4">
           <div className="rounded-xl border border-slate-200 p-3">
             <div className="flex items-start justify-between gap-3">
@@ -703,13 +749,16 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             total={total}
             method={paymentMethod}
             status={paymentStatus}
+            payment={paymentQuery.data}
+            currentSale={invoice ? { sourceStatus: invoice.status, totalPayable: total, lines: activeLines } : undefined}
             cashReceived={displayedCashReceived}
             onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
-            loading={completeSaleMutation.isPending}
+            loading={completeSaleMutation.isPending || createPaymentMutation.isPending || generateVietQrMutation.isPending}
             disabled={Boolean(paymentDisabledReason)}
             disabledReason={paymentDisabledReason}
             onMethodChange={(method) => setPaymentMethod(method)}
             onComplete={() => void handleCompleteCashSale()}
+            onGenerateVietQr={(forceRegenerate) => void handleCreateVietQr(forceRegenerate)}
             actionLabel="Thanh toán & In hóa đơn"
           />
         </Card>

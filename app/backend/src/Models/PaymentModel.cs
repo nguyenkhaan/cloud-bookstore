@@ -20,6 +20,10 @@ public class PaymentModel
     public long? CashReceived { get; set; }
     [MaxLength(60)] public string? QrReference { get; set; }
     public DateTime? QrExpiresAt { get; set; }
+    [MaxLength(120)] public string? QrBankName { get; set; }
+    [MaxLength(6)] public string? QrBankBin { get; set; }
+    [MaxLength(19)] public string? QrAccountNo { get; set; }
+    [MaxLength(25)] public string? QrAccountHolder { get; set; }
     [MaxLength(80)] public string? BankReference { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
