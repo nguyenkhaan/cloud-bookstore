@@ -74,10 +74,10 @@ public class ApprovalsOverviewService(AppDbContext dbContext)
         var reversalApproved = disposalReversalLogs.Count(a => a == "REVERSAL_APPROVED");
         var reversalRejected = disposalReversalLogs.Count(a => a == "REVERSAL_REJECTED");
 
-        var cashVariancePending = await dbContext.CashSessions.CountAsync(x => x.Status == CashSessionStatus.PENDING_VARIANCE_APPROVAL, cancellationToken);
-        var cashVarianceApproved = await dbContext.CashSessions.CountAsync(x => x.VarianceDecision == CashVarianceDecision.APPROVED, cancellationToken);
-        var cashVarianceRejected = await dbContext.CashSessions.CountAsync(x => x.VarianceDecision == CashVarianceDecision.REJECTED, cancellationToken);
-        var cashAdjustmentCounts = await dbContext.CashSessionAdjustments.GroupBy(x => x.Status)
+        var cashVariancePending = await dbContext.CashSessions.AsNoTracking().CountAsync(x => x.Status == CashSessionStatus.PENDING_VARIANCE_APPROVAL, cancellationToken);
+        var cashVarianceApproved = await dbContext.CashSessions.AsNoTracking().CountAsync(x => x.VarianceDecision == CashVarianceDecision.APPROVED, cancellationToken);
+        var cashVarianceRejected = await dbContext.CashSessions.AsNoTracking().CountAsync(x => x.VarianceDecision == CashVarianceDecision.REJECTED, cancellationToken);
+        var cashAdjustmentCounts = await dbContext.CashSessionAdjustments.AsNoTracking().GroupBy(x => x.Status)
             .Select(x => new { Status = x.Key, Count = x.Count() }).ToListAsync(cancellationToken);
         var cashPending = cashVariancePending + cashAdjustmentCounts.Where(x => x.Status == CashAdjustmentStatus.PENDING_APPROVAL).Sum(x => x.Count);
         var cashApproved = cashVarianceApproved + cashAdjustmentCounts.Where(x => x.Status == CashAdjustmentStatus.APPROVED).Sum(x => x.Count);

@@ -76,6 +76,7 @@ public sealed class RolePermissionService(AppDbContext db)
             if (!modules.TryGetValue(name, out var module)) continue;
             foreach (var method in controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
+                if (method.GetCustomAttribute<NonActionAttribute>() is not null) continue;
                 var http = method.GetCustomAttributes<HttpMethodAttribute>().FirstOrDefault();
                 if (http == null) continue;
                 var attributes = controller.GetCustomAttributes<AuthorizeAttribute>().Concat(method.GetCustomAttributes<AuthorizeAttribute>()).ToArray();

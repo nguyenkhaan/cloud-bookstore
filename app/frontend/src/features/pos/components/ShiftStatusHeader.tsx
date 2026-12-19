@@ -45,7 +45,7 @@ export function ShiftStatusHeader({
         </p>
       </div>
 
-      {state === 'open' && <Button disabled={!canClose} onClick={onPrimaryAction}>Đóng ca</Button>}
+      {state === 'open' && <Button variant="primary" disabled={!canClose} onClick={onPrimaryAction}>Đóng ca</Button>}
     </div>
   )
 }

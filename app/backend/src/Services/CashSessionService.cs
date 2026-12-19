@@ -78,6 +78,8 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
     {
         var actor = Actor(context);
         if (request.ClosingCounted < 0) throw new BadRequestException("Tiền kiểm đếm không được âm.");
+        var varianceNote = string.IsNullOrWhiteSpace(request.VarianceNote) ? null : request.VarianceNote.Trim();
+        if (varianceNote?.Length > 500) throw new BadRequestException("Giải trình chênh lệch không được dài quá 500 ký tự.");
         ValidateDenominations(request);
         await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
         var session = await CashSessionBalanceHelper.LockAsync(db, id, ct) ?? throw MissingSession();
@@ -86,12 +88,12 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
             throw new ConflictException("Cần xử lý tất cả đề nghị điều chỉnh trước khi đóng ca.");
         var balance = await CashSessionBalanceHelper.CalculateAsync(db, session, ct);
         var variance = request.ClosingCounted - balance.TheoreticalBalance;
-        if (variance != 0 && string.IsNullOrWhiteSpace(request.VarianceNote))
+        if (variance != 0 && varianceNote is null)
             throw new BadRequestException("Cần giải trình chênh lệch trước khi đóng ca.");
         var before = new { session.Status };
         session.ClosingExpected = balance.TheoreticalBalance;
         session.ClosingCounted = request.ClosingCounted;
-        session.VarianceNote = request.VarianceNote?.Trim();
+        session.VarianceNote = varianceNote;
         session.ClosedBy = actor;
         session.Status = variance == 0 ? CashSessionStatus.CLOSED : CashSessionStatus.PENDING_VARIANCE_APPROVAL;
         session.ClosedAt = variance == 0 ? Now() : null;
@@ -102,7 +104,7 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
         session.VarianceApprovalNote = null;
         await AuditAsync(variance == 0 ? "CASH_SESSION_CLOSE" : "CASH_SESSION_CLOSE_PENDING_VARIANCE", "cash_session", id,
             before, new { session.Status, session.ClosingExpected, session.ClosingCounted, session.VarianceNote, request.Denominations },
-            session.VarianceNote ?? "Đóng ca két khớp số tiền", context, ct);
+            varianceNote ?? "Đóng ca két khớp số tiền", context, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return await GetByIdAsync(id, ct);
     }
@@ -238,25 +240,57 @@ public sealed class CashSessionService(AppDbContext db, AuditLogService audit, T
             throw new BadRequestException("Bộ lọc sổ quỹ không hợp lệ.");
         var session = await db.CashSessions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw MissingSession();
         var balance = await CashSessionBalanceHelper.CalculateAsync(db, session, ct);
-        var payments = from payment in db.Payments.AsNoTracking()
-                       join employee in db.Employees.AsNoTracking() on payment.CreatedBy equals employee.Id
-                       where payment.CashSessionId == id && payment.Method == PaymentMethod.CASH && payment.Status == PaymentStatus.SUCCEEDED
-                       select new CashSessionEntryResponse(payment.Id, "PAYMENT", payment.PaymentNo, payment.PaymentType.ToString(),
-                           payment.Direction.ToString(), payment.Amount, payment.Status.ToString(), true, false, null,
-                           payment.CreatedBy, employee.FullName, payment.PaidAt ?? payment.CreatedAt);
-        var adjustments = from adjustment in db.CashSessionAdjustments.AsNoTracking()
-                          join employee in db.Employees.AsNoTracking() on adjustment.RequestedBy equals employee.Id
-                          where adjustment.CashSessionId == id
-                          select new CashSessionEntryResponse(adjustment.Id, "ADJUSTMENT", adjustment.AdjustmentNo, "CASH_ADJUSTMENT",
-                              adjustment.Direction.ToString(), adjustment.Amount, adjustment.Status.ToString(),
-                              adjustment.Status == CashAdjustmentStatus.APPROVED && !adjustment.IsPostClose, adjustment.IsPostClose,
-                              adjustment.Reason, adjustment.RequestedBy, employee.FullName, adjustment.RequestedAt);
-        var query = payments.Concat(adjustments);
-        if (!string.IsNullOrEmpty(direction)) query = query.Where(x => x.Direction == direction);
-        if (!string.IsNullOrEmpty(entryType)) query = query.Where(x => x.EntryType == entryType);
-        var total = await query.CountAsync(ct);
-        var entries = await query.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var paymentQuery = db.Payments.AsNoTracking()
+            .Where(payment => payment.CashSessionId == id && payment.Method == PaymentMethod.CASH && payment.Status == PaymentStatus.SUCCEEDED);
+        if (direction is "IN" or "OUT")
+            paymentQuery = paymentQuery.Where(payment => payment.Direction == Enum.Parse<PaymentDirection>(direction));
+        var paymentRows = string.Equals(entryType, "ADJUSTMENT", StringComparison.Ordinal)
+            ? []
+            : await (from payment in paymentQuery
+                    join employee in db.Employees.AsNoTracking() on payment.CreatedBy equals employee.Id
+                    select new
+                    {
+                        payment.Id,
+                        payment.PaymentNo,
+                        payment.PaymentType,
+                        payment.Direction,
+                        payment.Amount,
+                        payment.Status,
+                        payment.CreatedBy,
+                        ActorName = employee.FullName,
+                        OccurredAt = payment.PaidAt ?? payment.CreatedAt,
+                    }).ToListAsync(ct);
+        var adjustmentQuery = db.CashSessionAdjustments.AsNoTracking().Where(adjustment => adjustment.CashSessionId == id);
+        if (direction is "IN" or "OUT")
+            adjustmentQuery = adjustmentQuery.Where(adjustment => adjustment.Direction == Enum.Parse<CashAdjustmentDirection>(direction));
+        var adjustmentRows = string.Equals(entryType, "PAYMENT", StringComparison.Ordinal)
+            ? []
+            : await (from adjustment in adjustmentQuery
+                    join employee in db.Employees.AsNoTracking() on adjustment.RequestedBy equals employee.Id
+                    select new
+                    {
+                        adjustment.Id,
+                        adjustment.AdjustmentNo,
+                        adjustment.Direction,
+                        adjustment.Amount,
+                        adjustment.Status,
+                        adjustment.IsPostClose,
+                        adjustment.Reason,
+                        adjustment.RequestedBy,
+                        ActorName = employee.FullName,
+                        OccurredAt = adjustment.RequestedAt,
+                    }).ToListAsync(ct);
+        var allEntries = paymentRows.Select(payment => new CashSessionEntryResponse(
+                payment.Id, "PAYMENT", payment.PaymentNo, payment.PaymentType.ToString(), payment.Direction.ToString(),
+                payment.Amount, payment.Status.ToString(), true, false, null, payment.CreatedBy, payment.ActorName, payment.OccurredAt))
+            .Concat(adjustmentRows.Select(adjustment => new CashSessionEntryResponse(
+                adjustment.Id, "ADJUSTMENT", adjustment.AdjustmentNo, "CASH_ADJUSTMENT", adjustment.Direction.ToString(),
+                adjustment.Amount, adjustment.Status.ToString(), adjustment.Status == CashAdjustmentStatus.APPROVED && !adjustment.IsPostClose,
+                adjustment.IsPostClose, adjustment.Reason, adjustment.RequestedBy, adjustment.ActorName, adjustment.OccurredAt)))
+            .ToList();
+        var total = allEntries.Count;
+        var entries = allEntries.OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToArray();
         return new(id, CashSessionBalanceHelper.GetSessionCode(id), session.Status, session.OpeningBalance,
             balance.CashInTotal, balance.CashOutTotal, balance.ApprovedAdjustmentInTotal - balance.ApprovedAdjustmentOutTotal,
             balance.PostCloseAdjustmentNet, balance.TheoreticalBalance, page, pageSize, total, entries);

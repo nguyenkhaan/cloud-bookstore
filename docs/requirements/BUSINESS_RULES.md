@@ -118,8 +118,8 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-PAY-003 | Proposed | Chỉ webhook hợp lệ, đúng tham chiếu và đủ số tiền mới hoàn tất chứng từ. |
 | BR-PAY-004 | Proposed | Webhook trùng không tạo giao dịch trùng; sự kiện đến muộn/sai lệch chuyển sang đối soát. |
 | BR-PAY-005 | Accepted | API ngân hàng không được dùng để tự động chuyển tiền ra. |
-| BR-CASH-001 | Proposed | Số dư lý thuyết = đầu ca + thu tiền mặt − chi tiền mặt ± điều chỉnh được duyệt. |
-| BR-CASH-002 | Proposed | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
+| BR-CASH-001 | Accepted | Số dư lý thuyết = đầu ca + thu tiền mặt - chi tiền mặt ± điều chỉnh được duyệt. |
+| BR-CASH-002 | Accepted | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
 | BR-CASH-003 | Accepted | Chênh lệch cuối ca cần giải trình; mọi ngoại lệ hoặc điều chỉnh két cần Admin duyệt. |
 | BR-CASH-004 | Accepted | Khoản chi tiền mặt gắn với ca đang mở không được vượt số dư lý thuyết hiện tại của két. |
 

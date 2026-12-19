@@ -36,7 +36,7 @@ export function CloseShiftDialog({
   }, [])
 
   return (
-    <dialog ref={dialogRef} aria-labelledby="close-shift-title" onCancel={(event) => { event.preventDefault(); if (!pending) onClose() }} className="fixed m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-slate-900/40">
+    <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="close-shift-title" onCancel={(event) => { event.preventDefault(); if (!pending) onClose() }} className="fixed m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-slate-900/40">
       <div>
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-lg font-bold text-slate-900" id="close-shift-title">Đóng ca & bàn giao két</h2>
@@ -51,21 +51,22 @@ export function CloseShiftDialog({
 
         <div className="mt-5">
           {requiresExplanation && <Badge dot size="sm" variant="danger">Cần Admin xử lý chênh lệch</Badge>}
-          <label className="mt-4 block text-xs font-semibold text-slate-700" htmlFor="variance-explanation">Giải trình chênh lệch {requiresExplanation ? '*' : '(không bắt buộc)'}</label>
           <TextField
-            aria-label="Giải trình chênh lệch"
+            label={`Giải trình chênh lệch ${requiresExplanation ? '*' : '(không bắt buộc)'}`}
+            variant="outlined"
+            invalid={requiresExplanation && !explanation.trim()}
+            hint={requiresExplanation && !explanation.trim() ? 'Bắt buộc nhập khi chênh lệch khác 0đ.' : undefined}
             className="mt-2"
             id="variance-explanation"
             onChange={(event) => onExplanationChange(event.target.value)}
             placeholder="Nhập lý do và bằng chứng đối soát"
             value={explanation}
           />
-          {requiresExplanation && <p className="mt-2 text-[11px] text-rose-600">Bắt buộc nhập khi chênh lệch khác 0đ.</p>}
         </div>
 
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button disabled={pending} onClick={onClose} variant="secondary">Hủy</Button>
-          <Button disabled={pending || (requiresExplanation && !explanation.trim())} onClick={onConfirm}>{pending ? 'Đang đóng ca...' : requiresExplanation ? 'Gửi duyệt đóng ca' : 'Xác nhận đóng ca'}</Button>
+          <Button variant={requiresExplanation ? 'danger' : 'primary'} disabled={pending || (requiresExplanation && !explanation.trim())} onClick={onConfirm}>{pending ? 'Đang đóng ca...' : requiresExplanation ? 'Gửi duyệt đóng ca' : 'Xác nhận đóng ca'}</Button>
         </div>
         {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
       </div>

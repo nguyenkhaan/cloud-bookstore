@@ -13,6 +13,7 @@ type CashLedgerTableProps = {
 
 const formatVnd = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + 'đ'
 const statusLabels: Record<string, string> = { SUCCEEDED: 'Thành công', PENDING_APPROVAL: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối' }
+const categoryLabels: Record<string, string> = { SALE: 'Bán hàng', RENTAL_DEPOSIT: 'Cọc thuê', RENTAL_RETURN: 'Thu trả sách', DEPOSIT_REFUND: 'Hoàn cọc', BUYBACK: 'Thu mua', PAYROLL: 'Trả lương', CASH_ADJUSTMENT: 'Điều chỉnh két' }
 
 export function CashLedgerTable({ entries, query, totalItems, isPending, error, onQueryChange, onRetry }: CashLedgerTableProps) {
   const page = query.page ?? 1
@@ -28,9 +29,9 @@ export function CashLedgerTable({ entries, query, totalItems, isPending, error, 
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-140 text-left text-xs">
-            <thead className="bg-indigo-50 text-slate-600"><tr><th className="px-3 py-3">Giao dịch</th><th className="px-3 py-3">Người thực hiện</th><th className="px-3 py-3">Trạng thái</th><th className="px-3 py-3 text-right">Số tiền</th></tr></thead>
+            <thead className="bg-indigo-50 text-slate-600"><tr><th scope="col" className="px-3 py-3">Giao dịch</th><th scope="col" className="px-3 py-3">Người thực hiện</th><th scope="col" className="px-3 py-3">Trạng thái</th><th scope="col" className="px-3 py-3 text-right">Số tiền</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{entries.map((entry) => <tr key={entry.id}>
-              <td className="px-3 py-3"><p className="font-semibold text-slate-900">{entry.referenceNo}</p><p className="mt-1 text-slate-600">{new Date(entry.occurredAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>{entry.note && <p className="mt-1 max-w-60 whitespace-normal wrap-break-word text-slate-600">{entry.note}</p>}</td>
+              <td className="px-3 py-3"><p className="font-semibold text-slate-900">{categoryLabels[entry.category] ?? entry.category} · {entry.referenceNo}</p><p className="mt-1 text-slate-600">{new Date(entry.occurredAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>{entry.note && <p className="mt-1 max-w-60 whitespace-normal wrap-break-word text-slate-600">{entry.note}</p>}</td>
               <td className="px-3 py-3 text-slate-700">{entry.actorName}</td>
               <td className="px-3 py-3"><Badge variant={entry.status === 'PENDING_APPROVAL' ? 'warning' : entry.status === 'REJECTED' ? 'danger' : 'success'}>{statusLabels[entry.status] ?? entry.status}</Badge>{entry.isPostClose && <p className="mt-1 text-slate-600">Sau đóng ca</p>}{!entry.affectsBalance && <p className="mt-1 text-slate-600">Không đổi tiền lý thuyết</p>}</td>
               <td className={entry.direction === 'IN' ? 'px-3 py-3 text-right font-semibold text-emerald-700' : 'px-3 py-3 text-right font-semibold text-rose-700'}>{entry.direction === 'IN' ? '+' : '-'} {formatVnd(entry.amount)}</td>

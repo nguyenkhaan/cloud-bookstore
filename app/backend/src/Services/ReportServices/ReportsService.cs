@@ -59,9 +59,11 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
 
         var cashDrawerBalance = openSessions.Sum(s => s.OpeningBalance) +
             cashPaymentsInOpenSessions.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount) +
-            await dbContext.CashSessionAdjustments.AsNoTracking()
-                .Where(a => openSessionIds.Contains(a.CashSessionId) && a.Status == CashAdjustmentStatus.APPROVED && !a.IsPostClose)
-                .SumAsync(a => a.Direction == CashAdjustmentDirection.IN ? a.Amount : -a.Amount, cancellationToken);
+            (openSessionIds.Count == 0
+                ? 0L
+                : await dbContext.CashSessionAdjustments.AsNoTracking()
+                    .Where(a => openSessionIds.Contains(a.CashSessionId) && a.Status == CashAdjustmentStatus.APPROVED && !a.IsPostClose)
+                    .SumAsync(a => a.Direction == CashAdjustmentDirection.IN ? a.Amount : -a.Amount, cancellationToken));
 
         // Trend window in Vietnam time
         var trendFromVn = normalizedRange == "month"
