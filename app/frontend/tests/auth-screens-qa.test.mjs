@@ -22,7 +22,7 @@ describe('AUTH screens QA single-fault isolation & entrypoint parity', { concurr
     })
     authApi = await server.ssrLoadModule('/src/features/auth/auth.service.ts')
     apiClient = await server.ssrLoadModule('/src/api/client.ts')
-    strengthBar = await server.ssrLoadModule('/src/features/auth/components/PasswordStrengthBar.tsx')
+    strengthBar = await server.ssrLoadModule('/src/features/auth/components/password-strength.ts')
     passwordRules = await server.ssrLoadModule('/src/features/auth/components/PasswordRules.tsx')
     roles = await server.ssrLoadModule('/src/features/auth/role.ts')
 

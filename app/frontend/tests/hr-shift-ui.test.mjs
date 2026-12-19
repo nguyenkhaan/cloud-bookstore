@@ -8,6 +8,7 @@ const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const src = (...parts) => path.join(frontendRoot, 'src', ...parts)
 const featureFiles = [
   ['features', 'hr', 'hr-shift.type.ts'],
+  ['features', 'hr', 'hr-shift.utils.ts'],
   ['features', 'hr', 'pages', 'ShiftRecordsPage.tsx'],
   ['features', 'hr', 'components', 'WeeklyRoster.tsx'],
 ]
@@ -22,7 +23,7 @@ test('shift screen presents the Figma weekly roster hierarchy', () => {
   }
 
   const source = featureFiles.map(readFeatureFile).join('\n')
-  for (const label of ['Lập lịch phân ca làm việc', 'Lịch toàn cửa hàng', 'Lịch của tôi', 'Ca sáng', 'Ca chiều', 'Ca tối', 'Cần bổ sung']) {
+  for (const label of ['Lập lịch phân ca làm việc', 'Lịch toàn cửa hàng', 'Lịch của tôi', 'Ca sáng', 'Ca chiều', 'Ca tối']) {
     assert.match(source, new RegExp(label))
   }
 
@@ -32,10 +33,33 @@ test('shift screen presents the Figma weekly roster hierarchy', () => {
   assert.doesNotMatch(source, /ShiftRecordsTable|ShiftDateToolbar|ShiftRecordDrawer/)
 })
 
-test('weekly roster keeps local actions and actor-scoped schedule copy', () => {
+test('weekly roster uses shift hooks and actor-scoped schedule copy', () => {
   const source = featureFiles.map(readFeatureFile).join('\n')
   assert.match(source, /Công bố lịch làm việc|Đã công bố/)
   assert.match(source, /Chỉ hiển thị ca làm của bạn/)
   assert.match(source, /button|Button/)
-  assert.doesNotMatch(source, /\.service|\.hook|axios|@tanstack\/react-query|fetch\(/)
+  assert.match(source, /useShiftAssignment\(/)
+  assert.match(source, /useShifts\(/)
+  assert.doesNotMatch(source, /initialRoster|axios|@tanstack\/react-query|\bfetch\(/)
+})
+
+test('store cells scroll independently and expose the checkbox menu by left click or keyboard', () => {
+  const roster = readFeatureFile(['features', 'hr', 'components', 'WeeklyRoster.tsx'])
+  const cell = readFeatureFile(['features', 'hr', 'components', 'RosterCell.tsx'])
+  const menu = readFeatureFile(['features', 'hr', 'components', 'ShiftAssignmentMenu.tsx'])
+  assert.match(roster, /onOpen=\{canAssign \?/)
+  assert.match(cell, /onClick=/)
+  assert.match(cell, /shiftKey && event.key === 'F10'/)
+  assert.match(cell, /'h-28 /)
+  assert.match(cell, /overflow-y-auto/)
+  assert.match(menu, /type="checkbox"/)
+  assert.match(menu, /checked=\{pending\.get\(person\.id\) \?\? !!record\}/)
+  assert.match(menu, /const saving = pending\.has\(person\.id\)/)
+  assert.match(menu, /disabled=\{saving \|\|/)
+  assert.match(roster, /recordId: record\?\.id/)
+  assert.match(roster, /notify\.success\(/)
+  assert.match(cell, /assigned \? 'bg-indigo-/)
+  assert.match(cell, /role="tooltip"/)
+  assert.doesNotMatch(cell, /onContextMenu=/)
+  assert.doesNotMatch(roster + cell + menu, /actorName|\+ Thêm|<dialog|showModal|<SelectBox|Cần bổ sung/)
 })

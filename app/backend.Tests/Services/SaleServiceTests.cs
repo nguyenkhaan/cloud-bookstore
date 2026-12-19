@@ -424,8 +424,9 @@ public sealed class SaleServiceTests
         draft1 = await service.AddSaleLineAsync(draft1.Id, new AddSaleLineRequest { CopyBarcode = "BC00000001" }, Actor(ids.EmployeeId));
         draft1 = await service.AddSaleLineAsync(draft1.Id, new AddSaleLineRequest { CopyBarcode = "BC00000002" }, Actor(ids.EmployeeId));
 
-        // Remove first line -> copy BC00000001 is immediately available for draft2
-        var afterRemove = await service.RemoveSaleLineAsync(draft1.Id, draft1.Lines[0].Id, Actor(ids.EmployeeId));
+        // Remove BC00000001 line -> copy BC00000001 is immediately available for draft2
+        var firstLine = draft1.Lines.Single(l => l.CopyBarcode == "BC00000001");
+        var afterRemove = await service.RemoveSaleLineAsync(draft1.Id, firstLine.Id, Actor(ids.EmployeeId));
         Assert.Single(afterRemove.Lines);
 
         var draft2 = await service.CreateSaleAsync(null, Actor(ids.EmployeeId));

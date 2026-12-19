@@ -21,7 +21,7 @@ export default function AttendancePage() {
       pageTitle="Điểm danh & Bảng chấm công"
       user={currentUser}
     >
-      <IntegratedAttendanceWorkspace actorName={currentUser.name} isAdminView={isAdminView} />
+      <IntegratedAttendanceWorkspace key={auth?.session?.user?.id} isAdminView={isAdminView} />
     </MainLayout>
   )
 }

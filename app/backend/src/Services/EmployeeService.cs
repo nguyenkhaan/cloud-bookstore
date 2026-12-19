@@ -31,12 +31,9 @@ public class EmployeeService(AppDbContext dbContext, AuditLogService auditLogSer
             employees = employees.Where(employee => employee.Role.RoleName == query.RoleName.Value);
         if (query.Status.HasValue)
             employees = employees.Where(employee => employee.Status == query.Status.Value);
-        var today = VietnamTimeHelper.TodayVietnam(DateTime.UtcNow);
+        var inShiftEmployeeIds = PayrollHelper.OpenShifts(dbContext, DateTime.UtcNow).Select(r => r.EmployeeId).Distinct();
         if (query.InShiftOnly == true)
         {
-            var inShiftEmployeeIds = dbContext.EmployeeWorkRecords
-                .Where(record => record.WorkDate == today && record.CheckInAt != null && record.CheckOutAt == null)
-                .Select(record => record.EmployeeId);
             employees = employees.Where(employee => employee.Status == EmployeeStatus.ACTIVE && inShiftEmployeeIds.Contains(employee.Id));
         }
 
@@ -48,10 +45,8 @@ public class EmployeeService(AppDbContext dbContext, AuditLogService auditLogSer
         var items = pageEmployees.Select(ToDto).ToArray();
         var activeCount = await dbContext.Employees.CountAsync(employee => employee.Status == EmployeeStatus.ACTIVE, cancellationToken);
         var newAccountsCount = await dbContext.Employees.CountAsync(employee => employee.Status == EmployeeStatus.INVITED || employee.Status == EmployeeStatus.PENDING_OTP, cancellationToken);
-        var inShiftCount = await dbContext.EmployeeWorkRecords.Where(record => record.WorkDate == today && record.CheckInAt != null && record.CheckOutAt == null)
-            .Select(record => record.EmployeeId).Distinct()
-            .Join(dbContext.Employees.Where(employee => employee.Status == EmployeeStatus.ACTIVE), id => id, employee => employee.Id, (id, employee) => id)
-            .CountAsync(cancellationToken);
+        var inShiftCount = await dbContext.Employees.CountAsync(
+            employee => employee.Status == EmployeeStatus.ACTIVE && inShiftEmployeeIds.Contains(employee.Id), cancellationToken);
         var protectedCount = await dbContext.Employees.CountAsync(employee => employee.IsProtected, cancellationToken);
         return new EmployeeListResultDto(items, totalCount, page, pageSize, totalPages,
             new EmployeeListKpiDto(activeCount, newAccountsCount, inShiftCount, protectedCount));

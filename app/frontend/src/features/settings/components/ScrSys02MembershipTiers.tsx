@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -27,15 +27,14 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
   const hasAllTiers = policy?.tiers?.length === 3 &&
     ['REGULAR', 'SILVER', 'GOLD'].every(name => policy.tiers.some(tier => tier.name === name))
 
-  useEffect(() => {
-    if (policy && hasAllTiers && !initialized) {
-      setInitialized(true)
-      setTiers(policy.tiers)
-      if (policy.changeReason) {
-        setChangeReason(policy.changeReason)
-      }
+  if (policy && hasAllTiers && !initialized) {
+    setInitialized(true)
+    setTiers(policy.tiers)
+    if (policy.changeReason) {
+      setChangeReason(policy.changeReason)
     }
-  }, [policy, hasAllTiers, initialized])
+  }
+
 
   const handleTierChange = (index: number, field: keyof MembershipTierItem, value: number) => {
     setTiers((prev) =>

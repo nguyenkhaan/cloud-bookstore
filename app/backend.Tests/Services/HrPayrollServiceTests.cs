@@ -25,31 +25,19 @@ public sealed class HrPayrollServiceTests
         await using var db = CreateDbContext();
         var roles = SeedRoles(db);
         var admin = NewEmployee(roles[RoleName.ADMIN], "Admin", "admin@cloud.io", "NV-0001", hourlyRate: 40_000m, phone: "0901000001");
-        var cashier = NewEmployee(roles[RoleName.CASHIER], "Trần Hoàng Phong", "phong@cloud.io", "NV-0002", hourlyRate: 30_000m, phone: "0902000002");
+        var cashier = NewEmployee(roles[RoleName.CASHIER], "Trần Hoàng Phong", "phong@cloud.io", "NV-0002", hourlyRate: 55_000m, phone: "0902000002");
         db.Employees.AddRange(admin, cashier);
 
-        // Work records in 10/2026: 480 + 480 = 960 min (16h standard), 60 min (1h OT)
-        db.EmployeeWorkRecords.AddRange(
-            new EmployeeWorkRecordModel
-            {
-                EmployeeId = cashier.Id,
-                WorkDate = new DateOnly(2026, 10, 5),
-                ShiftNo = 1,
-                AttendanceStatus = AttendanceStatus.PRESENT,
-                WorkedMinutes = 480,
-                OvertimeMinutes = 60,
-                ShiftSalary = 285_000
-            },
-            new EmployeeWorkRecordModel
-            {
-                EmployeeId = cashier.Id,
-                WorkDate = new DateOnly(2026, 10, 6),
-                ShiftNo = 1,
-                AttendanceStatus = AttendanceStatus.PRESENT,
-                WorkedMinutes = 480,
-                OvertimeMinutes = 0,
-                ShiftSalary = 240_000
-            });
+        var firstShift = new EmployeeWorkRecordModel
+        {
+            EmployeeId = cashier.Id,
+            WorkDate = new DateOnly(2026, 10, 5),
+            ShiftNo = 1,
+            AttendanceStatus = AttendanceStatus.PRESENT,
+            WorkedMinutes = 330,
+            OvertimeMinutes = 0
+        };
+        db.EmployeeWorkRecords.Add(firstShift);
 
         var approvedAdj = new PayrollAdjustmentModel
         {
@@ -90,12 +78,12 @@ public sealed class HrPayrollServiceTests
         Assert.Equal(PayrollPeriodStatus.DRAFT, detail.Status);
         Assert.True(detail.Exists);
         var row = Assert.Single(detail.Rows, r => r.EmployeeId == cashier.Id);
-        Assert.Equal(16m, row.StandardHours);
-        Assert.Equal(480_000, row.BaseSalary);
-        Assert.Equal(1m, row.OvertimeHours);
-        Assert.Equal(45_000, row.OvertimeAmount); // 1 * 30,000 * 1.5
+        Assert.Equal(5m, row.StandardHours);
+        Assert.Equal(275_000, row.BaseSalary);
+        Assert.Equal(0.5m, row.OvertimeHours);
+        Assert.Equal(41_250, row.OvertimeAmount);
         Assert.Equal(200_000, row.Bonus);
-        Assert.Equal(725_000, row.NetPay);
+        Assert.Equal(516_250, row.NetPay);
         Assert.Single(detail.PendingAdjustments); // Only the DRAFT one remains pending
 
         var appliedAdj = await db.PayrollAdjustments.AsNoTracking().SingleAsync(a => a.Id == approvedAdj.Id);
@@ -103,10 +91,24 @@ public sealed class HrPayrollServiceTests
         Assert.NotNull(appliedAdj.AppliedAt);
         Assert.Equal(DateTimeKind.Utc, appliedAdj.AppliedAt!.Value.Kind);
 
-        // Re-initialize preserves existing rows and does not duplicate adjustment items
+        firstShift.WorkedMinutes = 331;
+        db.EmployeeWorkRecords.Add(new EmployeeWorkRecordModel
+        {
+            EmployeeId = cashier.Id,
+            WorkDate = new DateOnly(2026, 10, 6),
+            ShiftNo = 1,
+            AttendanceStatus = AttendanceStatus.PRESENT,
+            WorkedMinutes = 241
+        });
+        await db.SaveChangesAsync();
+
         var reinitialized = await service.InitializeAsync(admin.Id, "10/2026", new AuditLogContext(admin.Id, null));
         var reinitRow = Assert.Single(reinitialized.Rows, r => r.EmployeeId == cashier.Id);
-        Assert.Equal(725_000, reinitRow.NetPay);
+        Assert.Equal(9.02m, reinitRow.StandardHours);
+        Assert.Equal(495_917, reinitRow.BaseSalary);
+        Assert.Equal(0.52m, reinitRow.OvertimeHours);
+        Assert.Equal(42_625, reinitRow.OvertimeAmount);
+        Assert.Equal(738_542, reinitRow.NetPay);
         Assert.Equal(1, await db.PayrollEntryItems.CountAsync(i => i.SourceType == PayrollEntryItemModel.AdjustmentSource));
     }
 
@@ -123,8 +125,8 @@ public sealed class HrPayrollServiceTests
             EmployeeId = cashier.Id,
             WorkDate = new DateOnly(2026, 10, 10),
             ShiftNo = 1,
-            WorkedMinutes = 480,
-            ShiftSalary = 200_000
+            WorkedMinutes = 300,
+            ShiftSalary = 125_000
         });
         await db.SaveChangesAsync();
 
@@ -140,7 +142,7 @@ public sealed class HrPayrollServiceTests
         var adjusted = await service.AdjustEmployeeAsync(admin.Id, "10/2026", cashier.Id,
             new PatchPayrollEmployeeRequest(Bonus: 100_000, Allowance: 50_000, Deduction: 30_000, Note: "Thưởng tháng 10"), ctx);
         var row = Assert.Single(adjusted.Rows);
-        Assert.Equal(320_000, row.NetPay); // 200k + 100k + 50k - 30k
+        Assert.Equal(245_000, row.NetPay);
 
         // Approve transitions DRAFT -> APPROVED_UNPAID
         var approved = await service.ApproveAsync(admin.Id, "10/2026", ctx);
@@ -215,8 +217,8 @@ public sealed class HrPayrollServiceTests
                 EmployeeId = staff1.Id,
                 WorkDate = new DateOnly(2026, 10, 12),
                 ShiftNo = 1,
-                WorkedMinutes = 480,
-                ShiftSalary = 240_000,
+                WorkedMinutes = 300,
+                ShiftSalary = 150_000,
                 PaymentStatus = WorkRecordPaymentStatus.UNPAID
             },
             new EmployeeWorkRecordModel
@@ -224,8 +226,8 @@ public sealed class HrPayrollServiceTests
                 EmployeeId = staff2.Id,
                 WorkDate = new DateOnly(2026, 10, 13),
                 ShiftNo = 1,
-                WorkedMinutes = 480,
-                ShiftSalary = 200_000,
+                WorkedMinutes = 300,
+                ShiftSalary = 125_000,
                 PaymentStatus = WorkRecordPaymentStatus.UNPAID
             });
 
@@ -281,8 +283,8 @@ public sealed class HrPayrollServiceTests
             ctx);
 
         Assert.Equal(PayrollPeriodStatus.PARTIALLY_PAID, partial.Status);
-        Assert.Equal(240_000, partial.Kpi.PaidAmount);
-        Assert.Equal(200_000, partial.Kpi.RemainingAmount);
+        Assert.Equal(150_000, partial.Kpi.PaidAmount);
+        Assert.Equal(125_000, partial.Kpi.RemainingAmount);
         Assert.Single(partial.Batches);
         Assert.Contains(publicId, partial.Batches[0].ProofUrl);
 
@@ -295,7 +297,7 @@ public sealed class HrPayrollServiceTests
             new BatchPayoutRequest([staff2.Id], PaymentMethod.CASH, null, new DateOnly(2026, 11, 3), "Chi tiền mặt"), ctx);
 
         Assert.Equal(PayrollPeriodStatus.SETTLED, settled.Status);
-        Assert.Equal(440_000, settled.Kpi.PaidAmount);
+        Assert.Equal(275_000, settled.Kpi.PaidAmount);
         Assert.Equal(0, settled.Kpi.RemainingAmount);
         Assert.Equal(2, settled.Batches.Count);
         Assert.StartsWith("PC-20261103-001", settled.Batches[1].TransactionRef);
@@ -309,7 +311,7 @@ public sealed class HrPayrollServiceTests
             Assert.Null(p.WorkRecordId);
             Assert.Equal(DateTimeKind.Utc, p.PaidAt!.Value.Kind);
         });
-        Assert.Contains(payments, p => p.Method == PaymentMethod.CASH && p.CashSessionId == cashSession.Id && p.Amount == 200_000);
+        Assert.Contains(payments, p => p.Method == PaymentMethod.CASH && p.CashSessionId == cashSession.Id && p.Amount == 125_000);
 
         var syncedRecords = await db.EmployeeWorkRecords.AsNoTracking().ToListAsync();
         Assert.All(syncedRecords, r =>
@@ -323,8 +325,8 @@ public sealed class HrPayrollServiceTests
         // ReportsService compatibility: reads synced EmployeeWorkRecords accurately without double-counting
         var reports = new ReportsService(db, new FixedTimeProvider(new DateTime(2026, 10, 20, 5, 0, 0, DateTimeKind.Utc)));
         var revExp = await reports.GetRevenueExpenseAsync(new RevenueExpenseQuery(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
-        Assert.Equal(440_000, revExp.ExpenseBreakdown.ApprovedPayroll);
-        Assert.Equal(440_000, revExp.TotalExpense);
+        Assert.Equal(275_000, revExp.ExpenseBreakdown.ApprovedPayroll);
+        Assert.Equal(275_000, revExp.TotalExpense);
     }
 
     [Fact]

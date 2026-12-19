@@ -14,6 +14,13 @@ namespace backend.src.Helpers;
 /// <summary>Shared payroll rules used by the payroll and payslip services.</summary>
 public static partial class PayrollHelper
 {
+    public static IQueryable<EmployeeWorkRecordModel> OpenShifts(AppDbContext db, DateTime now)
+    {
+        var earliest = now.AddHours(-24);
+        return db.EmployeeWorkRecords.Where(r => r.CheckInAt >= earliest && r.CheckInAt <= now && r.CheckOutAt == null);
+    }
+
+    public const int StandardShiftMinutes = 300;
     public const decimal OvertimeMultiplier = 1.5m;
     public const string PeriodEntityType = "payroll_period";
     public const string AdjustmentEntityType = "payroll_adjustment";
@@ -94,6 +101,11 @@ public static partial class PayrollHelper
     public static long RoundMoney(decimal value) => (long)Math.Round(value, 0, MidpointRounding.AwayFromZero);
 
     public static decimal ToHours(int minutes) => Math.Round(minutes / 60m, 2, MidpointRounding.AwayFromZero);
+
+    public static int GetOvertimeMinutes(int workedMinutes) => Math.Max(0, workedMinutes - StandardShiftMinutes);
+
+    public static long CalculateOvertimeAmount(int minutes, decimal rate)
+        => RoundMoney(minutes * rate * OvertimeMultiplier / 60m);
 
     public static long ComputeNetPay(PayrollEntryModel entry)
         => Math.Max(0, entry.BaseSalary + entry.OvertimeAmount + entry.Bonus + entry.Allowance

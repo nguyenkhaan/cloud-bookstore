@@ -5563,6 +5563,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/hr/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    PeriodKey?: string;
+                    EmployeeId?: string;
+                    Status?: components["schemas"]["AttendanceStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AttendancePeriodDto"];
+                        "application/json": components["schemas"]["AttendancePeriodDto"];
+                        "text/json": components["schemas"]["AttendancePeriodDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/hr/payroll/periods": {
         parameters: {
             query?: never;
@@ -6401,6 +6444,190 @@ export interface paths {
                         "text/plain": components["schemas"]["HrRequestDto"];
                         "application/json": components["schemas"]["HrRequestDto"];
                         "text/json": components["schemas"]["HrRequestDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    EmployeeId?: string;
+                    From?: string;
+                    To?: string;
+                    Status?: components["schemas"]["AttendanceStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfShiftDto"];
+                        "application/json": components["schemas"]["PagedResultOfShiftDto"];
+                        "text/json": components["schemas"]["PagedResultOfShiftDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateShiftRequest"];
+                    "text/json": components["schemas"]["CreateShiftRequest"];
+                    "application/*+json": components["schemas"]["CreateShiftRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShiftDto"];
+                        "application/json": components["schemas"]["ShiftDto"];
+                        "text/json": components["schemas"]["ShiftDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/{id}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShiftDto"];
+                        "application/json": components["schemas"]["ShiftDto"];
+                        "text/json": components["schemas"]["ShiftDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/{id}/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShiftDto"];
+                        "application/json": components["schemas"]["ShiftDto"];
+                        "text/json": components["schemas"]["ShiftDto"];
                     };
                 };
             };
@@ -9184,6 +9411,54 @@ export interface components {
         };
         /** @enum {unknown} */
         ApprovalStatus: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "COMPLETED" | "REJECTED" | "CANCELLED";
+        AttendancePeriodDto: {
+            periodKey: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            summary: components["schemas"]["AttendanceSummaryDto"];
+            records: components["schemas"]["PagedResultOfAttendanceRowDto"];
+        };
+        AttendanceRowDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employeeId: string;
+            employeeName: string;
+            employeeCode: null | string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            attendanceStatus: components["schemas"]["AttendanceStatus"];
+            /** Format: int32 */
+            workedMinutes: number;
+            /** Format: int32 */
+            standardMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+        };
+        /** @enum {unknown} */
+        AttendanceStatus: "PRESENT" | "LATE" | "ABSENT" | "INCOMPLETE" | "LEAVE";
+        AttendanceSummaryDto: {
+            /** Format: int32 */
+            employeeCount: number;
+            /** Format: int32 */
+            workedDays: number;
+            /** Format: int32 */
+            standardMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+            /** Format: int32 */
+            lateShifts: number;
+            /** Format: int32 */
+            missingCheckoutShifts: number;
+        };
         AuditLogDetailResponse: {
             log: components["schemas"]["AuditLogResponse"];
             relatedEvents: components["schemas"]["AuditLogResponse"][];
@@ -9864,6 +10139,14 @@ export interface components {
             customerId?: null | string;
             /** Format: uuid */
             cashSessionId?: null | string;
+        };
+        CreateShiftRequest: {
+            /** Format: uuid */
+            employeeId: string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
         };
         CreateStockOutRequest: {
             stockOutType: string;
@@ -10946,6 +11229,19 @@ export interface components {
             /** Format: int64 */
             totalAmount: number;
         };
+        PagedResultOfAttendanceRowDto: {
+            items: components["schemas"]["AttendanceRowDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
         PagedResultOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
             /** Format: int32 */
@@ -11169,6 +11465,19 @@ export interface components {
         };
         PagedResultOfRevenueExpenseSourceRowDto: {
             items: components["schemas"]["RevenueExpenseSourceRowDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfShiftDto: {
+            items: components["schemas"]["ShiftDto"][];
             /** Format: int32 */
             totalCount: number;
             /** Format: int32 */
@@ -11880,6 +12189,25 @@ export interface components {
             reason: string;
             beforeJson: null | string;
             afterJson: string;
+        };
+        ShiftDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employeeId: string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            attendanceStatus: components["schemas"]["AttendanceStatus"];
+            /** Format: int32 */
+            workedMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
         };
         SmtpIntegrationDto: {
             host: string;

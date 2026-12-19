@@ -176,6 +176,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<EmployeeService>();
 builder.Services.AddScoped<HrRequestService>();
+builder.Services.AddScoped<HrShiftService>();
 builder.Services.AddScoped<HrPayrollService>();
 builder.Services.AddScoped<HrPayslipService>();
 builder.Services.AddScoped<AuditLogService>();
