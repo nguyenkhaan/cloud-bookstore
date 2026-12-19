@@ -1,7 +1,9 @@
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using backend.src.Controllers;
+using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.PaymentDto;
 using backend.src.Exceptions;
@@ -9,12 +11,94 @@ using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 using Xunit;
 
 namespace backend.Tests.Services;
 
 public sealed class PaymentWebhookTests
 {
+    private const string PostgresConnectionVariable = "CLOUDBOOK_PAYMENTS_TEST_POSTGRES";
+
+    [PostgresFact]
+    public async Task Casso_batch_matches_qr_reference_committed_between_item_transactions()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(PostgresConnectionVariable))
+        {
+            Database = $"payments_tests_{Guid.NewGuid():N}", Pooling = false
+        };
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection.ConnectionString).Options;
+        await using var committedDb = new AppDbContext(options);
+        await committedDb.Database.EnsureCreatedAsync();
+        try
+        {
+            var betweenItems = new BeforeSecondTransaction();
+            var batchOptions = new DbContextOptionsBuilder<AppDbContext>(options).AddInterceptors(betweenItems).Options;
+            await using var fixture = await PaymentFixture.CreateAsync(new AppDbContext(batchOptions));
+            var payment = await fixture.PendingAsync();
+            fixture.Db.ChangeTracker.Clear();
+            const string replacementReference = "CB261220A1B2C3D4";
+            var originalReference = Assert.IsType<string>(payment.QrReference);
+            Assert.NotEqual(replacementReference, originalReference);
+            betweenItems.Update = async ct =>
+            {
+                var firstEvent = await committedDb.PaymentWebhookEvents.SingleAsync(ct);
+                Assert.Equal(PaymentWebhookMismatchReason.UNDERPAID, firstEvent.MismatchReason);
+                var committedPayment = await committedDb.Payments.SingleAsync(ct);
+                Assert.Equal(originalReference, committedPayment.QrReference);
+                committedPayment.QrReference = replacementReference;
+                await committedDb.SaveChangesAsync(ct);
+            };
+
+            var body = JsonSerializer.Serialize(new
+            {
+                data = new[]
+                {
+                    new { id = "old-qr", amount = payment.Amount - 1, accountNo = payment.AccountNo, content = originalReference },
+                    new { id = "replacement-qr", amount = payment.Amount, accountNo = payment.AccountNo, content = replacementReference }
+                }
+            });
+            var controller = Controller(fixture, body);
+            fixture.Http.HttpContext!.Request.Headers["secure-token"] = PaymentFixture.ApiKey;
+            Assert.IsType<OkObjectResult>((await controller.Receive("casso", default)).Result);
+
+            var matched = await committedDb.PaymentWebhookEvents.SingleAsync(item => item.ExternalEventId == "replacement-qr");
+            Assert.Equal(PaymentWebhookOutcome.MATCHED, matched.ProcessingOutcome);
+            Assert.Null(matched.ReconciliationStatus);
+            Assert.Equal(payment.Id, matched.PaymentId);
+            Assert.Equal(PaymentStatus.SUCCEEDED, (await committedDb.Payments.AsNoTracking().SingleAsync()).Status);
+            Assert.Equal(SaleInvoiceStatus.PAID, (await committedDb.SaleInvoices.SingleAsync()).Status);
+        }
+        finally
+        {
+            await committedDb.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private sealed class BeforeSecondTransaction : DbTransactionInterceptor
+    {
+        internal Func<CancellationToken, Task>? Update { get; set; }
+        private int transactions;
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Update is { } update && ++transactions == 2) await update(cancellationToken);
+            return result;
+        }
+    }
+
+    private sealed class PostgresFactAttribute : FactAttribute
+    {
+        public PostgresFactAttribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PostgresConnectionVariable)))
+                Skip = $"Set {PostgresConnectionVariable} to run this PostgreSQL test.";
+        }
+    }
+
     [Theory]
     [InlineData("sepay", "hmac")]
     [InlineData("casso", "hmac")]

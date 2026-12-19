@@ -192,6 +192,7 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         if (provider is not ("sepay" or "casso" or "generic")) throw new BadRequestException("Nhà cung cấp webhook không được hỗ trợ.");
         if (string.IsNullOrWhiteSpace(request.ExternalEventId) || request.ExternalEventId.Length > 120 || request.AccountNo?.Length > 80 || request.BankReference?.Length > 80)
             throw new BadRequestException("Thông tin định danh webhook không hợp lệ.");
+        db.ChangeTracker.Clear();
         await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
         await LockEventKeyAsync($"webhook:{provider}:{request.ExternalEventId}", ct);
         var duplicate = await db.PaymentWebhookEvents.FirstOrDefaultAsync(item => item.Provider == provider && item.ExternalEventId == request.ExternalEventId, ct);

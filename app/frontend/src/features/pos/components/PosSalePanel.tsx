@@ -17,6 +17,7 @@ import {
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
 import { useCreatePaymentMutation, useGenerateVietQrMutation, usePaymentDetailQuery } from '../pos-payment.hook'
+import { publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
 import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
@@ -361,7 +362,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   }
 
   const handleCreateVietQr = async (forceRegenerate = false) => {
-    if (!invoice || invoice.status !== 'DRAFT') return
+    if (!invoice || invoice.status !== 'DRAFT' || activeLines.length === 0) return
     setPanelError(null)
     try {
       let paymentId = activePaymentId
@@ -379,7 +380,8 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         paymentId = payment.id
         setActivePaymentId(paymentId)
       }
-      await generateVietQrMutation.mutateAsync({ id: paymentId, forceRegenerate })
+      const qr = await generateVietQrMutation.mutateAsync({ id: paymentId, forceRegenerate })
+      publishPaymentSelection(qr.paymentId)
     } catch (error) {
       const message = toErrorMessage(error, 'Không thể tạo mã VietQR.')
       setPanelError(message)
@@ -747,7 +749,8 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             total={total}
             method={paymentMethod}
             status={paymentStatus}
-            payment={paymentQuery.data?.status === 'PENDING' && paymentQuery.data.amount !== total ? undefined : paymentQuery.data}
+            payment={paymentQuery.data}
+            currentSale={invoice ? { sourceStatus: invoice.status, totalPayable: total, lines: activeLines } : undefined}
             cashReceived={displayedCashReceived}
             onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
             loading={completeSaleMutation.isPending || createPaymentMutation.isPending || generateVietQrMutation.isPending}

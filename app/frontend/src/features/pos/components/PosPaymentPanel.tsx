@@ -5,7 +5,7 @@ import { Badge, Button, Card, TextField } from '@/components/common'
 import type { PaymentMethod, PaymentStatus } from '../pos-transaction.type'
 import { formatVnd, paymentStatusLabel } from '../pos-transaction.utils'
 import type { PaymentDetail } from '../pos-payment.service'
-import { getVietQrDisplay } from '../pos-payment-display'
+import { getVietQrDisplay, sourceMismatchMessage, type SalePaymentSource } from '../pos-payment-display'
 import { publishPaymentSelection } from '../pos-display-channel'
 
 interface PosPaymentPanelProps {
@@ -23,10 +23,11 @@ interface PosPaymentPanelProps {
   onMethodChange: (method: PaymentMethod) => void
   onComplete: () => void
   payment?: PaymentDetail
+  currentSale?: SalePaymentSource
   onGenerateVietQr?: (forceRegenerate?: boolean) => void
 }
 
-export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCashReceivedChange, loading = false, title = 'Thanh toán', subtitle, actionLabel = 'Xác nhận thanh toán', disabled = false, disabledReason, onMethodChange, onComplete, payment, onGenerateVietQr }: PosPaymentPanelProps) {
+export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCashReceivedChange, loading = false, title = 'Thanh toán', subtitle, actionLabel = 'Xác nhận thanh toán', disabled = false, disabledReason, onMethodChange, onComplete, payment, currentSale, onGenerateVietQr }: PosPaymentPanelProps) {
   const change = Math.max(0, cashReceived - total)
   const isSuccess = payment?.status === 'SUCCEEDED' || status === 'success'
   const [now, setNow] = useState(() => Date.now())
@@ -34,7 +35,8 @@ export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCas
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(interval)
   }, [])
-  const { payload, expired: qrExpired, secondsLeft, statusLabel, canGenerate } = getVietQrDisplay(payment, now)
+  const { payload, expired, secondsLeft, statusLabel, canGenerate, sourceMismatch } = getVietQrDisplay(payment, now, currentSale)
+  const qrExpired = expired && !sourceMismatch
   const qrSvg = payload && !isSuccess && method === 'vietqr' ? generateVietQrSvg(payload) : null
 
   return (
@@ -106,7 +108,7 @@ export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCas
         <div className="space-y-3 text-center">
           {qrSvg && <><p className="text-sm font-semibold text-slate-700">Quét mã để thanh toán</p><svg data-testid="vietqr-svg" role="img" aria-label="Mã QR thanh toán VietQR" viewBox={`0 0 ${qrSvg.size} ${qrSvg.size}`} className="mx-auto size-48 max-w-full rounded-xl border border-slate-200 bg-white" shapeRendering="crispEdges"><rect width="100%" height="100%" fill="white" /><path d={qrSvg.path} fill="black" /></svg></>}
           {qrSvg && payment && <dl className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-left text-xs"><dt className="text-slate-500">Ngân hàng</dt><dd className="font-semibold">{payment.bankName}</dd><dt className="text-slate-500">Số tài khoản</dt><dd className="font-mono font-semibold">{payment.accountNo}</dd><dt className="text-slate-500">Chủ tài khoản</dt><dd className="font-semibold">{payment.accountHolder}</dd><dt className="text-slate-500">Nội dung</dt><dd className="font-mono font-semibold">{payment.qrReference}</dd></dl>}
-          {payment && <div data-testid="payment-status-badge" role="status" className="text-xs font-semibold text-indigo-700">{isSuccess ? 'Đã thanh toán' : statusLabel}</div>}
+          {payment && <div data-testid="payment-status-badge" role="status" className={`text-xs font-semibold ${sourceMismatch && !isSuccess ? 'text-amber-800' : 'text-indigo-700'}`}>{isSuccess ? 'Đã thanh toán' : sourceMismatch ? sourceMismatchMessage : statusLabel}</div>}
           {!isSuccess && secondsLeft !== null && <p className="text-xs text-slate-500">Thời gian còn lại {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</p>}
           {isSuccess && payment?.bankReference && <p className="text-xs text-slate-600">Mã giao dịch ngân hàng: {payment.bankReference}</p>}
           {!isSuccess && onGenerateVietQr && canGenerate && <Button type="button" data-testid={qrExpired ? 'regenerate-vietqr-btn' : 'generate-vietqr-btn'} fullWidth disabled={disabled || loading} loading={loading} onClick={() => onGenerateVietQr(qrExpired)}>{qrExpired ? 'Tạo lại mã QR' : 'Tạo mã VietQR'}</Button>}

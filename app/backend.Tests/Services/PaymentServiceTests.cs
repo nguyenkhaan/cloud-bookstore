@@ -23,7 +23,7 @@ internal sealed class PaymentFixture : IAsyncDisposable
         public HttpContext? HttpContext { get; set; } = new DefaultHttpContext();
     }
 
-    internal AppDbContext Db { get; } = SaleServiceTests.CreateDbContext();
+    internal AppDbContext Db { get; }
     internal SaleServiceTests.MutableTimeProvider Clock { get; }
     internal SaleServiceTests.FixtureIds Ids { get; }
     internal SaleService Sales { get; }
@@ -35,17 +35,18 @@ internal sealed class PaymentFixture : IAsyncDisposable
     internal const string Secret = "payment-test-signing-secret";
     internal static readonly VietQrIntegrationDto Configuration = new("Vietcombank", "0123456789", "NHA SACH TEST", ApiKey, Secret, 15, "https://example.com/webhook", "ready");
 
-    private PaymentFixture()
+    private PaymentFixture(AppDbContext db)
     {
+        Db = db;
         (Sales, Clock, Ids) = SaleServiceTests.CreateFixture(Db);
         Http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Ids.EmployeeId.ToString())], "test"));
         Settings = new(Db, Clock, new EphemeralDataProtectionProvider(), new RolePermissionService(Db));
         Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http));
     }
 
-    internal static async Task<PaymentFixture> CreateAsync()
+    internal static async Task<PaymentFixture> CreateAsync(AppDbContext? db = null)
     {
-        var fixture = new PaymentFixture();
+        var fixture = new PaymentFixture(db ?? SaleServiceTests.CreateDbContext());
         await fixture.Settings.UpdateIntegrationsAsync(new(VietQr: Configuration, ChangeReason: "Payment verification fixture"), null);
         var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
         var invoice = await fixture.Sales.CreateSaleAsync(new CreateSaleRequest { CustomerId = fixture.Ids.RegularCustomerId }, actor);

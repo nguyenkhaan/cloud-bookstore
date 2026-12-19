@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
-import { getVietQrDisplay } from '../src/features/pos/pos-payment-display.ts'
+import { getVietQrDisplay, sourceMismatchMessage } from '../src/features/pos/pos-payment-display.ts'
 import { generateVietQrSvg } from '../src/features/pos/vietqr-svg.ts'
 
 function loadComponent(file, name, { payment, document, HTMLElement, useState, queue, resolve } = {}) {
@@ -35,7 +35,7 @@ function loadComponent(file, name, { payment, document, HTMLElement, useState, q
       if (id === 'react-dom') return { createPortal: node => node }
       if (id.endsWith('/cn')) return { cn: (...classes) => classes.filter(Boolean).join(' ') }
       if (id.endsWith('pos-transaction.utils')) return { formatVnd: amount => `${amount} ₫`, paymentStatusLabel: { idle: 'Chưa thanh toán' } }
-      if (id.endsWith('pos-payment-display')) return { getVietQrDisplay }
+      if (id.endsWith('pos-payment-display')) return { getVietQrDisplay, sourceMismatchMessage }
       if (id.endsWith('vietqr-svg')) return { generateVietQrSvg }
       if (id.endsWith('pos-payment.hook')) return {
         usePaymentDetailQuery: () => ({ data: payment, isPending: false, isError: false }),
@@ -107,6 +107,48 @@ test('local expiry and authoritative expiry each hide the QR while payment is st
   const payment = { status: 'PENDING', qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4' }
   assert.equal(getVietQrDisplay({ ...payment, qrExpiresAt: new Date(now).toISOString(), isExpired: false }, now).payload, null)
   assert.equal(getVietQrDisplay({ ...payment, qrExpiresAt: new Date(now + 60_000).toISOString(), isExpired: true }, now).payload, null)
+})
+
+const draftSource = { sourceStatus: 'DRAFT', totalPayable: 75_000, lines: [{ id: 'line-1', finalPrice: 75_000 }] }
+const pendingSaleQr = { id: 'payment-1', paymentType: 'SALE', status: 'PENDING', amount: 75_000,
+  qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4', sourceSummary: draftSource }
+
+for (const [fault, change, canGenerate] of [
+  ['changed total', { totalPayable: 95_000 }, true],
+  ['empty cart', { lines: [] }, false],
+  ['non-draft sale', { sourceStatus: 'CANCELLED' }, false],
+]) {
+  test(`an issued sale QR stops soliciting payment on both screens after source change: ${fault}`, () => {
+    const changedSource = { ...draftSource, ...change }
+    const payment = { ...pendingSaleQr, sourceSummary: changedSource }
+    const now = Date.now()
+    const display = getVietQrDisplay(payment, now)
+    assert.equal(display.sourceMismatch, true)
+    assert.equal(display.payload, null)
+    assert.equal(display.secondsLeft, null)
+    assert.equal(display.canGenerate, canGenerate)
+
+    const page = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', { payment }).Component
+    const panel = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel').Component
+    const cashier = panel({ total: changedSource.totalPayable, method: 'vietqr', status: 'idle',
+      payment: pendingSaleQr, currentSale: changedSource, onGenerateVietQr: () => {} })
+    for (const tree of [page(), cashier]) {
+      assert.equal(findNode(tree, node => node.props?.['data-testid'] === 'vietqr-svg'), undefined)
+      assert.equal(findNode(tree, node => node.props?.children === 'Quét mã để thanh toán'), undefined)
+      assert.ok(findNode(tree, node => node.props?.children === sourceMismatchMessage
+        || Array.isArray(node.props?.children) && node.props.children.includes(sourceMismatchMessage)))
+    }
+    assert.equal(Boolean(findNode(cashier, node => node.props?.['data-testid'] === 'generate-vietqr-btn')), canGenerate)
+  })
+}
+
+test('a pending QR remains actionable for a matching draft or without an applicable sale source', () => {
+  for (const payment of [pendingSaleQr, { ...pendingSaleQr, sourceSummary: null },
+    { ...pendingSaleQr, paymentType: 'RENTAL', sourceSummary: { ...draftSource, sourceStatus: 'ACTIVE' } }]) {
+    const display = getVietQrDisplay(payment, Date.now())
+    assert.equal(display.payload, pendingSaleQr.qrPayload)
+    assert.equal(display.sourceMismatch, false)
+  }
 })
 
 test('cashier can retry a pending payment without a QR, with button loading only while generation is in flight', () => {
