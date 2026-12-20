@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import type { FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Printer, Search, Trash2 } from 'lucide-react'
-import { Button, Card, SelectBox, TextField } from '@/components/common'
+import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/components/common'
 import {
   BarcodeLabelsPrintModal,
   type PrintableBarcodeLabelItem,
@@ -9,10 +10,10 @@ import {
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
-import { catalogPaths } from '../catalog.route'
 import {
   useActivateStockReceiptCopiesMutation,
   useAllEditionsQuery,
+  useCancelStockReceiptMutation,
   useCompleteStockReceiptMutation,
   useCreateStockReceiptMutation,
   useSeriesQuery,
@@ -26,35 +27,23 @@ import { getStockReceipt } from '../catalog.service'
 import type { CopyAvailability, StockReceiptDetail } from '../catalog.type'
 import { CatalogDialog } from '../components/CatalogDialog'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
-
-type ReceiptLineItem = {
-  id: string
-  lineId?: string
-  editionId: string
-  titleName: string
-  isbn: string
-  editionInfo: string
-  formatInfo: string
-  discountPct: number
-  quantity: number
-  unitCost: number
-  coverPrice: number
-  sellingPrice: number
-  rentalRate: number
-  availability: CopyAvailability
-  firstBarcode?: string | null
-  lastBarcode?: string | null
-  barcodes: string[]
-  barcodeStart: number
-  barcodeEnd: number
-  status: 'PENDING_BARCODE' | 'BARCODE_GENERATED' | 'AVAILABLE'
-}
-
-const PAYMENT_STATUS_OPTIONS: SelectOption<string>[] = [
-  { value: 'PARTIAL', label: 'Thanh toán một phần' },
-  { value: 'PAID', label: 'Đã thanh toán đủ' },
-  { value: 'UNPAID', label: 'Công nợ toàn bộ' },
-]
+import { QuickSupplierModal } from '../components/stock-receipts/QuickSupplierModal'
+import {
+  buildLineFromEdition,
+  canEditReceiptDraft,
+  canEditReceiptPricing,
+  canPrintReceiptBarcodes,
+  computeDiscountPct,
+  formatDateVi,
+  formatVnd,
+  mergeReceiptLines,
+  receiptStatusBadgeMeta,
+  resolveReceiptStage,
+  selectSeriesEditionsForRange,
+  suggestRentalRate,
+  type DraftReceiptLine,
+  type ReceiptStage,
+} from '../components/stock-receipts/stock-receipts.utils'
 
 const AVAILABILITY_OPTIONS: SelectOption<CopyAvailability>[] = [
   { value: 'BOTH', label: 'Bán & Cho thuê' },
@@ -62,23 +51,26 @@ const AVAILABILITY_OPTIONS: SelectOption<CopyAvailability>[] = [
   { value: 'RENTAL_ONLY', label: 'Chỉ cho thuê' },
 ]
 
-function formatVnd(amount: number): string {
-  return `${amount.toLocaleString('vi-VN')}đ`
-}
-
-function formatPreviewBarcode(num: number): string {
-  return `BC${String(num).padStart(8, '0')}`
-}
-
-function formatDateVi(iso?: string | null): string {
-  if (!iso) return '-'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString('vi-VN')
+const STAGE_BADGE_MAP: Record<ReceiptStage, { label: string; className: string }> = {
+  DRAFT: {
+    label: 'Bản nháp - Chờ xác nhận nhập kho',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  BARCODE_READY: {
+    label: 'Đã sinh Barcode - Chờ mở bán',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  AVAILABLE: {
+    label: 'Đã hoàn tất & mở bán (AVAILABLE)',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  CANCELLED: {
+    label: 'Phiếu đã hủy',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
 }
 
 export default function StockReceiptsPage() {
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const supplierFilterId = searchParams.get('supplierId')?.trim() || ''
   const { canUpdate } = useScreenAccess('stockReceipts')
@@ -98,20 +90,16 @@ export default function StockReceiptsPage() {
   const updateReceiptMutation = useUpdateStockReceiptMutation()
   const completeReceiptMutation = useCompleteStockReceiptMutation()
   const activateCopiesMutation = useActivateStockReceiptCopiesMutation()
+  const cancelReceiptMutation = useCancelStockReceiptMutation()
 
   const [activeReceiptId, setActiveReceiptId] = useState<string | null>(null)
   const [activeReceiptCode, setActiveReceiptCode] = useState<string>('PN-NHAP-MOI')
   const [supplierId, setSupplierId] = useState('')
-  const [invoiceInfo, setInvoiceInfo] = useState('Hóa đơn nhập kho NCC')
-  const [contactDeliverer, setContactDeliverer] = useState('')
-  const [warehouseLocation, setWarehouseLocation] = useState('Cơ sở 01 - Kho chính')
-  const [paymentStatus, setPaymentStatus] = useState('PARTIAL')
-  const [paidAmount, setPaidAmount] = useState(100000)
-  const [dueDate, setDueDate] = useState('30 ngày sau ngày nhập')
-  const [lines, setLines] = useState<ReceiptLineItem[] | null>(null)
+  const [receiptNote, setReceiptNote] = useState('')
+  const [lines, setLines] = useState<DraftReceiptLine[]>([])
   const [selectedEditionId, setSelectedEditionId] = useState('')
   const [quickSearch, setQuickSearch] = useState('')
-  const [receiptStage, setReceiptStage] = useState<'DRAFT' | 'BARCODE_READY' | 'AVAILABLE'>('DRAFT')
+  const [receiptStage, setReceiptStage] = useState<ReceiptStage>('DRAFT')
 
   const [isSeriesModalOpen, setIsSeriesModalOpen] = useState(false)
   const [batchSeriesId, setBatchSeriesId] = useState('')
@@ -120,6 +108,8 @@ export default function StockReceiptsPage() {
   const [batchQuantityEach, setBatchQuantityEach] = useState('5')
   const [batchUnitCost, setBatchUnitCost] = useState('25000')
 
+  const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false)
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
@@ -139,17 +129,12 @@ export default function StockReceiptsPage() {
     (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId) ? supplierFilterId : '') ||
     (suppliers[0]?.id ?? '')
 
-  const handleClearSupplierFilter = () => {
-    const next = new URLSearchParams(searchParams)
-    next.delete('supplierId')
-    setSearchParams(next, { replace: true })
-  }
   const effectiveSelectedEditionId = selectedEditionId || (editions[0]?.id ?? '')
 
   const titlesById = useMemo(() => {
     const map = new Map<string, (typeof titles)[number]>()
-    for (const t of titles) {
-      map.set(t.id, t)
+    for (const title of titles) {
+      map.set(title.id, title)
     }
     return map
   }, [titles])
@@ -180,136 +165,79 @@ export default function StockReceiptsPage() {
     return (seriesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))
   }, [seriesQuery.data])
 
-  const recomputeBarcodes = (items: ReceiptLineItem[]): ReceiptLineItem[] => {
-    let cursor = 1
-    return items.map((item) => {
-      const qty = Math.max(1, item.quantity)
-      const start = cursor
-      const end = cursor + qty - 1
-      cursor = end + 1
-      return { ...item, barcodeStart: start, barcodeEnd: end }
-    })
-  }
-
-  const defaultLines = useMemo<ReceiptLineItem[]>(() => {
-    if (editions.length === 0 || titles.length === 0) return []
-    let cursor = 1
-    return editions.slice(0, 3).map((ed, idx) => {
-      const title = titlesById.get(ed.titleId)
-      const cover = ed.coverPrice > 0 ? ed.coverPrice : 60000
-      const cost = Math.round(cover * 0.65)
-      const selling = cover
-      const discount = cover > 0 ? Math.round(((cover - cost) / cover) * 10000) / 100 : 0
-      const start = cursor
-      const end = cursor + 4
-      cursor = end + 1
-
-      return {
-        id: `line-init-${idx + 1}`,
-        editionId: ed.id,
-        titleName: title
-          ? `${title.name}${title.volumeLabel ? ` - ${title.volumeLabel}` : ''}`
-          : 'Đầu sách',
-        isbn: ed.isbn ?? 'Chưa có ISBN',
-        editionInfo: [ed.publisher ?? 'NXB', ed.publishYear ?? 2025].join(' - '),
-        formatInfo: ed.format ?? '11 x 18 cm',
-        discountPct: discount,
-        quantity: 5,
-        unitCost: cost,
-        coverPrice: cover,
-        sellingPrice: selling,
-        rentalRate: Math.max(2000, Math.round(selling / 15 / 500) * 500),
-        availability: 'BOTH' as CopyAvailability,
-        barcodes: [],
-        barcodeStart: start,
-        barcodeEnd: end,
-        status: 'PENDING_BARCODE' as const,
-      }
-    })
-  }, [editions, titles, titlesById])
-
-  const activeLines = lines ?? defaultLines
-
   const totals = useMemo(() => {
-    const totalCopies = activeLines.reduce((sum, l) => sum + l.quantity, 0)
-    const totalAmount = activeLines.reduce((sum, l) => sum + l.quantity * l.unitCost, 0)
-    const effectivePaid =
-      paymentStatus === 'PAID' ? totalAmount : paymentStatus === 'UNPAID' ? 0 : Math.min(paidAmount, totalAmount)
-    const debtAmount = Math.max(0, totalAmount - effectivePaid)
+    const totalCopies = lines.reduce((sum, line) => sum + line.quantity, 0)
+    const totalAmount = lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0)
     return {
       totalCopies,
-      totalTitles: activeLines.length,
+      totalTitles: lines.length,
       totalAmount,
-      effectivePaid,
-      debtAmount,
     }
-  }, [activeLines, paymentStatus, paidAmount])
+  }, [lines])
+
+  const canEditDraft = canEditReceiptDraft(receiptStage, canUpdate)
+  const canEditPricing = canEditReceiptPricing(receiptStage, canUpdate)
+  const canPrintBarcodes = canPrintReceiptBarcodes(receiptStage, lines)
+  const canCancelDraft = canUpdate && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
+
+  const isBusy =
+    createReceiptMutation.isPending ||
+    updateReceiptMutation.isPending ||
+    completeReceiptMutation.isPending ||
+    activateCopiesMutation.isPending ||
+    cancelReceiptMutation.isPending
+
+  const handleClearSupplierFilter = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('supplierId')
+    setSearchParams(next, { replace: true })
+  }
 
   const applyReceiptDetailToState = (detail: StockReceiptDetail) => {
     setActiveReceiptId(detail.id)
     setActiveReceiptCode(detail.code)
-    if (detail.supplierId) {
-      setSupplierId(detail.supplierId)
-    }
-    if (detail.note) {
-      setInvoiceInfo(detail.note)
-    }
+    setSupplierId(detail.supplierId ?? '')
+    setReceiptNote(detail.note ?? '')
+    setReceiptStage(resolveReceiptStage(detail))
 
-    const allAvailable =
-      detail.lines.length > 0 &&
-      detail.lines.every((l) => l.generatedCopyCount > 0 && l.copyStatus === 'AVAILABLE')
-    const anyGenerated = detail.lines.some((l) => l.generatedCopyCount > 0)
-
-    if (allAvailable) {
-      setReceiptStage('AVAILABLE')
-    } else if (detail.status === 'COMPLETED' || anyGenerated) {
-      setReceiptStage('BARCODE_READY')
-    } else {
-      setReceiptStage('DRAFT')
-    }
-
-    const mappedLines: ReceiptLineItem[] = detail.lines.map((l) => {
-      const cover = l.coverPrice > 0 ? l.coverPrice : Math.max(l.unitCost, 50000)
-      const selling = l.sellingPrice && l.sellingPrice > 0 ? l.sellingPrice : cover
-      const rental =
-        l.rentalRate && l.rentalRate > 0
-          ? l.rentalRate
-          : Math.max(2000, Math.round(selling / 15 / 500) * 500)
-      const discount =
-        cover > 0 ? Math.max(0, Math.round(((cover - l.unitCost) / cover) * 10000) / 100) : 0
-
-      const lineStatus: ReceiptLineItem['status'] =
-        l.copyStatus === 'AVAILABLE'
+    const mappedLines: DraftReceiptLine[] = detail.lines.map((line) => {
+      const coverPrice = line.coverPrice > 0 ? line.coverPrice : Math.max(line.unitCost, 50000)
+      const sellingPrice =
+        line.sellingPrice && line.sellingPrice > 0 ? line.sellingPrice : coverPrice
+      const rentalRate =
+        line.rentalRate && line.rentalRate > 0
+          ? line.rentalRate
+          : suggestRentalRate(sellingPrice)
+      const lineStatus: DraftReceiptLine['status'] =
+        line.copyStatus === 'AVAILABLE'
           ? 'AVAILABLE'
-          : l.generatedCopyCount > 0
+          : line.generatedCopyCount > 0
             ? 'BARCODE_GENERATED'
             : 'PENDING_BARCODE'
 
       return {
-        id: l.id,
-        lineId: l.id,
-        editionId: l.editionId,
-        titleName: `${l.titleName}${l.volumeLabel ? ` - ${l.volumeLabel}` : ''}`,
-        isbn: l.isbn ?? 'Chưa có ISBN',
-        editionInfo: [l.publisher ?? 'NXB', l.publishYear ?? 2025].join(' - '),
-        formatInfo: l.format ?? l.editionStatement ?? 'Bìa mềm',
-        discountPct: discount,
-        quantity: l.quantity,
-        unitCost: l.unitCost,
-        coverPrice: cover,
-        sellingPrice: selling,
-        rentalRate: rental,
-        availability: l.availability,
-        firstBarcode: l.firstBarcode,
-        lastBarcode: l.lastBarcode,
-        barcodes: l.barcodes,
-        barcodeStart: 1,
-        barcodeEnd: l.quantity,
+        id: line.id,
+        lineId: line.id,
+        editionId: line.editionId,
+        titleName: `${line.titleName}${line.volumeLabel ? ` - ${line.volumeLabel}` : ''}`,
+        isbn: line.isbn ?? 'Chưa có ISBN',
+        editionInfo: [line.publisher ?? 'NXB', line.publishYear ?? ''].filter(Boolean).join(' - ') || '—',
+        formatInfo: line.format ?? line.editionStatement ?? 'Bìa mềm',
+        discountPct: computeDiscountPct(coverPrice, line.unitCost),
+        quantity: line.quantity,
+        unitCost: line.unitCost,
+        coverPrice,
+        sellingPrice,
+        rentalRate,
+        availability: line.availability,
+        firstBarcode: line.firstBarcode,
+        lastBarcode: line.lastBarcode,
+        barcodes: line.barcodes,
         status: lineStatus,
       }
     })
 
-    setLines(recomputeBarcodes(mappedLines))
+    setLines(mappedLines)
   }
 
   const handleLoadReceipt = async (receiptId: string) => {
@@ -326,108 +254,70 @@ export default function StockReceiptsPage() {
     setActiveReceiptId(null)
     setActiveReceiptCode('PN-NHAP-MOI')
     setReceiptStage('DRAFT')
-    setLines((prev) =>
-      recomputeBarcodes(
-        (prev ?? defaultLines).map((l) => ({
-          ...l,
-          lineId: undefined,
-          firstBarcode: null,
-          lastBarcode: null,
-          barcodes: [],
-          status: 'PENDING_BARCODE',
-        })),
-      ),
-    )
-    notify.success('Đã khởi tạo biểu mẫu phiếu nhập mới.')
+    setReceiptNote('')
+    setLines([])
+    setQuickSearch('')
+    notify.success('Đã khởi tạo phiếu nhập mới.')
   }
 
-  const handleUpdateLine = (id: string, patch: Partial<ReceiptLineItem>) => {
-    setLines((prev) => {
-      const base = prev ?? defaultLines
-      const next = base.map((item) => {
+  const handleUpdateLine = (id: string, patch: Partial<DraftReceiptLine>) => {
+    setLines((prev) =>
+      prev.map((item) => {
         if (item.id !== id) return item
         const updated = { ...item, ...patch }
-        if (updated.coverPrice > 0) {
-          updated.discountPct = Math.max(
-            0,
-            Math.round(((updated.coverPrice - updated.unitCost) / updated.coverPrice) * 10000) / 100,
-          )
-        }
+        updated.discountPct = computeDiscountPct(updated.coverPrice, updated.unitCost)
         return updated
-      })
-      return recomputeBarcodes(next)
-    })
+      }),
+    )
   }
 
   const handleRemoveLine = (id: string) => {
-    if (activeLines.length <= 1) {
-      notify.error('Phiếu nhập cần ít nhất 1 dòng sách.')
-      return
-    }
-    setLines((prev) => recomputeBarcodes((prev ?? defaultLines).filter((l) => l.id !== id)))
+    setLines((prev) => prev.filter((line) => line.id !== id))
   }
 
-  const buildLineFromEdition = (editionId: string, quantity = 5, customCost?: number): ReceiptLineItem | null => {
-    const ed = editions.find((e) => e.id === editionId)
-    if (!ed) return null
-    const title = titlesById.get(ed.titleId)
-    const cover = ed.coverPrice > 0 ? ed.coverPrice : 60000
-    const cost = customCost ?? Math.round(cover * 0.65)
-    const selling = cover
-    const discount = cover > 0 ? Math.max(0, Math.round(((cover - cost) / cover) * 10000) / 100) : 0
-    const seq = lineSeqRef.current++
-
-    return {
-      id: `line-${seq}`,
-      editionId: ed.id,
-      titleName: title
-        ? `${title.name}${title.volumeLabel ? ` - ${title.volumeLabel}` : ''}`
-        : 'Đầu sách',
-      isbn: ed.isbn ?? 'Chưa có ISBN',
-      editionInfo: [ed.publisher ?? 'NXB', ed.publishYear ?? 2025].join(' - '),
-      formatInfo: ed.format ?? ed.editionStatement ?? '11 x 18 cm',
-      discountPct: discount,
+  const addEditionToLines = (editionId: string, quantity = 1, customCost?: number): boolean => {
+    const edition = editions.find((e) => e.id === editionId)
+    if (!edition) return false
+    const built = buildLineFromEdition(
+      edition,
+      titlesById.get(edition.titleId),
+      `line-${lineSeqRef.current++}`,
       quantity,
-      unitCost: cost,
-      coverPrice: cover,
-      sellingPrice: selling,
-      rentalRate: Math.max(2000, Math.round(selling / 15 / 500) * 500),
-      availability: 'BOTH',
-      barcodes: [],
-      barcodeStart: 1,
-      barcodeEnd: quantity,
-      status: 'PENDING_BARCODE',
-    }
+      customCost,
+    )
+    const existed = lines.some((l) => l.editionId === editionId)
+    setLines((prev) => mergeReceiptLines(prev, [built]))
+    notify.success(
+      existed
+        ? `Đã cộng thêm ${quantity} cuốn cho "${built.titleName}".`
+        : `Đã thêm "${built.titleName}" vào phiếu nhập.`,
+    )
+    return true
   }
 
   const handleAddSelectedEdition = () => {
+    if (!canEditDraft) return
     if (!effectiveSelectedEditionId) {
       notify.error('Vui lòng chọn một ấn bản để thêm vào phiếu.')
       return
     }
-    const existing = activeLines.find((l) => l.editionId === effectiveSelectedEditionId)
-    if (existing) {
-      handleUpdateLine(existing.id, { quantity: existing.quantity + 5 })
-      notify.success(`Đã cộng thêm 5 cuốn cho "${existing.titleName}".`)
-      return
-    }
-    const newLine = buildLineFromEdition(effectiveSelectedEditionId, 5)
-    if (!newLine) return
-    setLines((prev) => recomputeBarcodes([...(prev ?? defaultLines), newLine]))
-    notify.success(`Đã thêm "${newLine.titleName}" vào phiếu nhập.`)
+    addEditionToLines(effectiveSelectedEditionId, 1)
   }
 
-  const handleQuickAddTitle = (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleQuickAddTitle = (event: FormEvent) => {
+    event.preventDefault()
+    if (!canEditDraft) return
+
     const term = quickSearch.trim().toLowerCase()
     if (!term) {
       handleAddSelectedEdition()
       return
     }
 
+    const normalizedTerm = term.replace(/-/g, '')
     const matchedEdition = editions.find((ed) => {
       const title = titlesById.get(ed.titleId)
-      const isbnMatch = ed.isbn?.toLowerCase().replace(/-/g, '').includes(term.replace(/-/g, ''))
+      const isbnMatch = ed.isbn?.toLowerCase().replace(/-/g, '').includes(normalizedTerm)
       const titleMatch = title?.name.toLowerCase().includes(term)
       return Boolean(isbnMatch || titleMatch)
     })
@@ -437,44 +327,52 @@ export default function StockReceiptsPage() {
       return
     }
 
-    const newLine = buildLineFromEdition(matchedEdition.id, 5)
-    if (!newLine) return
-
-    setLines((prev) => recomputeBarcodes([...(prev ?? defaultLines), newLine]))
+    addEditionToLines(matchedEdition.id, 1)
     setQuickSearch('')
-    notify.success(`Đã thêm "${newLine.titleName}" vào phiếu nhập.`)
   }
 
-  const handleBatchSeriesImport = (e: React.FormEvent) => {
-    e.preventDefault()
-    const fromVol = Math.max(1, Number(batchFromVol) || 1)
-    const toVol = Math.max(fromVol, Number(batchToVol) || fromVol)
-    const qty = Math.max(1, Number(batchQuantityEach) || 5)
-    const cost = Math.max(1000, Number(batchUnitCost) || 25000)
+  const handleBatchSeriesImport = (event: FormEvent) => {
+    event.preventDefault()
+    if (!canEditDraft) return
 
-    const seriesTitles = titles.filter((t) => t.seriesId === batchSeriesId)
-    const seriesTitleIds = new Set(seriesTitles.map((t) => t.id))
-    const seriesEditions = editions.filter((ed) => seriesTitleIds.has(ed.titleId))
-
-    const targetEditions =
-      seriesEditions.length > 0
-        ? seriesEditions.slice(0, toVol - fromVol + 1)
-        : editions.slice(0, Math.min(5, toVol - fromVol + 1))
-
-    if (targetEditions.length === 0) {
-      notify.error('Chưa có ấn bản nào trong hệ thống để thêm theo bộ.')
+    if (!batchSeriesId) {
+      notify.error('Vui lòng chọn một bộ sách.')
       return
     }
 
-    const generated: ReceiptLineItem[] = []
-    for (const ed of targetEditions) {
-      const built = buildLineFromEdition(ed.id, qty, cost)
-      if (built) generated.push(built)
+    const fromVol = Math.max(1, Number(batchFromVol) || 1)
+    const toVol = Math.max(fromVol, Number(batchToVol) || fromVol)
+    const qty = Math.max(1, Number(batchQuantityEach) || 1)
+    const cost = Math.max(0, Number(batchUnitCost) || 0)
+
+    const targetEditions = selectSeriesEditionsForRange(
+      batchSeriesId,
+      fromVol,
+      toVol,
+      titles,
+      editions,
+    )
+
+    if (targetEditions.length === 0) {
+      notify.error(
+        `Không tìm thấy ấn bản nào thuộc bộ sách đã chọn trong khoảng tập ${fromVol}–${toVol}.`,
+      )
+      return
     }
 
-    setLines((prev) => recomputeBarcodes([...(prev ?? defaultLines), ...generated]))
+    const incoming = targetEditions.map((edition) =>
+      buildLineFromEdition(
+        edition,
+        titlesById.get(edition.titleId),
+        `line-${lineSeqRef.current++}`,
+        qty,
+        cost,
+      ),
+    )
+
+    setLines((prev) => mergeReceiptLines(prev, incoming))
     setIsSeriesModalOpen(false)
-    notify.success(`Đã thêm ${generated.length} ấn bản vào phiếu nhập.`)
+    notify.success(`Đã thêm ${incoming.length} ấn bản thuộc bộ sách vào phiếu nhập.`)
   }
 
   const saveDraftInternalAsync = async (): Promise<StockReceiptDetail | null> => {
@@ -482,21 +380,20 @@ export default function StockReceiptsPage() {
       notify.error('Vui lòng chọn nhà cung cấp.')
       return null
     }
-    if (activeLines.length === 0) {
-      notify.error('Phiếu nhập phải có ít nhất 1 dòng sách.')
+    if (lines.length === 0) {
+      notify.error('Phiếu nhập cần có ít nhất 1 dòng sách.')
       return null
     }
 
-    const noteParts = [invoiceInfo.trim(), contactDeliverer.trim(), warehouseLocation.trim()].filter(Boolean)
     const payload = {
       supplierId: effectiveSupplierId,
-      note: noteParts.join(' | '),
-      lines: activeLines.map((l) => ({
-        editionId: l.editionId,
-        quantity: l.quantity,
-        unitCost: l.unitCost,
+      note: receiptNote.trim() || null,
+      lines: lines.map((line) => ({
+        editionId: line.editionId,
+        quantity: line.quantity,
+        unitCost: line.unitCost,
         conditionGrade: 'A' as const,
-        availability: l.availability,
+        availability: line.availability,
       })),
     }
 
@@ -511,6 +408,7 @@ export default function StockReceiptsPage() {
   }
 
   const handleSaveDraft = async () => {
+    if (!canEditDraft) return
     try {
       const saved = await saveDraftInternalAsync()
       if (!saved) return
@@ -522,7 +420,12 @@ export default function StockReceiptsPage() {
   }
 
   const handleConfirmGenerateBarcodes = async () => {
-    for (const line of activeLines) {
+    if (!canEditDraft) return
+    if (lines.length === 0) {
+      notify.error('Phiếu nhập cần có ít nhất 1 dòng sách trước khi sinh Barcode.')
+      return
+    }
+    for (const line of lines) {
       if (line.sellingPrice <= 0) {
         notify.error(`Vui lòng nhập Giá bán niêm yết hợp lệ cho "${line.titleName}".`)
         return
@@ -530,36 +433,25 @@ export default function StockReceiptsPage() {
     }
 
     try {
-      let receiptId = activeReceiptId
-      let currentLines = activeLines
-
-      if (!receiptId || receiptStage === 'DRAFT') {
-        const saved = await saveDraftInternalAsync()
-        if (!saved) return
-        receiptId = saved.id
-        currentLines = activeLines.map((uiLine, idx) => ({
-          ...uiLine,
-          lineId: saved.lines[idx]?.id ?? uiLine.lineId,
-        }))
-      }
+      const saved = await saveDraftInternalAsync()
+      if (!saved) return
 
       const completed = await completeReceiptMutation.mutateAsync({
-        receiptId,
+        receiptId: saved.id,
         request: {
           activateImmediately: false,
-          note: [invoiceInfo.trim(), contactDeliverer.trim(), warehouseLocation.trim()].filter(Boolean).join(' | '),
-          lines: currentLines.map((l) => ({
-            lineId: l.lineId,
-            editionId: l.editionId,
-            sellingPrice: l.sellingPrice,
-            rentalRate: l.rentalRate,
-            availability: l.availability,
+          note: receiptNote.trim() || null,
+          lines: lines.map((uiLine, idx) => ({
+            lineId: saved.lines[idx]?.id ?? uiLine.lineId,
+            editionId: uiLine.editionId,
+            sellingPrice: uiLine.sellingPrice,
+            rentalRate: uiLine.rentalRate,
+            availability: uiLine.availability,
           })),
         },
       })
 
       applyReceiptDetailToState(completed)
-      setReceiptStage('BARCODE_READY')
       notify.success(
         `Đã xác nhận phiếu ${completed.code} và sinh ${completed.generatedCopyCount} mã CopyBarcode độc bản!`,
       )
@@ -569,27 +461,32 @@ export default function StockReceiptsPage() {
   }
 
   const handleActivateAvailable = async () => {
-    if (!activeReceiptId) {
-      notify.error('Vui lòng xác nhận nhập kho & sinh Barcode trước khi mở bán.')
+    if (!canUpdate || !activeReceiptId || receiptStage !== 'BARCODE_READY') {
       return
+    }
+
+    for (const line of lines) {
+      if (line.sellingPrice <= 0) {
+        notify.error(`Vui lòng nhập Giá bán niêm yết hợp lệ cho "${line.titleName}".`)
+        return
+      }
     }
 
     try {
       const activated = await activateCopiesMutation.mutateAsync({
         receiptId: activeReceiptId,
         request: {
-          lines: activeLines.map((l) => ({
-            lineId: l.lineId,
-            editionId: l.editionId,
-            sellingPrice: l.sellingPrice,
-            rentalRate: l.rentalRate,
-            availability: l.availability,
+          lines: lines.map((line) => ({
+            lineId: line.lineId,
+            editionId: line.editionId,
+            sellingPrice: line.sellingPrice,
+            rentalRate: line.rentalRate,
+            availability: line.availability,
           })),
         },
       })
 
       applyReceiptDetailToState(activated)
-      setReceiptStage('AVAILABLE')
       notify.success(
         `Đã chuyển toàn bộ ${activated.generatedCopyCount} bản sách của phiếu ${activated.code} sang trạng thái Khả dụng (AVAILABLE)!`,
       )
@@ -598,16 +495,24 @@ export default function StockReceiptsPage() {
     }
   }
 
-  const isBusy =
-    createReceiptMutation.isPending ||
-    updateReceiptMutation.isPending ||
-    completeReceiptMutation.isPending ||
-    activateCopiesMutation.isPending
+  const handleCancelDraft = async () => {
+    if (!activeReceiptId || !canCancelDraft) return
+    try {
+      const cancelled = await cancelReceiptMutation.mutateAsync(activeReceiptId)
+      applyReceiptDetailToState(cancelled)
+      setIsCancelConfirmOpen(false)
+      notify.success(`Đã hủy phiếu nhập nháp ${cancelled.code}.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể hủy phiếu nhập nháp.')
+    }
+  }
+
+  const stageBadge = STAGE_BADGE_MAP[receiptStage]
 
   return (
     <WarehouseWorkspace
       action={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeReceiptId && (
             <Button
               icon={<Plus className="h-4 w-4" />}
@@ -618,8 +523,18 @@ export default function StockReceiptsPage() {
               Tạo phiếu mới
             </Button>
           )}
+          {canCancelDraft && (
+            <Button
+              disabled={isBusy}
+              onClick={() => setIsCancelConfirmOpen(true)}
+              type="button"
+              variant="ghost"
+            >
+              Hủy phiếu nháp
+            </Button>
+          )}
           <Button
-            disabled={!canUpdate || isBusy || receiptStage !== 'DRAFT'}
+            disabled={!canEditDraft || isBusy || lines.length === 0}
             onClick={() => void handleSaveDraft()}
             variant="outline"
           >
@@ -636,52 +551,44 @@ export default function StockReceiptsPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectBox
+                disabled={!canEditDraft}
                 label="Nhà cung cấp *"
-                onChange={(val) => {
-                  setSupplierId(val)
-                  const found = suppliers.find((s) => s.id === val)
-                  if (found?.phone) setContactDeliverer(found.phone)
-                }}
+                onChange={(val) => setSupplierId(val)}
                 options={supplierOptions}
                 placeholder="Chọn nhà cung cấp..."
                 searchPlaceholder="Tìm mã hoặc tên NCC..."
                 value={effectiveSupplierId}
               />
               <TextField
-                label="Ngày nhập / Hóa đơn"
-                onChange={(e) => setInvoiceInfo(e.target.value)}
-                value={invoiceInfo}
-              />
-              <TextField
-                label="Người giao / Liên hệ"
-                onChange={(e) => setContactDeliverer(e.target.value)}
-                value={contactDeliverer}
-              />
-              <TextField
-                label="Kho nhận / Vị trí"
-                onChange={(e) => setWarehouseLocation(e.target.value)}
-                value={warehouseLocation}
+                disabled={!canEditDraft}
+                label="Ghi chú / Số hóa đơn NCC"
+                onChange={(e) => setReceiptNote(e.target.value)}
+                placeholder="VD: Hóa đơn #HD-2026-01, giao tại kho chính..."
+                value={receiptNote}
               />
             </div>
 
-            <div>
-              <Button
-                onClick={() => navigate(catalogPaths.suppliers)}
-                type="button"
-                variant="outline"
-              >
-                + Tạo nhanh nhà cung cấp
-              </Button>
-            </div>
+            {canEditDraft && (
+              <div>
+                <Button
+                  onClick={() => setIsQuickSupplierOpen(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  + Tạo nhanh nhà cung cấp
+                </Button>
+              </div>
+            )}
           </Card>
 
           <Card bodyClassName="space-y-5" padding="lg">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Bước 1 - Danh mục nhập đã xác nhận</h2>
+              <h2 className="text-sm font-bold text-slate-900">Bước 1 - Danh mục nhập từ nhà cung cấp</h2>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
               <SelectBox
+                disabled={!canEditDraft}
                 label="Chọn nhanh Ấn bản từ danh mục"
                 onChange={(val) => setSelectedEditionId(val)}
                 options={editionOptions}
@@ -690,7 +597,7 @@ export default function StockReceiptsPage() {
                 value={effectiveSelectedEditionId}
               />
               <Button
-                disabled={receiptStage !== 'DRAFT'}
+                disabled={!canEditDraft}
                 onClick={handleAddSelectedEdition}
                 type="button"
                 variant="secondary"
@@ -704,21 +611,22 @@ export default function StockReceiptsPage() {
                 <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                 <input
                   aria-label="Tìm đầu sách hoặc ISBN để thêm vào phiếu"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-hidden"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-hidden disabled:opacity-60"
+                  disabled={!canEditDraft}
                   onChange={(e) => setQuickSearch(e.target.value)}
                   placeholder="Hoặc quét/nhập tên đầu sách, ISBN để thêm nhanh..."
                   type="text"
                   value={quickSearch}
                 />
               </div>
-              <Button disabled={receiptStage !== 'DRAFT'} type="submit" variant="outline">
+              <Button disabled={!canEditDraft} type="submit" variant="outline">
                 Tìm & Thêm
               </Button>
             </form>
 
             <div className="space-y-1.5">
               <Button
-                disabled={receiptStage !== 'DRAFT'}
+                disabled={!canEditDraft}
                 onClick={() => {
                   if (!batchSeriesId && seriesOptions[0]) setBatchSeriesId(seriesOptions[0].value)
                   setIsSeriesModalOpen(true)
@@ -729,7 +637,7 @@ export default function StockReceiptsPage() {
                 + Nhập theo Trọn bộ (Boxset / Series)
               </Button>
               <p className="text-[11px] font-semibold text-indigo-700">
-                Chọn bộ sách - từ tập A đến tập B → Thêm từng tập và chọn đúng ấn bản
+                Chọn bộ sách và khoảng tập muốn nhập để thêm nhanh các ấn bản thuộc bộ đó
               </p>
             </div>
 
@@ -749,69 +657,77 @@ export default function StockReceiptsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {activeLines.map((line) => (
-                    <tr className="hover:bg-slate-50/60" key={line.id}>
-                      <td className="px-4 py-3.5 font-bold text-slate-900 align-top">
-                        {line.titleName}
-                      </td>
-                      <td className="px-3 py-3.5 text-slate-500 align-top space-y-0.5">
-                        <span className="block font-mono text-[11px] text-slate-700">ISBN {line.isbn}</span>
-                        <span className="block text-[11px]">{line.editionInfo}</span>
-                        <span className="block text-[11px]">{line.formatInfo}</span>
-                      </td>
-                      <td className="px-3 py-3.5 text-slate-700 font-medium align-top">
-                        {line.discountPct.toFixed(2)}%
-                      </td>
-                      <td className="px-3 py-3.5 align-top">
-                        <input
-                          aria-label={`Số lượng nhập ${line.titleName}`}
-                          className="w-18 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-hidden"
-                          disabled={receiptStage !== 'DRAFT'}
-                          min={1}
-                          onChange={(e) =>
-                            handleUpdateLine(line.id, { quantity: Math.max(1, Number(e.target.value) || 1) })
-                          }
-                          type="number"
-                          value={line.quantity}
-                        />
-                      </td>
-                      <td className="px-3 py-3.5 align-top">
-                        <input
-                          aria-label={`Giá vốn ${line.titleName}`}
-                          className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-hidden"
-                          disabled={receiptStage !== 'DRAFT'}
-                          min={0}
-                          onChange={(e) =>
-                            handleUpdateLine(line.id, { unitCost: Math.max(0, Number(e.target.value) || 0) })
-                          }
-                          step={1000}
-                          type="number"
-                          value={line.unitCost}
-                        />
-                      </td>
-                      <td className="px-3 py-3.5 text-slate-700 font-medium align-top">
-                        {formatVnd(line.coverPrice)}
-                      </td>
-                      <td className="px-2 py-3.5 text-center align-top">
-                        <button
-                          aria-label={`Xóa dòng ${line.titleName}`}
-                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                          disabled={receiptStage !== 'DRAFT'}
-                          onClick={() => handleRemoveLine(line.id)}
-                          type="button"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                  {lines.length === 0 ? (
+                    <tr>
+                      <td className="px-4 py-8 text-center text-slate-400" colSpan={7}>
+                        Chưa có dòng sách nào trong phiếu. Hãy chọn ấn bản, tìm theo ISBN hoặc dùng &ldquo;Nhập theo Trọn bộ&rdquo; ở trên.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    lines.map((line) => (
+                      <tr className="hover:bg-slate-50/60" key={line.id}>
+                        <td className="px-4 py-3.5 font-bold text-slate-900 align-top">
+                          {line.titleName}
+                        </td>
+                        <td className="px-3 py-3.5 text-slate-500 align-top space-y-0.5">
+                          <span className="block font-mono text-[11px] text-slate-700">ISBN {line.isbn}</span>
+                          <span className="block text-[11px]">{line.editionInfo}</span>
+                          <span className="block text-[11px]">{line.formatInfo}</span>
+                        </td>
+                        <td className="px-3 py-3.5 text-slate-700 font-medium align-top">
+                          {line.discountPct.toFixed(2)}%
+                        </td>
+                        <td className="px-3 py-3.5 align-top">
+                          <input
+                            aria-label={`Số lượng nhập ${line.titleName}`}
+                            className="w-18 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                            disabled={!canEditDraft}
+                            min={1}
+                            onChange={(e) =>
+                              handleUpdateLine(line.id, { quantity: Math.max(1, Number(e.target.value) || 1) })
+                            }
+                            type="number"
+                            value={line.quantity}
+                          />
+                        </td>
+                        <td className="px-3 py-3.5 align-top">
+                          <input
+                            aria-label={`Giá vốn ${line.titleName}`}
+                            className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                            disabled={!canEditDraft}
+                            min={0}
+                            onChange={(e) =>
+                              handleUpdateLine(line.id, { unitCost: Math.max(0, Number(e.target.value) || 0) })
+                            }
+                            step={1000}
+                            type="number"
+                            value={line.unitCost}
+                          />
+                        </td>
+                        <td className="px-3 py-3.5 text-slate-700 font-medium align-top">
+                          {formatVnd(line.coverPrice)}
+                        </td>
+                        <td className="px-2 py-3.5 text-center align-top">
+                          <button
+                            aria-label={`Xóa dòng ${line.titleName}`}
+                            className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                            disabled={!canEditDraft}
+                            onClick={() => handleRemoveLine(line.id)}
+                            type="button"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
 
             <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
               Tổng cộng <strong>{totals.totalCopies} bản sách</strong> trên{' '}
-              <strong>{totals.totalTitles} đầu sách</strong> - Mỗi bản vật lý sẽ được cấp một mã CopyBarcode duy nhất từ sequence khi xác nhận.
+              <strong>{totals.totalTitles} đầu sách</strong> — mỗi bản vật lý sẽ được cấp một mã CopyBarcode duy nhất khi xác nhận nhập kho.
             </div>
           </Card>
 
@@ -836,67 +752,80 @@ export default function StockReceiptsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {activeLines.map((line) => {
-                    const barcodeRangeText =
-                      line.firstBarcode && line.lastBarcode
-                        ? `${line.firstBarcode} → ${line.lastBarcode}`
-                        : `Dự kiến (${line.quantity} mã)`
-                    return (
-                      <tr className="hover:bg-slate-50/60" key={line.id}>
-                        <td className="px-4 py-3.5 font-bold text-slate-900">{line.titleName}</td>
-                        <td className="px-3 py-3.5">
-                          <input
-                            aria-label={`Giá bán niêm yết ${line.titleName}`}
-                            className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 focus:border-indigo-500 focus:outline-hidden"
-                            min={1000}
-                            onChange={(e) =>
-                              handleUpdateLine(line.id, { sellingPrice: Math.max(0, Number(e.target.value) || 0) })
-                            }
-                            step={1000}
-                            type="number"
-                            value={line.sellingPrice}
-                          />
-                        </td>
-                        <td className="px-3 py-3.5">
-                          <input
-                            aria-label={`Đơn giá thuê mỗi ngày ${line.titleName}`}
-                            className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-indigo-500 focus:outline-hidden"
-                            min={0}
-                            onChange={(e) =>
-                              handleUpdateLine(line.id, { rentalRate: Math.max(0, Number(e.target.value) || 0) })
-                            }
-                            step={500}
-                            type="number"
-                            value={line.rentalRate}
-                          />
-                        </td>
-                        <td className="px-3 py-3.5 min-w-38">
-                          <SelectBox
-                            hideLabel
-                            label={`Kênh sử dụng ${line.titleName}`}
-                            onChange={(val) => handleUpdateLine(line.id, { availability: val })}
-                            options={AVAILABILITY_OPTIONS}
-                            searchable={false}
-                            value={line.availability}
-                          />
-                        </td>
-                        <td className="px-3 py-3.5 font-mono text-slate-600">{barcodeRangeText}</td>
-                        <td className="px-4 py-3.5">
-                          {line.status === 'AVAILABLE' ? (
-                            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                              Khả dụng (AVAILABLE)
-                            </span>
-                          ) : line.status === 'BARCODE_GENERATED' ? (
-                            <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 border border-indigo-200">
-                              Đã sinh Barcode
-                            </span>
-                          ) : (
-                            <span className="text-slate-500">Chờ hoàn tất nhập</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
+                  {lines.length === 0 ? (
+                    <tr>
+                      <td className="px-4 py-8 text-center text-slate-400" colSpan={6}>
+                        Thêm sách ở Bước 1 để thiết lập giá bán, đơn giá thuê và sinh CopyBarcode.
+                      </td>
+                    </tr>
+                  ) : (
+                    lines.map((line) => {
+                      const barcodeRangeText =
+                        line.firstBarcode && line.lastBarcode
+                          ? `${line.firstBarcode} → ${line.lastBarcode}`
+                          : `Chưa sinh (${line.quantity} mã)`
+                      return (
+                        <tr className="hover:bg-slate-50/60" key={line.id}>
+                          <td className="px-4 py-3.5 font-bold text-slate-900">{line.titleName}</td>
+                          <td className="px-3 py-3.5">
+                            <input
+                              aria-label={`Giá bán niêm yết ${line.titleName}`}
+                              className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                              disabled={!canEditPricing}
+                              min={1000}
+                              onChange={(e) =>
+                                handleUpdateLine(line.id, { sellingPrice: Math.max(0, Number(e.target.value) || 0) })
+                              }
+                              step={1000}
+                              type="number"
+                              value={line.sellingPrice}
+                            />
+                          </td>
+                          <td className="px-3 py-3.5">
+                            <input
+                              aria-label={`Đơn giá thuê mỗi ngày ${line.titleName}`}
+                              className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                              disabled={!canEditPricing}
+                              min={0}
+                              onChange={(e) =>
+                                handleUpdateLine(line.id, { rentalRate: Math.max(0, Number(e.target.value) || 0) })
+                              }
+                              step={500}
+                              type="number"
+                              value={line.rentalRate}
+                            />
+                          </td>
+                          <td className="px-3 py-3.5 min-w-38">
+                            <SelectBox
+                              disabled={!canEditPricing}
+                              hideLabel
+                              label={`Kênh sử dụng ${line.titleName}`}
+                              onChange={(val) => handleUpdateLine(line.id, { availability: val })}
+                              options={AVAILABILITY_OPTIONS}
+                              searchable={false}
+                              value={line.availability}
+                            />
+                          </td>
+                          <td className="px-3 py-3.5 font-mono text-slate-600">{barcodeRangeText}</td>
+                          <td className="px-4 py-3.5">
+                            {line.status === 'AVAILABLE' ? (
+                              <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                                Khả dụng (AVAILABLE)
+                              </span>
+                            ) : line.status === 'BARCODE_GENERATED' ? (
+                              <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 border border-indigo-200">
+                                Đã sinh Barcode
+                              </span>
+                            ) : receiptStage === 'CANCELLED' ? (
+                              <span className="text-slate-500">Đã hủy</span>
+                            ) : (
+                              <span className="text-slate-500">Chờ hoàn tất nhập</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -907,7 +836,7 @@ export default function StockReceiptsPage() {
 
             <div className="flex flex-wrap items-center gap-2.5">
               <Button
-                disabled={!canUpdate || isBusy || receiptStage !== 'DRAFT'}
+                disabled={!canEditDraft || isBusy || lines.length === 0}
                 onClick={() => void handleConfirmGenerateBarcodes()}
                 type="button"
                 variant="primary"
@@ -915,6 +844,7 @@ export default function StockReceiptsPage() {
                 {completeReceiptMutation.isPending ? 'Đang sinh Barcode...' : 'Xác nhận nhập kho & Sinh Barcode'}
               </Button>
               <Button
+                disabled={!canPrintBarcodes}
                 onClick={() => setIsPrintModalOpen(true)}
                 type="button"
                 variant="outline"
@@ -928,7 +858,7 @@ export default function StockReceiptsPage() {
             <h2 className="text-sm font-bold text-slate-900">Hoàn tất giá bán niêm yết</h2>
             <div className="flex flex-wrap items-center gap-4">
               <Button
-                disabled={!canUpdate || isBusy || receiptStage === 'DRAFT' || receiptStage === 'AVAILABLE'}
+                disabled={!canUpdate || isBusy || receiptStage !== 'BARCODE_READY'}
                 onClick={() => void handleActivateAvailable()}
                 type="button"
                 variant="secondary"
@@ -936,15 +866,15 @@ export default function StockReceiptsPage() {
                 {activateCopiesMutation.isPending ? 'Đang kích hoạt...' : 'Xác nhận giá bán → Chuyển Khả dụng'}
               </Button>
               <p className="text-xs text-slate-500 flex-1">
-                Chỉ bật sau khi phiếu được duyệt và đã sinh Barcode. Xác nhận giá bán cho đủ {totals.totalCopies} bản để mở bán / cho thuê.
+                Chỉ bật sau khi phiếu đã sinh Barcode. Xác nhận giá bán cho đủ {totals.totalCopies} bản để mở bán / cho thuê.
               </p>
             </div>
           </Card>
 
-          {receiptStage !== 'DRAFT' && (
+          {canPrintBarcodes && (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-semibold text-emerald-800">Sau duyệt - Trạng thái phiếu nhập ({activeReceiptCode})</p>
+                <p className="font-semibold text-emerald-800">Trạng thái phiếu nhập ({activeReceiptCode})</p>
                 <p className="mt-1">
                   Phiếu nhập đã xác nhận thành công. Đã sinh <strong>{totals.totalCopies} mã CopyBarcode</strong> trong cơ sở dữ liệu.
                 </p>
@@ -1001,38 +931,35 @@ export default function StockReceiptsPage() {
                       </td>
                     </tr>
                   ) : (
-                    recentReceipts.map((rec) => (
-                      <tr
-                        className={`cursor-pointer transition hover:bg-slate-50/70 ${
-                          activeReceiptId === rec.id ? 'bg-indigo-50/60' : ''
-                        }`}
-                        key={rec.id}
-                        onClick={() => void handleLoadReceipt(rec.id)}
-                      >
-                        <td className="px-5 py-3.5">
-                          <span className="font-mono font-bold text-slate-900 block">{rec.code}</span>
-                          <span className="text-slate-600">{rec.supplierName ?? 'Nhà cung cấp'}</span>
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-500">{formatDateVi(rec.createdAt)}</td>
-                        <td className="px-4 py-3.5 text-slate-700">
-                          {rec.totalCopies} cuốn ({rec.generatedCopyCount} mã vạch)
-                        </td>
-                        <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
-                        <td className="px-5 py-3.5">
-                          {rec.status === 'COMPLETED' ? (
-                            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                              Hoàn tất
+                    recentReceipts.map((rec) => {
+                      const badge = receiptStatusBadgeMeta(rec.status)
+                      return (
+                        <tr
+                          className={`cursor-pointer transition hover:bg-slate-50/70 ${
+                            activeReceiptId === rec.id ? 'bg-indigo-50/60' : ''
+                          }`}
+                          key={rec.id}
+                          onClick={() => void handleLoadReceipt(rec.id)}
+                        >
+                          <td className="px-5 py-3.5">
+                            <span className="font-mono font-bold text-slate-900 block">{rec.code}</span>
+                            <span className="text-slate-600">{rec.supplierName ?? 'Nhà cung cấp'}</span>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-500">{formatDateVi(rec.createdAt)}</td>
+                          <td className="px-4 py-3.5 text-slate-700">
+                            {rec.totalCopies} cuốn ({rec.generatedCopyCount} mã vạch)
+                          </td>
+                          <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
+                            >
+                              {badge.label}
                             </span>
-                          ) : rec.status === 'DRAFT' ? (
-                            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 border border-amber-200">
-                              Bản nháp
-                            </span>
-                          ) : (
-                            <span className="text-slate-600">{rec.status}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                        </tr>
+                      )
+                    })
                   )}
                 </tbody>
               </table>
@@ -1041,71 +968,46 @@ export default function StockReceiptsPage() {
         </div>
 
         <Card bodyClassName="space-y-5" className="lg:sticky lg:top-20" padding="lg">
-          <h2 className="text-sm font-bold text-slate-900">Giá trị & Công nợ</h2>
+          <h2 className="text-sm font-bold text-slate-900">Tóm tắt phiếu nhập</h2>
 
           <div className="space-y-2.5 border-b border-slate-100 pb-4 text-xs">
-            <div className="flex items-baseline justify-between">
-              <span className="text-slate-500">
-                {totals.totalCopies} cuốn - {totals.totalTitles} đầu sách
-              </span>
-              <span className="text-base font-black text-slate-900">{formatVnd(totals.totalAmount)}</span>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Số đầu sách</span>
+              <span className="font-bold text-slate-900">{totals.totalTitles}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Đã thanh toán</span>
-              <input
-                aria-label="Số tiền đã thanh toán cho nhà cung cấp"
-                className="w-28 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-right font-bold text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-hidden"
-                disabled={paymentStatus !== 'PARTIAL'}
-                min={0}
-                onChange={(e) => setPaidAmount(Math.max(0, Number(e.target.value) || 0))}
-                step={50000}
-                type="number"
-                value={totals.effectivePaid}
-              />
+              <span className="text-slate-500">Tổng số bản sách</span>
+              <span className="font-bold text-slate-900">{totals.totalCopies} cuốn</span>
             </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-slate-500">Phải trả NCC</span>
-              <span className="text-sm font-black text-amber-600">{formatVnd(totals.debtAmount)}</span>
+            <div className="flex items-baseline justify-between pt-1">
+              <span className="text-slate-500">Tổng giá trị nhập</span>
+              <span className="text-base font-black text-slate-900">{formatVnd(totals.totalAmount)}</span>
             </div>
           </div>
 
-          <div className="space-y-3">
-            <SelectBox
-              label="Trạng thái thanh toán"
-              onChange={(val) => setPaymentStatus(val)}
-              options={PAYMENT_STATUS_OPTIONS}
-              searchable={false}
-              value={paymentStatus}
-            />
-
-            <TextField
-              label="Hạn thanh toán"
-              onChange={(e) => setDueDate(e.target.value)}
-              value={dueDate}
-            />
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold text-slate-500">Trạng thái phiếu</p>
+            <span
+              className={`inline-flex items-center rounded-lg border px-3 py-1 text-xs font-bold ${stageBadge.className}`}
+            >
+              {stageBadge.label}
+            </span>
           </div>
 
-          <div className="pt-1">
-            {receiptStage === 'AVAILABLE' ? (
-              <span className="inline-flex items-center rounded-lg bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-                Đã hoàn tất nhập kho
-              </span>
-            ) : receiptStage === 'BARCODE_READY' ? (
-              <span className="inline-flex items-center rounded-lg bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 border border-indigo-200">
-                Đã sinh Barcode - Chờ mở bán
-              </span>
-            ) : (
-              <span className="inline-flex items-center rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
-                Bản nháp - Chờ xác nhận nhập kho
-              </span>
-            )}
-          </div>
-
-          <div className="text-[11px] text-slate-500 space-y-0.5 border-t border-slate-100 pt-3">
-            <p>Mã phiếu: <strong>{activeReceiptCode}</strong></p>
+          <div className="text-[11px] text-slate-500 space-y-1 border-t border-slate-100 pt-3">
+            <p>
+              Mã phiếu: <strong className="font-mono text-slate-800">{activeReceiptCode}</strong>
+            </p>
           </div>
         </Card>
       </div>
+
+      {isQuickSupplierOpen && (
+        <QuickSupplierModal
+          onClose={() => setIsQuickSupplierOpen(false)}
+          onCreated={(created) => setSupplierId(created.id)}
+        />
+      )}
 
       {isSeriesModalOpen && (
         <CatalogDialog
@@ -1117,8 +1019,8 @@ export default function StockReceiptsPage() {
               label="Chọn Bộ sách *"
               onChange={(val) => setBatchSeriesId(val)}
               options={seriesOptions}
-              placeholder="Chọn bộ truyện..."
-              searchPlaceholder="Tìm tên bộ truyện..."
+              placeholder="Chọn bộ sách..."
+              searchPlaceholder="Tìm tên bộ sách..."
               value={batchSeriesId}
             />
             <div className="grid grid-cols-3 gap-3">
@@ -1156,7 +1058,7 @@ export default function StockReceiptsPage() {
               value={batchUnitCost}
             />
             <p className="text-xs text-slate-500">
-              Hệ thống sẽ lấy danh sách ấn bản thuộc bộ sách đã chọn và cấp dải CopyBarcode riêng cho từng cuốn.
+              Hệ thống chỉ lấy các ấn bản thuộc bộ sách đã chọn trong khoảng tập tương ứng; ấn bản đã có sẵn trong phiếu sẽ được cộng dồn số lượng.
             </p>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button onClick={() => setIsSeriesModalOpen(false)} type="button" variant="ghost">
@@ -1170,31 +1072,41 @@ export default function StockReceiptsPage() {
         </CatalogDialog>
       )}
 
-      {isPrintModalOpen && (
+      {isCancelConfirmOpen && (
+        <ConfirmationDialog
+          actions={
+            <>
+              <Button onClick={() => setIsCancelConfirmOpen(false)} type="button" variant="ghost">
+                Quay lại
+              </Button>
+              <Button
+                loading={cancelReceiptMutation.isPending}
+                onClick={() => void handleCancelDraft()}
+                type="button"
+                variant="danger"
+              >
+                {cancelReceiptMutation.isPending ? 'Đang hủy...' : 'Hủy phiếu nháp'}
+              </Button>
+            </>
+          }
+          message={`Bạn có chắc muốn hủy phiếu nhập nháp ${activeReceiptCode}? Phiếu đã hủy sẽ không thể chỉnh sửa hoặc sinh mã vạch.`}
+          onClose={() => setIsCancelConfirmOpen(false)}
+          title="Xác nhận hủy phiếu nhập nháp"
+        />
+      )}
+
+      {isPrintModalOpen && canPrintBarcodes && (
         <BarcodeLabelsPrintModal
           batchCode={activeReceiptCode}
-          items={activeLines.flatMap((line): PrintableBarcodeLabelItem[] => {
-            if (line.barcodes.length > 0) {
-              return line.barcodes.map((bc) => ({
-                barcode: bc,
-                titleName: line.titleName,
-                sellingPrice: line.sellingPrice,
-                grade: 'A',
-                subtitle: 'Đã sinh mã trong DB',
-              }))
-            }
-            const list: PrintableBarcodeLabelItem[] = []
-            for (let num = line.barcodeStart; num <= line.barcodeEnd; num++) {
-              list.push({
-                barcode: formatPreviewBarcode(num),
-                titleName: line.titleName,
-                sellingPrice: line.sellingPrice,
-                grade: 'A',
-                subtitle: 'Mã dự kiến (chờ hoàn tất nhập)',
-              })
-            }
-            return list
-          })}
+          items={lines.flatMap((line): PrintableBarcodeLabelItem[] =>
+            line.barcodes.map((bc) => ({
+              barcode: bc,
+              titleName: line.titleName,
+              sellingPrice: line.sellingPrice,
+              grade: 'A',
+              subtitle: 'Đã sinh mã trong DB',
+            })),
+          )}
           onClose={() => setIsPrintModalOpen(false)}
           title={`In nhãn CopyBarcode đợt nhập kho (${totals.totalCopies} tem nhiệt)`}
         />
