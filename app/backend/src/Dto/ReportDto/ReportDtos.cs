@@ -41,8 +41,8 @@ public record OverviewAttentionDto(
     int LowStockEditionCount,
     int OutOfStockEditionCount,
     int PendingReceiptCopyCount,
-    int VietQrPendingOrFailedCount,
-    decimal VietQrTargetPct
+    int PayOsPendingOrFailedCount,
+    decimal PayOsTargetPct
 );
 
 public record LowStockAlertRowDto(
@@ -83,9 +83,9 @@ public record OverviewReportResponse(
     long HeldDepositsBalance,
     int CirculatingRentalSlipCount,
     int OverdueRentalSlipCount,
-    decimal VietQrSuccessRatePct,
-    int VietQrSucceededCount,
-    int VietQrTotalCount,
+    decimal PayOsSuccessRatePct,
+    int PayOsSucceededCount,
+    int PayOsTotalCount,
     long TrendTotalAmount,
     IReadOnlyList<OverviewTrendPointDto> TrendPoints,
     OverviewRevenueStructureDto RevenueStructure,

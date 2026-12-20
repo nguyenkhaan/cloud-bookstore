@@ -59,6 +59,7 @@ Feature, business rule, spec hoặc mã nguồn bị ảnh hưởng.
 | [`ADR-007`](./ADR-007-dynamic-role-permissions-and-immediate-config.md) | Accepted | Quyền động theo thao tác API; cấu hình hiệu lực ngay và lưu audit |
 | [`ADR-008`](./ADR-008-recoverable-session-outage-503.md) | Accepted | Bổ sung ADR-003: giữ phiên khi lỗi hạ tầng tạm thời trả `503`; kết thúc phiên không hợp lệ với `401` |
 | [`ADR-009`](./ADR-009-remove-bearer-fallback.md) | Accepted | Chỉ xác thực bằng HttpOnly cookie; loại bỏ Bearer fallback |
-| [`ADR-010`](./ADR-010-vietqr-and-bank-webhook-integration.md) | Accepted | VietQR EMVCo, webhook ngân hàng idempotent và đối soát Admin |
+| [`ADR-010`](./ADR-010-vietqr-and-bank-webhook-integration.md) | Superseded by ADR-011 | VietQR EMVCo, webhook ngân hàng idempotent và đối soát Admin |
+| [`ADR-011`](./ADR-011-payos-payment-gateway-and-hosted-checkout.md) | Accepted | PayOS Hosted Checkout, webhook có chữ ký và đối soát Admin |
 
 Quyết định xác thực vẫn mở tại [`OPEN_QUESTIONS.md`](../OPEN_QUESTIONS.md); backend tuân theo `ADR-002`.

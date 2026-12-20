@@ -17,72 +17,87 @@ public sealed class PaymentWebhooksController(PaymentService payments, SystemSet
     private const int MaxBodySize = 256 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    [HttpPost("{provider}")]
+    [HttpPost("payos")]
     [RequestSizeLimit(MaxBodySize)]
-    public async Task<ActionResult<PaymentWebhookAckResponse>> Receive(string provider, CancellationToken ct)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PaymentWebhookAckResponse>> ReceivePayOs(CancellationToken ct)
     {
-        provider = provider.ToLowerInvariant();
-        if (provider is not ("sepay" or "casso" or "generic")) return BadRequest(new { message = "Unsupported webhook provider." });
         if (Request.ContentLength > MaxBodySize) return StatusCode(StatusCodes.Status413PayloadTooLarge);
+        var config = await settings.GetPayOsConfigInternalAsync(ct);
+        if (string.IsNullOrWhiteSpace(config.ChecksumKey))
+            throw new ServiceUnavailableException("Khóa xác thực webhook PayOS chưa được cấu hình.", new InvalidOperationException());
+
         using var stream = new MemoryStream();
         var buffer = new byte[8192];
-        int read;
-        while ((read = await Request.Body.ReadAsync(buffer, ct)) != 0)
+        try
         {
-            if (stream.Length + read > MaxBodySize) return StatusCode(StatusCodes.Status413PayloadTooLarge);
-            stream.Write(buffer, 0, read);
+            int read;
+            while ((read = await Request.Body.ReadAsync(buffer, ct)) != 0)
+            {
+                if (stream.Length + read > MaxBodySize) return StatusCode(StatusCodes.Status413PayloadTooLarge);
+                stream.Write(buffer, 0, read);
+            }
         }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
         var body = stream.GetBuffer().AsMemory(0, (int)stream.Length);
-        var config = await settings.GetVietQrConfigInternalAsync(ct);
-        var authorization = Request.Headers.Authorization.ToString();
-        var apiKey = provider switch
-        {
-            "sepay" when authorization.StartsWith("Apikey ", StringComparison.Ordinal) => authorization[7..],
-            "casso" => Request.Headers["secure-token"].ToString(),
-            _ => string.Empty
-        };
-        var signature = Request.Headers["X-Webhook-Signature"].ToString();
-        var hasApiKey = IsConfiguredSecret(config.ApiKey);
-        var hasChecksum = IsConfiguredSecret(config.ChecksumSecret);
-        var verified = hasChecksum && (PaymentWebhookAuthenticator.VerifyHmac(body.Span, signature, config.ChecksumSecret)
-                || provider == "casso" && PaymentWebhookAuthenticator.VerifyHmac(body.Span, Request.Headers["X-Casso-Signature"].ToString(), config.ChecksumSecret))
-            || provider != "generic" && hasApiKey && PaymentWebhookAuthenticator.VerifyApiKey(apiKey, config.ApiKey);
-        if (!verified)
-        {
-            if (provider == "generic" ? !hasChecksum : !hasApiKey && !hasChecksum)
-                throw new ServiceUnavailableException("Webhook secrets are not configured.", new InvalidOperationException());
-            return Unauthorized();
-        }
+        var input = ParseEnvelope(body, config.ChecksumKey);
+        if (input is null) return Unauthorized();
+        if (input.OrderCode == 123 && input.PaymentLinkId == "124c33293c43417ab7879e14c8d9eb18")
+            return Ok(new PaymentWebhookAckResponse(Guid.Empty, "payos", input.ExternalEventId, "WEBHOOK_VERIFIED", null, false, null, null));
+        return Ok(await payments.ProcessPayOsWebhookAsync(input, ct));
+    }
+
+    private static PayOsWebhookDataInput? ParseEnvelope(ReadOnlyMemory<byte> body, string checksumKey)
+    {
         try
         {
             if (body.Span.StartsWith(Encoding.UTF8.Preamble)) body = body[Encoding.UTF8.Preamble.Length..];
             _ = StrictUtf8.GetCharCount(body.Span);
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) throw new BadRequestException("Webhook root must be a JSON object.");
-            if (provider == "casso" && root.TryGetProperty("data", out var data))
-            {
-                if (data.ValueKind == JsonValueKind.Object)
-                    return Ok(await payments.ProcessWebhookAsync(provider, PaymentWebhookAuthenticator.Parse(provider, data), ct));
-                if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0)
-                    throw new BadRequestException("Invalid webhook batch.");
-                var batch = data.EnumerateArray().Select(item => PaymentWebhookAuthenticator.Parse(provider, item)).ToArray();
-                PaymentWebhookAckResponse? first = null;
-                foreach (var item in batch)
-                {
-                    var result = await payments.ProcessWebhookAsync(provider, item, ct);
-                    first ??= result;
-                }
-                return Ok(first);
-            }
-            return Ok(await payments.ProcessWebhookAsync(provider, PaymentWebhookAuthenticator.Parse(provider, root), ct));
+            if (root.ValueKind != JsonValueKind.Object) throw InvalidPayload();
+            if (!root.TryGetProperty("data", out var data) ||
+                !PayOsSignatureHelper.VerifyWebhookSignature(data, ReadString(root, "signature"), checksumKey))
+                return null;
+
+            if (HasDuplicateProperties(root) || HasDuplicateProperties(data)) throw InvalidPayload();
+            var amount = ReadNumber(data, "amount");
+            var orderCode = ReadNumber(data, "orderCode");
+            var linkId = ReadString(data, "paymentLinkId");
+            var reference = ReadString(data, "reference");
+            var success = root.TryGetProperty("success", out var flag) && flag.ValueKind == JsonValueKind.True;
+            var code = ReadString(root, "code") == "00" ? ReadString(data, "code") ?? "" : "";
+            var eventId = string.IsNullOrWhiteSpace(reference)
+                ? PayOsSignatureHelper.ComputeWebhookDataSignature(data, checksumKey)
+                : reference;
+            return new(eventId, success, code, orderCode, amount, ReadString(data, "description"),
+                ReadString(data, "accountNumber"), reference, linkId, ReadString(data, "transactionDateTime"));
         }
-        catch (Exception exception) when (exception is JsonException or DecoderFallbackException)
+        catch (Exception exception) when (exception is JsonException or DecoderFallbackException or InvalidOperationException)
         {
-            throw new BadRequestException("Invalid webhook JSON.");
+            throw InvalidPayload();
         }
     }
 
-    private static bool IsConfiguredSecret(string? value)
-        => !string.IsNullOrWhiteSpace(value) && !value.Contains('*') && !value.Contains('•') && !value.Contains("DEMO", StringComparison.OrdinalIgnoreCase);
+    private static string? ReadString(JsonElement value, string field)
+        => value.TryGetProperty(field, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+
+    private static long ReadNumber(JsonElement value, string field)
+        => value.TryGetProperty(field, out var property) && property.ValueKind == JsonValueKind.Number && property.TryGetInt64(out var number)
+            ? number : throw InvalidPayload();
+
+    private static bool HasDuplicateProperties(JsonElement value)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        return value.EnumerateObject().Any(property => !names.Add(property.Name));
+    }
+
+    private static BadRequestException InvalidPayload() => new("Nội dung webhook PayOS không hợp lệ.");
 }

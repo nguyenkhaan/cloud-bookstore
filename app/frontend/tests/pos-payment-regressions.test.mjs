@@ -5,8 +5,10 @@ import vm from 'node:vm'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
-import { getVietQrDisplay, sourceMismatchMessage } from '../src/features/pos/pos-payment-display.ts'
-import { generateVietQrSvg } from '../src/features/pos/vietqr-svg.ts'
+import * as paymentDisplay from '../src/features/pos/pos-payment-display.ts'
+const { getPayOsDisplay, sourceMismatchMessage } = paymentDisplay
+const checkout = 'https://pay.payos.test/checkout'
+const future = () => new Date(Date.now() + 600_000).toISOString()
 
 function loadComponent(file, name, { payment, document, HTMLElement, useState, queue, resolve } = {}) {
   const effects = []
@@ -35,8 +37,9 @@ function loadComponent(file, name, { payment, document, HTMLElement, useState, q
       if (id === 'react-dom') return { createPortal: node => node }
       if (id.endsWith('/cn')) return { cn: (...classes) => classes.filter(Boolean).join(' ') }
       if (id.endsWith('pos-transaction.utils')) return { formatVnd: amount => `${amount} ₫`, paymentStatusLabel: { idle: 'Chưa thanh toán' } }
-      if (id.endsWith('pos-payment-display')) return { getVietQrDisplay, sourceMismatchMessage }
-      if (id.endsWith('vietqr-svg')) return { generateVietQrSvg }
+      if (id === 'react-router-dom') return { useSearchParams: () => [new URLSearchParams('paymentId=payment-1')] }
+      if (id.endsWith('pos-payment-display')) return paymentDisplay
+      if (id.endsWith('pos-display-channel')) return { customerDisplayUrl: id => '/pos/customer-display?paymentId=' + id }
       if (id.endsWith('pos-payment.hook')) return {
         usePaymentDetailQuery: () => ({ data: payment, isPending: false, isError: false }),
         usePaymentReconciliationsQuery: queue ?? (() => ({ data: { items: [], totalCount: 0, pageSize: 25 }, isPending: false, isError: false })),
@@ -68,7 +71,7 @@ test('cart card bounds its non-shrinking actions while preserving their wrapping
 for (const status of ['SUCCEEDED', 'PENDING']) {
   test(`customer display shows bank reference only after authoritative ${status} state`, () => {
     const { Component } = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', {
-      payment: { id: 'payment-1', paymentNo: 'TT-001', amount: 75_000, status, bankReference: 'BANK-EXACT-001', qrPayload: 'PAYLOAD', qrExpiresAt: new Date(Date.now() + 600_000).toISOString() },
+      payment: { id: 'payment-1', paymentNo: 'TT-001', amount: 75_000, status, bankReference: 'BANK-EXACT-001', checkoutUrl: checkout, payOsExpiresAt: future() },
     })
     const html = renderToStaticMarkup(Component())
     if (status === 'SUCCEEDED') {
@@ -91,79 +94,77 @@ test('paid customer display does not invent a bank reference when none was retur
 })
 
 for (const status of ['PENDING', 'SUCCEEDED', 'EXPIRED', 'CANCELLED', 'FAILED']) {
-  test(`cashier and customer never display an actionable QR for ${status} except PENDING`, () => {
-    const payment = { id: 'payment-1', amount: 75_000, status, qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4', qrExpiresAt: new Date(Date.now() + 600_000).toISOString(), isExpired: false }
+  test(`cashier and customer never display an actionable checkout link for ${status} except PENDING`, () => {
+    const payment = { id: 'payment-1', amount: 75_000, status, checkoutUrl: checkout, payOsOrderCode: 123456, payOsExpiresAt: future(), isExpired: false }
     const panel = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel').Component
     const page = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', { payment }).Component
-    for (const tree of [panel({ total: payment.amount, method: 'vietqr', status: 'idle', payment }), page()]) {
-      assert.equal(Boolean(findNode(tree, node => node.props?.['data-testid'] === 'vietqr-svg')), status === 'PENDING')
-      assert.equal(Boolean(findNode(tree, node => node.props?.children === 'Quét mã để thanh toán')), status === 'PENDING')
+    for (const tree of [panel({ total: payment.amount, method: 'payos', status: 'idle', payment }), page()]) {
+      assert.equal(Boolean(findNode(tree, node => node.props?.['data-testid'] === 'payos-checkout-link')), status === 'PENDING')
     }
   })
 }
 
-test('local expiry and authoritative expiry each hide the QR while payment is still pending', () => {
+test('local expiry and authoritative expiry each hide the checkout link while payment is still pending', () => {
   const now = Date.now()
-  const payment = { status: 'PENDING', qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4' }
-  assert.equal(getVietQrDisplay({ ...payment, qrExpiresAt: new Date(now).toISOString(), isExpired: false }, now).payload, null)
-  assert.equal(getVietQrDisplay({ ...payment, qrExpiresAt: new Date(now + 60_000).toISOString(), isExpired: true }, now).payload, null)
+  const payment = { status: 'PENDING', checkoutUrl: checkout, payOsOrderCode: 123456 }
+  assert.equal(getPayOsDisplay({ ...payment, payOsExpiresAt: new Date(now).toISOString(), isExpired: false }, now).checkoutUrl, null)
+  assert.equal(getPayOsDisplay({ ...payment, payOsExpiresAt: new Date(now + 60_000).toISOString(), isExpired: true }, now).checkoutUrl, null)
 })
 
 const draftSource = { sourceStatus: 'DRAFT', totalPayable: 75_000, lines: [{ id: 'line-1', finalPrice: 75_000 }] }
-const pendingSaleQr = { id: 'payment-1', paymentType: 'SALE', status: 'PENDING', amount: 75_000,
-  qrPayload: 'PAYLOAD', qrReference: 'CB261220A1B2C3D4', sourceSummary: draftSource }
+const pendingSaleLink = { id: 'payment-1', paymentType: 'SALE', status: 'PENDING', amount: 75_000,
+  checkoutUrl: checkout, payOsOrderCode: 123456, payOsExpiresAt: future(), sourceSummary: draftSource }
 
-for (const [fault, change, canGenerate] of [
+for (const [fault, change, canCreateLink] of [
   ['changed total', { totalPayable: 95_000 }, true],
   ['empty cart', { lines: [] }, false],
   ['non-draft sale', { sourceStatus: 'CANCELLED' }, false],
 ]) {
-  test(`an issued sale QR stops soliciting payment on both screens after source change: ${fault}`, () => {
+  test(`an issued sale checkout link stops soliciting payment on both screens after source change: ${fault}`, () => {
     const changedSource = { ...draftSource, ...change }
-    const payment = { ...pendingSaleQr, sourceSummary: changedSource }
+    const payment = { ...pendingSaleLink, sourceSummary: changedSource }
     const now = Date.now()
-    const display = getVietQrDisplay(payment, now)
+    const display = getPayOsDisplay(payment, now)
     assert.equal(display.sourceMismatch, true)
-    assert.equal(display.payload, null)
+    assert.equal(display.checkoutUrl, null)
     assert.equal(display.secondsLeft, null)
-    assert.equal(display.canGenerate, canGenerate)
+    assert.equal(display.canCreateLink, canCreateLink)
 
     const page = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', { payment }).Component
     const panel = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel').Component
-    const cashier = panel({ total: changedSource.totalPayable, method: 'vietqr', status: 'idle',
-      payment: pendingSaleQr, currentSale: changedSource, onGenerateVietQr: () => {} })
+    const cashier = panel({ total: changedSource.totalPayable, method: 'payos', status: 'idle',
+      payment: pendingSaleLink, currentSale: changedSource, onCreatePayOsLink: () => {} })
     for (const tree of [page(), cashier]) {
-      assert.equal(findNode(tree, node => node.props?.['data-testid'] === 'vietqr-svg'), undefined)
-      assert.equal(findNode(tree, node => node.props?.children === 'Quét mã để thanh toán'), undefined)
+      assert.equal(findNode(tree, node => node.props?.['data-testid'] === 'payos-checkout-link'), undefined)
       assert.ok(findNode(tree, node => node.props?.children === sourceMismatchMessage
         || Array.isArray(node.props?.children) && node.props.children.includes(sourceMismatchMessage)))
     }
-    assert.equal(Boolean(findNode(cashier, node => node.props?.['data-testid'] === 'generate-vietqr-btn')), canGenerate)
+    assert.equal(Boolean(findNode(cashier, node => node.props?.['data-testid'] === 'create-payos-link-btn')), canCreateLink)
   })
 }
 
-test('a pending QR remains actionable for a matching draft or without an applicable sale source', () => {
-  for (const payment of [pendingSaleQr, { ...pendingSaleQr, sourceSummary: null },
-    { ...pendingSaleQr, paymentType: 'RENTAL', sourceSummary: { ...draftSource, sourceStatus: 'ACTIVE' } }]) {
-    const display = getVietQrDisplay(payment, Date.now())
-    assert.equal(display.payload, pendingSaleQr.qrPayload)
+test('a pending checkout link remains actionable for a matching draft or without an applicable sale source', () => {
+  for (const payment of [pendingSaleLink, { ...pendingSaleLink, sourceSummary: null },
+    { ...pendingSaleLink, paymentType: 'RENTAL', sourceSummary: { ...draftSource, sourceStatus: 'ACTIVE' } }]) {
+    const display = getPayOsDisplay(payment, Date.now())
+    assert.equal(display.checkoutUrl, pendingSaleLink.checkoutUrl)
     assert.equal(display.sourceMismatch, false)
   }
 })
 
-test('cashier can retry a pending payment without a QR, with button loading only while generation is in flight', () => {
+test('cashier can retry a pending payment without a checkout link, with button loading only while generation is in flight', () => {
   const { Component } = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel')
   const responses = []
-  const props = { total: 75_000, method: 'vietqr', status: 'idle', payment: { id: 'same-payment', status: 'PENDING' }, onGenerateVietQr: force => responses.push(force) }
-  const button = tree => findNode(tree, node => node.props?.['data-testid'] === 'generate-vietqr-btn')
+  const props = { total: 75_000, method: 'payos', status: 'idle', payment: { id: 'same-payment', status: 'PENDING' }, onCreatePayOsLink: force => responses.push(force) }
+  const button = tree => findNode(tree, node => node.props?.['data-testid'] === 'create-payos-link-btn')
   const busy = button(Component({ ...props, loading: true }))
   assert.equal(busy.props.loading, true)
   assert.equal(busy.props.disabled, true)
   const retry = button(Component(props))
   assert.equal(retry.props.disabled, false)
   retry.props.onClick()
-  assert.deepEqual(responses, [false])
-  assert.equal(button(Component({ ...props, payment: { ...props.payment, qrReference: 'issued' } })), undefined)
+  assert.deepEqual(responses, [undefined])
+  assert.equal(button(Component({ ...props, payment: { ...props.payment, payOsOrderCode: 123456 } })), undefined)
 })
 
 function componentState() {

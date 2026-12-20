@@ -8,7 +8,7 @@ Tài liệu này là hàng đợi quyết định, không phải implementation 
 | OQ-003 | P0 | Đơn giá thuê mặc định, cách tính phần ngày lẻ và quy tắc làm tròn tiền là gì? | Thuê–trả, báo cáo |
 | OQ-004 | P0 | Các mức hư hỏng, tỷ lệ bồi thường và trạng thái bản sách sau xử lý là gì? | Trả sách, tồn kho, tài chính |
 | OQ-005 | P1 | Hoàn cọc có bắt buộc theo phương thức nộp ban đầu không? | Thanh toán, đối soát |
-| OQ-006 | Resolved | VietQR EMVCo + QuickLink; webhook SePay/Casso/generic xác thực HMAC-SHA256 hoặc API key, chống trùng theo provider/event và đối soát thủ công chỉ bởi Admin theo `ADR-010`. | Thanh toán chuyển khoản |
+| OQ-006 | Resolved | PayOS Hosted Checkout và webhook PayOS HMAC-SHA256; chống trùng theo provider/event và đối soát thủ công chỉ bởi Admin theo `ADR-011`. | Thanh toán chuyển khoản |
 | OQ-007 | P1 | Dùng Zalo OA trực tiếp hay nhà cung cấp trung gian; mẫu tin, lịch nhắc và retry ra sao? | Thông báo khách hàng |
 | OQ-008 | Resolved | Từ chối với `409 Conflict` khi chi tiền mặt hoặc điều chỉnh rút tiền vượt số dư lý thuyết của két đang mở; nhân viên phải nạp thêm tiền hoặc thanh toán qua chuyển khoản (`BR-CASH-004`, `ADR-010`). | Ca thu ngân |
 | OQ-009 | P1 | Hạn mức giá/tổng phiếu thu mua cho Cashier / Thu ngân và Inventory / Quản lý kho là bao nhiêu? | Thu mua, phê duyệt |

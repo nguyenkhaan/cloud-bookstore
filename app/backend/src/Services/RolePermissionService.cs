@@ -26,6 +26,8 @@ public sealed class RolePermissionService(AppDbContext db)
             ?? throw new JsonException("Invalid permission configuration.");
         var safeItems = items.Select(item => item?.PermissionCode is null
             ? throw new BadRequestException("Danh mục có quyền không hợp lệ hoặc trùng lặp.")
+            : item.PermissionCode == "Payments.GenerateVietQr"
+            ? item with { PermissionCode = "Payments.CreatePayOsLink" }
             : IsCashSessionPermission(item.PermissionCode)
             ? item with { WarehouseAllowed = false }
             : item).ToArray();
@@ -78,7 +80,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["HrShifts"] = "Bản ghi ca", ["HrAttendance"] = "Chấm công",
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
-            ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt", ["Payments"] = "Thanh toán & VietQR"
+            ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt", ["Payments"] = "Thanh toán & PayOS"
         };
         var result = new List<RbacMatrixItemDto>();
         foreach (var controller in typeof(RolePermissionService).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t)))

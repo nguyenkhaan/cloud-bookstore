@@ -35,7 +35,8 @@ public record SalePaymentSummaryResponse(
     long Amount,
     long? CashReceived,
     long ChangeAmount,
-    string? QrReference,
+    long? PayOsOrderCode,
+    string? PayOsPaymentLinkId,
     string? BankReference,
     DateTime CreatedAt,
     DateTime? PaidAt);

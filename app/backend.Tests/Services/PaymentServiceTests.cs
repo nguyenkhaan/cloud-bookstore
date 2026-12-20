@@ -1,17 +1,18 @@
 using System.Security.Claims;
-using System.Text;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.PaymentDto;
 using backend.src.Dto.SaleDto;
 using backend.src.Dto.Settings;
 using backend.src.Exceptions;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using backend.src.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace backend.Tests.Services;
@@ -33,7 +34,7 @@ internal sealed class PaymentFixture : IAsyncDisposable
     internal Guid InvoiceId { get; private set; }
     internal const string ApiKey = "payment-test-api-key";
     internal const string Secret = "payment-test-signing-secret";
-    internal static readonly VietQrIntegrationDto Configuration = new("Vietcombank", "0123456789", "NHA SACH TEST", ApiKey, Secret, 15, "https://example.com/webhook", "ready");
+    internal static readonly PayOsIntegrationDto Configuration = new("client-id", ApiKey, Secret, 15, "https://example.com/webhook", "", "", "ready");
 
     private PaymentFixture(AppDbContext db)
     {
@@ -41,13 +42,13 @@ internal sealed class PaymentFixture : IAsyncDisposable
         (Sales, Clock, Ids) = SaleServiceTests.CreateFixture(Db);
         Http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Ids.EmployeeId.ToString())], "test"));
         Settings = new(Db, Clock, new EphemeralDataProtectionProvider(), new RolePermissionService(Db));
-        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http));
+        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http), new FixturePayOsClient(), new ConfigurationBuilder().Build());
     }
 
     internal static async Task<PaymentFixture> CreateAsync(AppDbContext? db = null)
     {
         var fixture = new PaymentFixture(db ?? SaleServiceTests.CreateDbContext());
-        await fixture.Settings.UpdateIntegrationsAsync(new(VietQr: Configuration, ChangeReason: "Payment verification fixture"), null);
+        await fixture.Settings.UpdateIntegrationsAsync(new(PayOs: Configuration, ChangeReason: "Payment verification fixture"), null);
         var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
         var invoice = await fixture.Sales.CreateSaleAsync(new CreateSaleRequest { CustomerId = fixture.Ids.RegularCustomerId }, actor);
         fixture.InvoiceId = invoice.Id;
@@ -56,10 +57,10 @@ internal sealed class PaymentFixture : IAsyncDisposable
     }
 
     internal CreatePaymentRequest Request(PaymentMethod method = PaymentMethod.BANK_TRANSFER) => new("payment-test-key", PaymentDirection.IN, PaymentType.SALE, method, null, 100_000, SaleInvoiceId: InvoiceId);
-    internal async Task<PaymentDetailResponse> PendingAsync(bool generateQr = true)
+    internal async Task<PaymentDetailResponse> PendingAsync(bool createLink = true)
     {
         var result = await Payments.CreatePaymentAsync(Request(), default);
-        if (generateQr) await Payments.GenerateVietQrAsync(result.Payment.Id, new(), default);
+        if (createLink) await Payments.CreatePayOsLinkAsync(result.Payment.Id, new(), default);
         return await Payments.GetPaymentByIdAsync(result.Payment.Id, default);
     }
 
@@ -82,6 +83,20 @@ internal sealed class PaymentFixture : IAsyncDisposable
     public ValueTask DisposeAsync() => Db.DisposeAsync();
 }
 
+internal sealed class FixturePayOsClient : IPayOsClient
+{
+    public Task<PayOsCreatePaymentLinkOutput> CreatePaymentLinkAsync(PayOsCredentials credentials,
+        PayOsCreatePaymentLinkInput request, CancellationToken ct = default)
+        => Task.FromResult(new PayOsCreatePaymentLinkOutput(request.OrderCode, $"link-{request.OrderCode}",
+            $"https://checkout.example/{request.OrderCode}", "PENDING"));
+
+    public Task<bool> CancelPaymentLinkAsync(PayOsCredentials credentials, string paymentLinkIdOrOrderCode,
+        string? cancellationReason = null, CancellationToken ct = default) => Task.FromResult(true);
+
+    public Task<PayOsPaymentLinkInfo?> GetPaymentLinkAsync(PayOsCredentials credentials, string paymentLinkIdOrOrderCode,
+        CancellationToken ct = default) => Task.FromResult<PayOsPaymentLinkInfo?>(null);
+}
+
 public sealed class PaymentServiceTests
 {
     [Fact]
@@ -92,7 +107,7 @@ public sealed class PaymentServiceTests
         Assert.Equal(PaymentStatus.PENDING, payment.Status);
         Assert.Null(payment.PaidAt);
         Assert.Null(payment.BankReference);
-        Assert.Null(payment.QrReference);
+        Assert.Null(payment.PayOsOrderCode);
         Assert.NotNull(payment.SourceSummary);
         Assert.Equal(fixture.InvoiceId, payment.SourceSummary.SourceId);
         Assert.Equal("DRAFT", payment.SourceSummary.SourceStatus);
@@ -194,7 +209,7 @@ public sealed class PaymentServiceTests
         }
         fixture.Db.ChangeTracker.Clear();
         Assert.Equal(PaymentStatus.CANCELLED, (await fixture.Payments.GetPaymentByIdAsync(bank.Id, default)).Status);
-        var lateCredit = await fixture.Payments.ProcessWebhookAsync("generic", new("fallback-credit", "in", bank.Amount, bank.AccountNo, bank.QrReference, "LATE-REF"), default);
+        var lateCredit = await fixture.Payments.ProcessPayOsWebhookAsync(new("fallback-credit", true, "00", bank.PayOsOrderCode!.Value, bank.Amount, null, null, "LATE-REF", bank.PayOsPaymentLinkId, null));
         Assert.Equal("RECONCILIATION_REQUIRED", lateCredit.Outcome);
         Assert.Equal("INVALID_PAYMENT_STATE", lateCredit.MismatchReason);
         Assert.Equal(PaymentReconciliationStatus.PENDING, (await fixture.Db.PaymentWebhookEvents.SingleAsync()).ReconciliationStatus);
@@ -322,7 +337,7 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
-    public async Task Get_lazily_expires_pending_qr_without_settling_invoice()
+    public async Task Get_lazily_expires_pending_link_without_settling_invoice()
     {
         await using var fixture = await PaymentFixture.CreateAsync();
         var pending = await fixture.PendingAsync();
@@ -333,145 +348,5 @@ public sealed class PaymentServiceTests
         Assert.Null(expired.PaidAt);
         Assert.Equal("DRAFT", expired.SourceSummary!.SourceStatus);
         Assert.Equal(PaymentStatus.EXPIRED, (await fixture.Db.Payments.FindAsync(pending.Id))!.Status);
-    }
-
-    [Fact]
-    public async Task Vietqr_contains_emvco_crc_and_quicklink_and_reuses_unexpired_reference()
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync(false);
-        var qr = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        var replay = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        Assert.Equal(qr, replay);
-        Assert.StartsWith("000201010212", qr.QrPayload);
-        Assert.Contains("A000000727", qr.QrPayload);
-        Assert.Contains("5303704", qr.QrPayload);
-        Assert.Contains(qr.QrReference, qr.QrPayload);
-        Assert.EndsWith(Crc16(qr.QrPayload[..^4]), qr.QrPayload);
-        Assert.StartsWith("https://img.vietqr.io/image/970436-0123456789-qr_only.png?", qr.QrImageUrl);
-        Assert.Contains($"amount={pending.Amount}", qr.QrImageUrl);
-        Assert.Contains(qr.QrReference, qr.QrImageUrl);
-        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(15), qr.QrExpiresAt);
-    }
-
-    [Theory]
-    [InlineData("ACB", "9876543210", "NEW HOLDER")]
-    [InlineData("UNKNOWN BANK", "bad account", "NEW HOLDER")]
-    public async Task Issued_qr_and_matching_beneficiary_survive_configuration_rotation(string bankName, string accountNo, string accountHolder)
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync(false);
-        var issued = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        var rotated = PaymentFixture.Configuration with { BankName = bankName, AccountNo = accountNo, AccountHolder = accountHolder };
-        await fixture.Settings.UpdateIntegrationsAsync(new(VietQr: rotated, ChangeReason: "Rotate beneficiary after QR is issued"), null);
-        fixture.Db.ChangeTracker.Clear();
-        var retry = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        Assert.Equal(issued, retry);
-        var read = await fixture.Payments.GetPaymentByIdAsync(pending.Id, default);
-        Assert.Equal(issued.QrPayload, read.QrPayload);
-        Assert.Equal(issued.QrImageUrl, read.QrImageUrl);
-        Assert.Equal(issued.BankName, read.BankName);
-        Assert.Equal(issued.BankBin, read.BankBin);
-        Assert.Equal(issued.AccountNo, read.AccountNo);
-        Assert.Equal(issued.AccountHolder, read.AccountHolder);
-        var result = await fixture.Payments.ProcessWebhookAsync("generic", new("pre-rotation-credit", "in", issued.Amount, "0123 456 789", issued.QrReference, "OLD-BENEFICIARY"), default);
-        Assert.Equal("MATCHED", result.Outcome);
-        await fixture.AssertSettledAsync(pending.Id);
-    }
-
-    [Fact]
-    public async Task Legacy_reference_without_beneficiary_is_not_rebuilt_from_current_settings()
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync();
-        var model = (await fixture.Db.Payments.FindAsync(pending.Id))!;
-        model.QrAccountNo = null;
-        await fixture.Db.SaveChangesAsync();
-        var read = await fixture.Payments.GetPaymentByIdAsync(pending.Id, default);
-        Assert.Equal(PaymentStatus.EXPIRED, read.Status);
-        Assert.Null(read.QrPayload);
-        var credit = await fixture.Payments.ProcessWebhookAsync("generic", new("legacy-credit", "in", pending.Amount, pending.AccountNo, pending.QrReference, null), default);
-        Assert.Equal("INVALID_PAYMENT_STATE", credit.MismatchReason);
-        var retry = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        Assert.NotEqual(pending.QrReference, retry.QrReference);
-        Assert.Equal(pending.AccountNo, retry.AccountNo);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(9)]
-    [InlineData(1_234_567)]
-    public async Task Vietqr_expiry_uses_postgresql_precision_for_identical_retry_responses(long fractionalTicks)
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        fixture.Clock.Advance(TimeSpan.FromTicks(fractionalTicks));
-        var pending = await fixture.PendingAsync(false);
-        var first = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        Assert.Equal(0, first.QrExpiresAt.Ticks % TimeSpan.TicksPerMicrosecond);
-        var expected = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(15);
-        Assert.InRange(expected.Ticks - first.QrExpiresAt.Ticks, 0, TimeSpan.TicksPerMicrosecond - 1);
-        fixture.Db.ChangeTracker.Clear();
-        var retry = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default);
-        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(retry));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Vietqr_regenerates_on_force_or_expiry(bool force)
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync();
-        if (!force) fixture.Clock.Advance(TimeSpan.FromMinutes(16));
-        var qr = await fixture.Payments.GenerateVietQrAsync(pending.Id, new(force), default);
-        Assert.NotEqual(pending.QrReference, qr.QrReference);
-        Assert.Equal(PaymentStatus.PENDING, qr.Status);
-    }
-
-    [Theory]
-    [InlineData(PaymentStatus.SUCCEEDED)]
-    [InlineData(PaymentStatus.CANCELLED)]
-    public async Task Vietqr_rejects_terminal_payment_states(PaymentStatus status)
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync(false);
-        (await fixture.Db.Payments.FindAsync(pending.Id))!.Status = status;
-        await fixture.Db.SaveChangesAsync();
-        await Assert.ThrowsAsync<ConflictException>(() => fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Vietqr_rejects_cash_and_outgoing_payments(bool cash)
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync(false);
-        var payment = (await fixture.Db.Payments.FindAsync(pending.Id))!;
-        if (cash) payment.Method = PaymentMethod.CASH;
-        else payment.Direction = PaymentDirection.OUT;
-        await fixture.Db.SaveChangesAsync();
-        await Assert.ThrowsAsync<BadRequestException>(() => fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default));
-    }
-
-    [Fact]
-    public async Task Vietqr_rejects_default_demo_configuration()
-    {
-        await using var fixture = await PaymentFixture.CreateAsync();
-        var pending = await fixture.PendingAsync(false);
-        fixture.Db.SystemSettings.RemoveRange(await fixture.Db.SystemSettings.Where(item => item.Key == "integrations.config_json").ToArrayAsync());
-        await fixture.Db.SaveChangesAsync();
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => fixture.Payments.GenerateVietQrAsync(pending.Id, new(), default));
-    }
-
-    private static string Crc16(string payload)
-    {
-        ushort checksum = 0xffff;
-        foreach (var character in Encoding.ASCII.GetBytes(payload))
-        {
-            checksum ^= (ushort)(character << 8);
-            for (var bit = 0; bit < 8; bit++) checksum = (ushort)((checksum & 0x8000) != 0 ? (checksum << 1) ^ 0x1021 : checksum << 1);
-        }
-        return checksum.ToString("X4");
     }
 }

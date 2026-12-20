@@ -4,7 +4,8 @@ import { privateClient } from '@/api/client'
 import type { components } from '@/contract/api-contract'
 
 export type PaymentDetail = components['schemas']['PaymentDetailResponse']
-export type VietQrResponse = components['schemas']['VietQrResponse']
+export type PayOsLinkResponse = components['schemas']['PayOsLinkResponse']
+export type CreatePayOsLinkPayload = components['schemas']['CreatePayOsLinkRequest']
 export type PaymentReconciliationItem = components['schemas']['PaymentReconciliationItemResponse']
 export type PaymentReconciliationPage = components['schemas']['PaymentReconciliationPageResponse']
 export type PaymentReconciliationFilter = 'PENDING' | 'RESOLVED' | 'IGNORED' | 'ALL'
@@ -42,6 +43,6 @@ async function request<T>(callback: () => Promise<AxiosResponse<T>>): Promise<T>
 
 export const createPayment = (payload: CreatePaymentPayload) => request(() => privateClient.post<PaymentDetail>('/payments', payload))
 export const getPayment = (id: string) => request(() => privateClient.get<PaymentDetail>(`/payments/${encodeURIComponent(id)}`))
-export const generateVietQr = (id: string, forceRegenerate = false) => request(() => privateClient.post<VietQrResponse>(`/payments/${encodeURIComponent(id)}/vietqr`, { forceRegenerate }))
+export const createPayOsLink = (id: string, payload: CreatePayOsLinkPayload) => request(() => privateClient.post<PayOsLinkResponse>(`/payments/${encodeURIComponent(id)}/payos-link`, payload))
 export const getPaymentReconciliations = (status: PaymentReconciliationFilter, page: number) => request(() => privateClient.get<PaymentReconciliationPage>('/payments/reconciliations', { params: { status, page } }))
 export const resolvePaymentReconciliation = (eventId: string, payload: ResolvePaymentReconciliationPayload) => request(() => privateClient.post<PaymentReconciliationItem>(`/payments/reconciliations/${encodeURIComponent(eventId)}/resolve`, payload))

@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState } from 'react'
 import { useCurrentCashSessionQuery } from '../cash-session.hook'
 import { ExternalLink, RotateCcw } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
 import { MainLayout as AppLayout } from '@/components/layout'
 import { AuthContext } from '@/context/AuthProvider'
@@ -25,6 +25,7 @@ import { getVisiblePosTabs } from '../pos-transaction.fixture'
 
 export default function PosWorkspacePage() {
   const navigate = useNavigate()
+  const { search } = useLocation()
   const auth = useContext(AuthContext)
   const permissions = usePermissions()
   const roleCode = auth?.session?.user?.roleCode
@@ -104,10 +105,10 @@ export default function PosWorkspacePage() {
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
         {canReconcile && (
-          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát VietQR{reconciliationQueue.data && <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">{reconciliationQueue.data.pendingCount}</span>}</Button></div>
+          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát PayOS{reconciliationQueue.data && <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">{reconciliationQueue.data.pendingCount}</span>}</Button></div>
         )}
 
-        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
+        {activeTab === 'sale' && <PosSalePanel key={search} quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
         {activeTab === 'return' && <PosReturnPanel damageApprovalStatus={damageApprovalStatus} onOpenDamageReview={(line) => setDamageTarget(line)} />}

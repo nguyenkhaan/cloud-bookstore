@@ -565,7 +565,7 @@ public sealed class SaleServiceTests
             Amount = 75_000L,
             Status = PaymentStatus.PENDING,
             SaleInvoiceId = draft.Id,
-            QrReference = "QR-REF-001",
+            PayOsOrderCode = 1,
             CreatedBy = ids.EmployeeId
         };
         db.Payments.Add(pendingPayment);
@@ -591,7 +591,7 @@ public sealed class SaleServiceTests
             Amount = 70_000L,
             Status = PaymentStatus.SUCCEEDED,
             SaleInvoiceId = draft.Id,
-            QrReference = "QR-REF-002",
+            PayOsOrderCode = 2,
             BankReference = "VCB-123",
             CreatedBy = ids.EmployeeId,
             PaidAt = DateTime.UtcNow
@@ -619,7 +619,7 @@ public sealed class SaleServiceTests
             Amount = 75_000L,
             Status = PaymentStatus.SUCCEEDED,
             SaleInvoiceId = draft.Id,
-            QrReference = "QR-REF-003",
+            PayOsOrderCode = 3,
             BankReference = "VCB-999",
             CreatedBy = ids.EmployeeId,
             PaidAt = DateTime.UtcNow
@@ -657,7 +657,8 @@ public sealed class SaleServiceTests
         httpContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(JwtRegisteredClaimNames.Sub, ids.EmployeeId.ToString())], "test"));
         var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
-        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext));
+        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext),
+            new FixturePayOsClient(), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var request = new CreatePaymentRequest("payment-cash-idempotency", PaymentDirection.IN, PaymentType.SALE,
             PaymentMethod.CASH, null, 500_000, SaleInvoiceId: invoice.Id);
         var first = await payments.CreatePaymentAsync(request, default);
@@ -682,7 +683,8 @@ public sealed class SaleServiceTests
         httpContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(JwtRegisteredClaimNames.Sub, ids.EmployeeId.ToString())], "test"));
         var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
-        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext));
+        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext),
+            new FixturePayOsClient(), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var request = new CreatePaymentRequest("payment-bank-idempotency", PaymentDirection.IN, PaymentType.SALE,
             PaymentMethod.BANK_TRANSFER, null, null, SaleInvoiceId: invoice.Id);
         var first = await payments.CreatePaymentAsync(request, default);

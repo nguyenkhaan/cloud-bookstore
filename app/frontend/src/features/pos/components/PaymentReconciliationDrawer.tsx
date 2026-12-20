@@ -6,10 +6,10 @@ import type { PaymentReconciliationFilter, PaymentReconciliationItem, ResolvePay
 
 const mismatchLabels: Record<string, string> = {
   REFERENCE_NOT_FOUND: 'Không tìm thấy nội dung chuyển khoản',
-  ACCOUNT_MISMATCH: 'Sai tài khoản nhận tiền',
+  PAYMENT_LINK_MISMATCH: 'Không khớp link thanh toán PayOS',
   UNDERPAID: 'Chuyển thiếu tiền',
   OVERPAID: 'Chuyển thừa tiền',
-  EXPIRED_LATE: 'Chuyển tiền sau khi mã QR hết hạn',
+  EXPIRED_LATE: 'Chuyển tiền sau khi link PayOS hết hạn',
   INVALID_PAYMENT_STATE: 'Trạng thái giao dịch không hợp lệ',
   ALREADY_SETTLED: 'Giao dịch đã được thanh toán',
 }
@@ -82,7 +82,7 @@ export function PaymentReconciliationDrawer({ open, onClose }: { open: boolean; 
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <aside ref={dialogRef} tabIndex={-1} className="fixed inset-y-0 right-0 flex h-full w-full max-w-xl flex-col bg-white shadow-xl" role="dialog" aria-modal="true" aria-labelledby="payment-reconciliation-title">
         <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 id="payment-reconciliation-title" className="text-lg font-bold text-slate-900">Đối soát VietQR</h2>
+          <h2 id="payment-reconciliation-title" className="text-lg font-bold text-slate-900">Đối soát PayOS</h2>
           <Button ref={closeButtonRef} type="button" variant="secondary" onClick={onClose}>Đóng</Button>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
@@ -92,7 +92,7 @@ export function PaymentReconciliationDrawer({ open, onClose }: { open: boolean; 
           {queue.data?.items.map((item) => (
             <article key={item.eventId} className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><strong>{mismatchLabels[item.mismatchReason ?? ''] ?? item.mismatchReason ?? 'Sự kiện cần đối soát'}</strong><span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{statusLabels[item.status ?? ''] ?? item.status}</span></div>
-              <dl className="grid grid-cols-2 gap-2 text-xs"><dt>Mã sự kiện</dt><dd className="break-all">{item.externalEventId}</dd><dt>Số tiền</dt><dd>{item.amount.toLocaleString('vi-VN')} ₫</dd><dt>Nội dung chuyển khoản</dt><dd className="break-words">{item.transferContent ?? '-'}</dd><dt>Mã giao dịch ngân hàng</dt><dd className="break-all">{item.bankReference ?? '-'}</dd>{item.extractedQrReference && <><dt>Mã tham chiếu VietQR</dt><dd className="break-all">{item.extractedQrReference}</dd></>}<dt>Giao dịch</dt><dd className="break-all">{item.paymentNo ?? item.paymentId ?? 'Không tìm thấy'}</dd></dl>
+              <dl className="grid grid-cols-2 gap-2 text-xs"><dt>Mã sự kiện</dt><dd className="break-all">{item.externalEventId}</dd><dt>Số tiền</dt><dd>{item.amount.toLocaleString('vi-VN')} ₫</dd><dt>Nội dung chuyển khoản</dt><dd className="break-words">{item.transferContent ?? '-'}</dd><dt>Mã giao dịch ngân hàng</dt><dd className="break-all">{item.bankReference ?? '-'}</dd>{item.payOsOrderCode != null && <><dt>Mã đơn PayOS</dt><dd className="break-all">{item.payOsOrderCode}</dd></>}{item.payOsPaymentLinkId && <><dt>ID link PayOS</dt><dd className="break-all">{item.payOsPaymentLinkId}</dd></>}<dt>Giao dịch</dt><dd className="break-all">{item.paymentNo ?? item.paymentId ?? 'Không tìm thấy'}</dd></dl>
               {item.status === 'PENDING' && <ReconciliationForm item={item} />}
             </article>
           ))}

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using backend.src.Exceptions;
 using backend.src.Configurations;
 using backend.src.Infrastructure;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Scripts;
 using backend.src.Services;
 using Microsoft.EntityFrameworkCore;
@@ -198,6 +199,20 @@ builder.Services.AddScoped<MembershipService>();
 builder.Services.AddScoped<SaleService>();
 builder.Services.AddScoped<CashSessionService>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddOptions<PayOsOptions>().Bind(builder.Configuration.GetSection("PayOS"))
+    .Validate(options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+        "PayOS:BaseUrl must be an absolute HTTP(S) URL.")
+    .Validate(options => options.TimeoutSeconds is > 0 and <= 60, "PayOS:TimeoutSeconds must be between 1 and 60.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IPayOsClient, PayOsHttpClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<PayOsOptions>>().Value;
+        client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<InventoryAdjustmentService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.BuybackApprovalService>();

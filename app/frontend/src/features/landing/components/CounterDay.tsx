@@ -11,7 +11,7 @@ const steps = [
   },
   {
     title: 'Thanh toán',
-    text: 'Hỗ trợ tiền mặt và chuyển khoản VietQR. Hệ thống tự tính tổng tiền, tiền thối và ưu đãi theo hạng thành viên.',
+    text: 'Hỗ trợ tiền mặt và chuyển khoản PayOS. Hệ thống tự tính tổng tiền, tiền thối và ưu đãi theo hạng thành viên.',
     image: '/images/landing/quay-2-thanh-toan.jpg',
     alt: 'Khách thanh toán tại quầy thu ngân',
   },

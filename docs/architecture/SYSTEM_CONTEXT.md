@@ -10,7 +10,8 @@ flowchart LR
     I[Inventory / Quản lý kho] --> UI
     UI --> API[Backend nghiệp vụ]
     API --> DB[(Cơ sở dữ liệu quan hệ)]
-    API --> BANK[VietQR / webhook ngân hàng]
+    API --> BANK[PayOS Hosted Checkout]
+    BANK -->|Signed webhook| API
     API --> ZALO[Zalo]
     API --> BOOKS[Google Books / Open Library]
     API --> MAIL[Email]

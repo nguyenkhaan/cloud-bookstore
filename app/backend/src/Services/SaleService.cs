@@ -3,6 +3,7 @@ using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.SaleDto;
 using backend.src.Exceptions;
 using backend.src.Helpers;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,9 @@ public class SaleService(
     AppDbContext dbContext,
     MembershipService membershipService,
     AuditLogService auditLogService,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    SystemSettingsService? settings = null,
+    IPayOsClient? payOsClient = null)
 {
     private sealed record QuoteCopyInfo(
         string CopyBarcode,
@@ -413,9 +416,11 @@ public class SaleService(
                 "Hóa đơn đã có giao dịch thanh toán thành công nên không thể hủy trực tiếp.");
         }
 
-        foreach (var pendingPayment in payments.Where(p => p.Status == PaymentStatus.PENDING))
+        var retiredLinks = new List<string>();
+        foreach (var pendingPayment in payments.Where(p => p.Status is PaymentStatus.PENDING or PaymentStatus.EXPIRED))
         {
             pendingPayment.Status = PaymentStatus.CANCELLED;
+            if (pendingPayment.PayOsPaymentLinkId is { } linkId) retiredLinks.Add(linkId);
         }
 
         var lines = await dbContext.SaleInvoiceLines
@@ -476,6 +481,7 @@ public class SaleService(
             await transaction.CommitAsync(cancellationToken);
         }
 
+        await TryCancelRetiredPayOsLinksAsync(retiredLinks);
         return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
     }
 
@@ -641,9 +647,27 @@ public class SaleService(
         {
             await dbContext.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"payment:{key}"}, 0))", cancellationToken);
         }
-        var result = await FinalizeSaleWithPaymentInCurrentContextAsync(id, request, auditContext, cancellationToken);
+        var retiredLinks = new List<string>();
+        var result = await FinalizeSaleWithPaymentInCurrentContextAsync(id, request, auditContext, cancellationToken, retiredLinks);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        await TryCancelRetiredPayOsLinksAsync(retiredLinks);
         return result;
+    }
+
+    internal async Task TryCancelRetiredPayOsLinksAsync(IReadOnlyList<string> linkIds)
+    {
+        if (linkIds.Count == 0 || settings is null || payOsClient is null) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            var config = await settings.GetPayOsConfigInternalAsync(timeout.Token);
+            if (PaymentService.GetPayOsCredentials(config) is not { } credentials) return;
+            foreach (var linkId in linkIds)
+                await PaymentService.TryCancelPayOsLinkAsync(payOsClient, credentials, linkId, "Hóa đơn không còn dùng link thanh toán", timeout.Token);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     internal Task<List<SaleInvoiceLineModel>> LockSettlementLinesAsync(Guid invoiceId, CancellationToken ct)
@@ -671,7 +695,8 @@ public class SaleService(
     }
 
     internal async Task<SaleInvoiceDetailResponse> FinalizeSaleWithPaymentInCurrentContextAsync(
-        Guid id, CompleteSaleRequest request, AuditLogContext auditContext, CancellationToken cancellationToken = default)
+        Guid id, CompleteSaleRequest request, AuditLogContext auditContext, CancellationToken cancellationToken = default,
+        List<string>? retiredLinks = null)
     {
         var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? throw new BadRequestException("IdempotencyKey không được để trống.")
@@ -825,7 +850,11 @@ public class SaleService(
             var bankAttempts = await dbContext.Payments.Where(payment => payment.SaleInvoiceId == invoice.Id
                 && payment.Method == PaymentMethod.BANK_TRANSFER
                 && (payment.Status == PaymentStatus.PENDING || payment.Status == PaymentStatus.EXPIRED)).ToListAsync(cancellationToken);
-            foreach (var attempt in bankAttempts) attempt.Status = PaymentStatus.CANCELLED;
+            foreach (var attempt in bankAttempts)
+            {
+                attempt.Status = PaymentStatus.CANCELLED;
+                if (attempt.PayOsPaymentLinkId is { } linkId) retiredLinks?.Add(linkId);
+            }
             dbContext.Payments.Add(settledPayment);
         }
         foreach (var copy in lockedCopies) copy.Status = BookCopyStatus.SOLD;

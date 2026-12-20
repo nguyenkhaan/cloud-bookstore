@@ -193,7 +193,7 @@ export default function RevenueExpenseReportPage() {
                 options={[
                   { value: '', label: 'Thanh toán: Tất cả' },
                   { value: 'CASH', label: 'Tiền mặt' },
-                  { value: 'BANK_TRANSFER', label: 'Chuyển khoản / VietQR' },
+                  { value: 'BANK_TRANSFER', label: 'Chuyển khoản / PayOS' },
                 ]}
               />
               <button

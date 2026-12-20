@@ -1093,6 +1093,10 @@ namespace backend.src.Data.Migrations
                     b.Property<Guid?>("CashSessionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1117,6 +1121,16 @@ namespace backend.src.Data.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("PayOsExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("PayOsOrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayOsPaymentLinkId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("PaymentNo")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1125,29 +1139,6 @@ namespace backend.src.Data.Migrations
                     b.Property<string>("PaymentType")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<string>("QrAccountHolder")
-                        .HasMaxLength(25)
-                        .HasColumnType("character varying(25)");
-
-                    b.Property<string>("QrAccountNo")
-                        .HasMaxLength(19)
-                        .HasColumnType("character varying(19)");
-
-                    b.Property<string>("QrBankBin")
-                        .HasMaxLength(6)
-                        .HasColumnType("character varying(6)");
-
-                    b.Property<string>("QrBankName")
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<DateTime?>("QrExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("QrReference")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
 
                     b.Property<Guid?>("RentalSlipId")
                         .HasColumnType("uuid");
@@ -1179,10 +1170,12 @@ namespace backend.src.Data.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
 
-                    b.HasIndex("PaymentNo")
+                    b.HasIndex("PayOsOrderCode")
                         .IsUnique();
 
-                    b.HasIndex("QrReference")
+                    b.HasIndex("PayOsPaymentLinkId");
+
+                    b.HasIndex("PaymentNo")
                         .IsUnique();
 
                     b.HasIndex("RentalSlipId");
@@ -1220,12 +1213,15 @@ namespace backend.src.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
-                    b.Property<string>("ExtractedQrReference")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
                     b.Property<string>("MismatchReason")
                         .HasColumnType("text");
+
+                    b.Property<long?>("PayOsOrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayOsPaymentLinkId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<Guid?>("PaymentId")
                         .HasColumnType("uuid");

@@ -17,7 +17,7 @@ public sealed class SystemSettingsSecretsTests
     private const string Mask = "********";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly IntegrationsConfigDto Config = new(
-        new("bank", "account", "holder", "vietqr-api", "vietqr-checksum", 15, "https://example.com", "ready"),
+        new("payos-client", "payos-api", "payos-checksum", 15, "https://example.com", "", "", "ready"),
         new("app", "oa", "zalo-secret", "zalo-token", "payment", "due", "overdue", "deposit", "daily", "ready"),
         new("Google", "google-key", "https://openlibrary.org", "ready"),
         new("smtp.example.com", 587, "STARTTLS", "sender@example.com", "smtp-password", "ready"),
@@ -41,7 +41,7 @@ public sealed class SystemSettingsSecretsTests
         var provider = new EphemeralDataProtectionProvider();
         var service = CreateService(db, provider);
 
-        var result = await service.UpdateIntegrationsAsync(new(Config.VietQr, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
+        var result = await service.UpdateIntegrationsAsync(new(Config.PayOs, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
 
         AssertMasked(result);
         AssertMasked(await CreateService(db, provider).GetIntegrationsAsync());
@@ -66,7 +66,7 @@ public sealed class SystemSettingsSecretsTests
         var provider = new EphemeralDataProtectionProvider();
         var service = CreateService(db, provider);
         var result = await service.UpdateIntegrationsAsync(new(
-            Config.VietQr with { ApiKey = placeholder!, ChecksumSecret = placeholder! },
+            Config.PayOs with { ClientId = placeholder!, ApiKey = placeholder!, ChecksumKey = placeholder! },
             Config.ZaloOa with { SecretKey = placeholder!, AccessToken = placeholder! },
             Config.BookMetadata with { GoogleBooksApiKey = placeholder! },
             Config.Smtp with { Password = placeholder!, Host = "changed.example.com" }, "updated"), null);
@@ -88,7 +88,7 @@ public sealed class SystemSettingsSecretsTests
 
         AssertMasked(result);
         var stored = Decode((await db.SystemSettings.SingleAsync(s => s.Key == "integrations.config_json")).Description!, provider);
-        Assert.Equal(Secrets(Config)[..5], Secrets(stored)[..5]);
+        Assert.Equal(Secrets(Config)[..^1], Secrets(stored)[..^1]);
         Assert.Equal("replacement", stored.Smtp.Password);
     }
 
@@ -129,7 +129,7 @@ public sealed class SystemSettingsSecretsTests
         var service = CreateService(db, provider);
         var defaults = await service.GetIntegrationsAsync();
         var result = await service.UpdateIntegrationsAsync(new(
-            defaults.VietQr with { ApiKey = "••••••••••••••••", ChecksumSecret = "********" },
+            defaults.PayOs with { ClientId = "********", ApiKey = "••••••••••••••••", ChecksumKey = "********" },
             defaults.ZaloOa with { SecretKey = "••••••••••••••••", AccessToken = new string('•', 32) },
             defaults.BookMetadata with { GoogleBooksApiKey = "********" },
             defaults.Smtp with { Password = "••••••••••••••••" }, "first save"), null);
@@ -147,7 +147,7 @@ public sealed class SystemSettingsSecretsTests
         {
             await using var db = CreateDb();
             var provider = DataProtectionProvider.Create(directory, options => options.SetApplicationName("CloudBookstore"));
-            await CreateService(db, provider).UpdateIntegrationsAsync(new(Config.VietQr, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
+            await CreateService(db, provider).UpdateIntegrationsAsync(new(Config.PayOs, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
 
             var restarted = DataProtectionProvider.Create(directory, options => options.SetApplicationName("CloudBookstore"));
             AssertMasked(await CreateService(db, restarted).GetIntegrationsAsync());
@@ -165,14 +165,14 @@ public sealed class SystemSettingsSecretsTests
     public async Task Null_legacy_sections_and_omitted_request_sections_are_supported()
     {
         await using var db = CreateDb();
-        await Seed(db, JsonSerializer.Serialize(Config with { VietQr = null!, ZaloOa = null!, BookMetadata = null!, Smtp = null! }, JsonOptions));
+        await Seed(db, JsonSerializer.Serialize(Config with { PayOs = null!, ZaloOa = null!, BookMetadata = null!, Smtp = null! }, JsonOptions));
         var service = CreateService(db);
         Assert.All(Secrets(await service.GetIntegrationsAsync()), secret => Assert.Empty(secret));
         Assert.All(Secrets(await service.UpdateIntegrationsAsync(new(null, null, null, null, "saved"), null)), secret => Assert.Empty(secret));
     }
 
     private static string[] Secrets(IntegrationsConfigDto config) =>
-        [config.VietQr.ApiKey, config.VietQr.ChecksumSecret, config.ZaloOa.SecretKey,
+        [config.PayOs.ClientId, config.PayOs.ApiKey, config.PayOs.ChecksumKey, config.ZaloOa.SecretKey,
          config.ZaloOa.AccessToken, config.BookMetadata.GoogleBooksApiKey, config.Smtp.Password];
 
     private static void AssertMasked(IntegrationsConfigDto config)

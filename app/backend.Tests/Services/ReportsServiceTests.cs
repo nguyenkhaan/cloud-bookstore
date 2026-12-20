@@ -35,7 +35,7 @@ public sealed class ReportsServiceTests
 
         var overview = await service.GetOverviewAsync(new DateOnly(2026, 10, 18), "week", null, false);
         Assert.Equal(0, overview.TotalSettledRevenueToday);
-        Assert.Equal(0m, overview.VietQrSuccessRatePct);
+        Assert.Equal(0m, overview.PayOsSuccessRatePct);
         Assert.Equal(7, overview.TrendPoints.Count);
 
         var revExp = await service.GetRevenueExpenseAsync(new RevenueExpenseQuery(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
