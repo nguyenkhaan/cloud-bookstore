@@ -16,9 +16,9 @@ import {
   useSaleDetailQuery,
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
-import { useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery } from '../pos-payment.hook'
-import { parsePayOsReturnState } from '../pos-payment-display'
-import { publishPaymentSelection } from '../pos-display-channel'
+import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery } from '../pos-payment.hook'
+import { getPayOsDisplay, parsePayOsReturnState } from '../pos-payment-display'
+import { publishDraftChange, publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
 import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
@@ -175,6 +175,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const subtotal = invoice?.subtotal ?? 0
   const discount = invoice?.discountTotal ?? 0
   const total = invoice?.totalPayable ?? 0
+  const currentSale = invoice ? { sourceStatus: invoice.status, totalPayable: total, customerId: invoice.customerId, lines: activeLines } : undefined
   const invoiceStatus = invoice?.status ?? 'DRAFT'
   const isDraftEditable = !invoice || invoiceStatus === 'DRAFT'
 
@@ -234,6 +235,15 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     }
   }
 
+  const resetDraftPayment = (invoiceId: string) => {
+    idempotencyKeyRef.current = createIdempotencyKey()
+    publishDraftChange(invoiceId, activePaymentId)
+    if (!activePaymentId) return
+    retireCachedDraftPayment(queryClient, activePaymentId)
+    setActiveSaleId(invoiceId)
+    setActivePaymentId(null)
+  }
+
   const handleScanCopy = async (barcode: string): Promise<string | undefined> => {
     setPanelError(null)
     setNeedsOpenShift(false)
@@ -245,7 +255,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       }
       const updated = await addLineMutation.mutateAsync({ id: targetSaleId, copyBarcode: barcode })
       setQuotePreview(null)
-      idempotencyKeyRef.current = createIdempotencyKey()
+      resetDraftPayment(updated.id)
       if (cashReceived === 0 || cashReceived < updated.totalPayable) {
         setCashReceived(updated.totalPayable)
       }
@@ -275,7 +285,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       setPendingCustomer(selected)
       setQuotePreview(null)
       setIsCustomerPickerOpen(false)
-      idempotencyKeyRef.current = createIdempotencyKey()
+      resetDraftPayment(updated.id)
       if (cashReceived < updated.totalPayable) {
         setCashReceived(updated.totalPayable)
       }
@@ -297,7 +307,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     try {
       const updated = await removeLineMutation.mutateAsync({ id: invoice.id, lineId })
       setQuotePreview(null)
-      idempotencyKeyRef.current = createIdempotencyKey()
+      resetDraftPayment(updated.id)
       if (updated.totalPayable === 0) setCashReceived(0)
     } catch (error) {
       const message = toErrorMessage(error, 'Không thể xóa dòng hóa đơn.')
@@ -316,7 +326,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       })
       setQuotePreview(applyToDraft ? null : result)
       if (applyToDraft) {
-        idempotencyKeyRef.current = createIdempotencyKey()
+        resetDraftPayment(invoice.id)
         if (cashReceived < result.totalPayable) {
           setCashReceived(result.totalPayable)
         }
@@ -372,7 +382,11 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setPanelError(null)
     try {
       let paymentId = activePaymentId
-      if (paymentQuery.data && (paymentQuery.data.amount !== total || paymentQuery.data.saleInvoiceId !== invoice.id)) paymentId = null
+      if (paymentQuery.data && (paymentQuery.data.status === 'CANCELLED' || paymentQuery.data.saleInvoiceId !== invoice.id ||
+        getPayOsDisplay(paymentQuery.data, Date.now(), currentSale).sourceMismatch)) {
+        paymentId = null
+        idempotencyKeyRef.current = createIdempotencyKey()
+      }
       if (!paymentId) {
         const payment = await createPaymentMutation.mutateAsync({
           idempotencyKey: `payos-${idempotencyKeyRef.current}`,
@@ -756,7 +770,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             method={paymentMethod}
             status={paymentStatus}
             payment={paymentQuery.data}
-            currentSale={invoice ? { sourceStatus: invoice.status, totalPayable: total, lines: activeLines } : undefined}
+            currentSale={currentSale}
             cashReceived={displayedCashReceived}
             onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
             loading={completeSaleMutation.isPending || createPaymentMutation.isPending || createPayOsLinkMutation.isPending}

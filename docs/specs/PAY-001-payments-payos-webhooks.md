@@ -28,9 +28,11 @@ Cash remains available when the customer cancels or the gateway is unavailable.
 ## Alternate and Error Flows
 - Repeating a matching idempotency key returns the original payment; changing request identity or amount returns `409`.
 - Unavailable credentials or gateway errors leave payment retryable and allow cash fallback.
-- Active links are reused; expired links can be rotated explicitly, with best-effort cancellation of the prior link.
-- A changed source hides the stale link; a payable sale with a new total requires a new payment attempt.
-- A missing or invalid signature returns `401`; absent checksum configuration returns `503`.
+- Active links are reused; expired links can be rotated with best-effort cancellation of the prior link.
+- If cancellation succeeds but creating the replacement fails, the retired link is cleared and the expired payment can retry link creation.
+- Any draft line, customer, or applied pricing edit cancels pending or expired transfer attempts, even when the total is unchanged.
+- A stale checkout is hidden on both POS screens; a late credit to a cancelled attempt requires reconciliation instead of settling the edited sale.
+- A missing or invalid signature returns `401`; any unconfigured PayOS credential returns `503` before the webhook is processed.
 - The verified PayOS dashboard ping and unsuccessful or non-positive transfers do not settle or enqueue a reconciliation.
 - A signed but unmatched, underpaid, overpaid, late, invalid-state or already-settled transfer is stored as a reconciliation; an incorrect link ID is classified as `PAYMENT_LINK_MISMATCH`.
 - Admin can list and resolve events at `/api/payments/reconciliations`; resolving or ignoring requires a reason, and approving settlement requires a valid target.

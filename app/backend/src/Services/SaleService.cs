@@ -143,6 +143,7 @@ public class SaleService(
         }
 
         SaleInvoiceHelper.RecalculateInvoiceTotals(invoice, lines);
+        var retiredLinks = await RetireDraftBankTransfersAsync(invoice.Id, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await auditLogService.CreateAuditLogEntryAsync(
@@ -170,6 +171,7 @@ public class SaleService(
         {
             await transaction.CommitAsync(cancellationToken);
         }
+        await TryCancelRetiredPayOsLinksAsync(retiredLinks);
 
         return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
     }
@@ -270,6 +272,7 @@ public class SaleService(
         dbContext.SaleInvoiceLines.Add(line);
         existingLines.Add(line);
         SaleInvoiceHelper.RecalculateInvoiceTotals(invoice, existingLines);
+        var retiredLinks = await RetireDraftBankTransfersAsync(invoice.Id, cancellationToken);
 
         try
         {
@@ -307,6 +310,7 @@ public class SaleService(
         {
             await transaction.CommitAsync(cancellationToken);
         }
+        await TryCancelRetiredPayOsLinksAsync(retiredLinks);
 
         return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
     }
@@ -348,6 +352,7 @@ public class SaleService(
         dbContext.SaleInvoiceLines.Remove(targetLine);
         lines.Remove(targetLine);
         SaleInvoiceHelper.RecalculateInvoiceTotals(invoice, lines);
+        var retiredLinks = await RetireDraftBankTransfersAsync(invoice.Id, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await auditLogService.CreateAuditLogEntryAsync(
@@ -376,6 +381,7 @@ public class SaleService(
         {
             await transaction.CommitAsync(cancellationToken);
         }
+        await TryCancelRetiredPayOsLinksAsync(retiredLinks);
 
         return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
     }
@@ -596,6 +602,7 @@ public class SaleService(
             invoice.Subtotal = subtotal;
             invoice.DiscountTotal = discountTotal;
             invoice.TotalPayable = totalPayable;
+            var retiredLinks = await RetireDraftBankTransfersAsync(invoice.Id, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
 
             await auditLogService.CreateAuditLogEntryAsync(
@@ -620,6 +627,7 @@ public class SaleService(
             {
                 await transaction.CommitAsync(cancellationToken);
             }
+            await TryCancelRetiredPayOsLinksAsync(retiredLinks);
         }
 
         return new SaleQuoteResponse(
@@ -652,6 +660,20 @@ public class SaleService(
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         await TryCancelRetiredPayOsLinksAsync(retiredLinks);
         return result;
+    }
+
+    private async Task<List<string>> RetireDraftBankTransfersAsync(Guid saleInvoiceId, CancellationToken ct)
+    {
+        var attempts = await dbContext.Payments.Where(payment => payment.SaleInvoiceId == saleInvoiceId &&
+            payment.Method == PaymentMethod.BANK_TRANSFER &&
+            (payment.Status == PaymentStatus.PENDING || payment.Status == PaymentStatus.EXPIRED)).ToListAsync(ct);
+        var linkIds = new List<string>();
+        foreach (var attempt in attempts)
+        {
+            attempt.Status = PaymentStatus.CANCELLED;
+            if (attempt.PayOsPaymentLinkId is { } linkId) linkIds.Add(linkId);
+        }
+        return linkIds;
     }
 
     internal async Task TryCancelRetiredPayOsLinksAsync(IReadOnlyList<string> linkIds)

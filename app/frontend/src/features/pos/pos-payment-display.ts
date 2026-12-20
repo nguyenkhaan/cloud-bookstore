@@ -1,7 +1,9 @@
 import type { PaymentDetail } from './pos-payment.service'
 
-export type SalePaymentSource = Pick<NonNullable<PaymentDetail['sourceSummary']>, 'sourceStatus' | 'totalPayable'> & {
-  lines: readonly unknown[]
+type PaymentSource = NonNullable<PaymentDetail['sourceSummary']>
+
+export type SalePaymentSource = Pick<PaymentSource, 'sourceStatus' | 'totalPayable' | 'customerId'> & {
+  lines: readonly Pick<PaymentSource['lines'][number], 'id' | 'copyBarcode' | 'finalPrice'>[]
 }
 
 export const sourceMismatchMessage = 'Đơn hàng đã thay đổi, vui lòng tạo link PayOS mới.'
@@ -24,13 +26,23 @@ function isPayableDraft(source: SalePaymentSource | null | undefined): boolean {
   return source?.sourceStatus === 'DRAFT' && source.lines.length > 0
 }
 
+function isSameSale(left: SalePaymentSource, right: SalePaymentSource): boolean {
+  if ((left.customerId ?? null) !== (right.customerId ?? null) || left.lines.length !== right.lines.length) return false
+  const rightLines = new Map(right.lines.map(line => [line.id, line]))
+  return left.lines.every(line => {
+    const match = rightLines.get(line.id)
+    return match?.copyBarcode === line.copyBarcode && match?.finalPrice === line.finalPrice
+  })
+}
+
 export function getPayOsDisplay(payment: PaymentDetail | undefined, now: number, currentSale?: SalePaymentSource) {
   const expiresAt = payment?.payOsExpiresAt ? Date.parse(payment.payOsExpiresAt) : null
   const pending = payment?.status === 'PENDING'
   const source = currentSale ?? payment?.sourceSummary
   const sourceMismatch = Boolean(pending && payment.paymentType === 'SALE'
-    && [payment.sourceSummary, currentSale].some((summary) => summary
-      && (!isPayableDraft(summary) || summary.totalPayable !== payment.amount)))
+    && ([payment.sourceSummary, currentSale].some((summary) => summary
+      && (!isPayableDraft(summary) || summary.totalPayable !== payment.amount))
+      || payment.sourceSummary && currentSale && !isSameSale(payment.sourceSummary, currentSale)))
   const expired = payment?.status === 'EXPIRED' || Boolean(pending && (payment.isExpired || expiresAt !== null && expiresAt <= now))
   let safeUrl: string | null = null
   if (payment?.checkoutUrl) {
@@ -52,7 +64,7 @@ export function getPayOsDisplay(payment: PaymentDetail | undefined, now: number,
     : payment?.hasReconciliationIssue ? 'Cần đối soát'
     : 'Chờ thanh toán'
 
-  const canCreateLink = sourceMismatch ? isPayableDraft(source) && source?.totalPayable !== payment?.amount
+  const canCreateLink = sourceMismatch || payment?.status === 'CANCELLED' ? isPayableDraft(currentSale ?? source)
     : !payment || pending && !payment.payOsOrderCode || expired
   return { checkoutUrl, isSafeCheckoutUrl, expired, secondsLeft, statusLabel, canCreateLink, sourceMismatch }
 }

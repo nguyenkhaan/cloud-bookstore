@@ -7,7 +7,7 @@ public sealed record PaymentSourceLineDto(Guid Id, string CopyBarcode, string Ti
 
 public sealed record PaymentSourceSummaryDto(PaymentType SourceType, Guid SourceId, string? SourceCode,
     string SourceStatus, string? CustomerName, string? CustomerTier, long Subtotal, long DiscountTotal,
-    long TotalPayable, IReadOnlyList<PaymentSourceLineDto> Lines);
+    long TotalPayable, IReadOnlyList<PaymentSourceLineDto> Lines, Guid? CustomerId = null);
 
 public sealed record PaymentDetailResponse(Guid Id, string PaymentNo, string IdempotencyKey,
     PaymentDirection Direction, PaymentType PaymentType, PaymentMethod Method, PaymentStatus Status,

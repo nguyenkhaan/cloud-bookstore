@@ -27,8 +27,8 @@ public sealed class PaymentWebhooksController(PaymentService payments, SystemSet
     {
         if (Request.ContentLength > MaxBodySize) return StatusCode(StatusCodes.Status413PayloadTooLarge);
         var config = await settings.GetPayOsConfigInternalAsync(ct);
-        if (string.IsNullOrWhiteSpace(config.ChecksumKey))
-            throw new ServiceUnavailableException("Khóa xác thực webhook PayOS chưa được cấu hình.", new InvalidOperationException());
+        var credentials = PaymentService.GetPayOsCredentials(config)
+            ?? throw new ServiceUnavailableException("Cấu hình PayOS chưa sẵn sàng.", new InvalidOperationException());
 
         using var stream = new MemoryStream();
         var buffer = new byte[8192];
@@ -47,7 +47,7 @@ public sealed class PaymentWebhooksController(PaymentService payments, SystemSet
         }
 
         var body = stream.GetBuffer().AsMemory(0, (int)stream.Length);
-        var input = ParseEnvelope(body, config.ChecksumKey);
+        var input = ParseEnvelope(body, credentials.ChecksumKey);
         if (input is null) return Unauthorized();
         if (input.OrderCode == 123 && input.PaymentLinkId == "124c33293c43417ab7879e14c8d9eb18")
             return Ok(new PaymentWebhookAckResponse(Guid.Empty, "payos", input.ExternalEventId, "WEBHOOK_VERIFIED", null, false, null, null));

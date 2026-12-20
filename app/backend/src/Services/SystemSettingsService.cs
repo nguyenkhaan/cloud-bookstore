@@ -394,7 +394,7 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
         return MaskSecrets(updated);
     }
 
-    private static bool IsSecretPlaceholder(string? value)
+    internal static bool IsSecretPlaceholder(string? value)
         => string.IsNullOrWhiteSpace(value) || value.All(c => c is '*' or '•' || char.IsWhiteSpace(c));
 
     private static string MergeSecret(string? incoming, string? existing)

@@ -1,15 +1,53 @@
+using System.Text.Json;
+using backend.src.Controllers;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.PaymentDto;
 using backend.src.Exceptions;
+using backend.src.Helpers;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace backend.Tests.Services;
 
 public sealed class PaymentWebhookTests
 {
+    [Theory]
+    [InlineData("clientId", "")]
+    [InlineData("apiKey", "")]
+    [InlineData("checksumKey", "")]
+    [InlineData("clientId", "********")]
+    [InlineData("apiKey", "DEMO-API-KEY")]
+    [InlineData("checksumKey", "DEMO-CHECKSUM-KEY")]
+    public async Task Webhook_ingress_requires_each_credential_before_processing(string field, string value)
+    {
+        var full = PaymentFixture.Configuration;
+        var configuration = field switch
+        {
+            "clientId" => full with { ClientId = value },
+            "apiKey" => full with { ApiKey = value },
+            _ => full with { ChecksumKey = value }
+        };
+        await using var fixture = await PaymentFixture.CreateAsync(configuration: configuration);
+        var payment = await fixture.PendingAsync(createLink: false);
+        var auditCount = await fixture.Db.AuditLogs.CountAsync();
+        var data = JsonSerializer.SerializeToElement(new { orderCode = 42, amount = payment.Amount, paymentLinkId = "test-link", reference = "signed-reference", code = "00" });
+        var body = JsonSerializer.SerializeToUtf8Bytes(new { code = "00", success = true, data, signature = PayOsSignatureHelper.ComputeWebhookDataSignature(data, full.ChecksumKey) });
+        var context = new DefaultHttpContext();
+        using var stream = new MemoryStream(body);
+        context.Request.Body = stream;
+        var controller = new PaymentWebhooksController(fixture.Payments, fixture.Settings) { ControllerContext = new ControllerContext { HttpContext = context } };
+
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() => controller.ReceivePayOs(default));
+        Assert.Equal(0L, stream.Position);
+        Assert.Empty(await fixture.Db.PaymentWebhookEvents.ToListAsync());
+        Assert.Equal(auditCount, await fixture.Db.AuditLogs.CountAsync());
+        Assert.Equal(PaymentStatus.PENDING, (await fixture.Db.Payments.SingleAsync()).Status);
+    }
+
     [Theory]
     [InlineData("out", 75_000)]
     [InlineData("debit", 75_000)]
@@ -192,7 +230,8 @@ public sealed class PaymentWebhookTests
         Assert.True(replay.Duplicate);
         Assert.Equal(result.EventId, replay.EventId);
         Assert.Equal(result.EventId, Assert.Single((await fixture.Payments.GetReconciliationsAsync(null, 1, 25, default)).Items).EventId);
-        Assert.Equal(PaymentStatus.PENDING, (await fixture.Db.Payments.FindAsync(pending.Id))!.Status);
+        var expectedPaymentStatus = fault == "removed-lines" ? PaymentStatus.CANCELLED : PaymentStatus.PENDING;
+        Assert.Equal(expectedPaymentStatus, (await fixture.Db.Payments.FindAsync(pending.Id))!.Status);
         invoice = (await fixture.Db.SaleInvoices.FindAsync(fixture.InvoiceId))!;
         Assert.Equal(SaleInvoiceStatus.DRAFT, invoice.Status);
         Assert.Equal(expectedTotal, invoice.TotalPayable);

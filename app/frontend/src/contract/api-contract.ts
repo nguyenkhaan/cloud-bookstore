@@ -12810,6 +12810,8 @@ export interface components {
             /** Format: int64 */
             totalPayable: number;
             lines: components["schemas"]["PaymentSourceLineDto"][];
+            /** Format: uuid */
+            customerId?: null | string;
         };
         /** @enum {unknown} */
         PaymentStatus: "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED";

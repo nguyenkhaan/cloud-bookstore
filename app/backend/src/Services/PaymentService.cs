@@ -151,8 +151,9 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
             payment.Status = PaymentStatus.EXPIRED;
             await db.SaveChangesAsync(ct);
         }
+        var detail = await BuildDetailAsync(payment, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
-        return await BuildDetailAsync(payment, ct);
+        return detail;
     }
 
     public async Task<PayOsLinkResponse> CreatePayOsLinkAsync(Guid id, CreatePayOsLinkRequest request, CancellationToken ct = default)
@@ -182,9 +183,6 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
             payment.PayOsOrderCode.HasValue && payment.PayOsPaymentLinkId is not null && payment.CheckoutUrl is not null)
             return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
 
-        if (payment.PayOsPaymentLinkId is not null)
-            await TryCancelPayOsLinkAsync(payOsClient, credentials, payment.PayOsPaymentLinkId, "Thay thế link thanh toán", ct);
-
         long orderCode;
         do
         {
@@ -193,11 +191,31 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         } while (await db.Payments.AnyAsync(item => item.PayOsOrderCode == orderCode, ct));
 
         var expiry = now.AddMinutes(config.ExpireMinutes).ToUnixTimeSeconds();
-        var link = await payOsClient.CreatePaymentLinkAsync(credentials,
-            new(orderCode, payment.Amount, FormattableString.Invariant($"BOOK {orderCode}"), returnUrl, cancelUrl, expiry), ct);
-        if (link.OrderCode != orderCode || string.IsNullOrWhiteSpace(link.PaymentLinkId) || link.PaymentLinkId.Length > 120 ||
-            !IsHttpUrl(link.CheckoutUrl, out _) || link.CheckoutUrl.Length > 2048)
-            throw PayOsUnavailable("PayOS trả về link thanh toán không hợp lệ.");
+        var description = FormattableString.Invariant($"CB{orderCode % 10_000_000:D7}");
+        var previousLinkCancelled = payment.PayOsPaymentLinkId is { } previousLinkId &&
+            await TryCancelPayOsLinkAsync(payOsClient, credentials, previousLinkId, "Thay thế link thanh toán", ct);
+
+        PayOsCreatePaymentLinkOutput link;
+        try
+        {
+            link = await payOsClient.CreatePaymentLinkAsync(credentials,
+                new(orderCode, payment.Amount, description, returnUrl, cancelUrl, expiry), ct);
+            if (link.OrderCode != orderCode || string.IsNullOrWhiteSpace(link.PaymentLinkId) || link.PaymentLinkId.Length > 120 ||
+                !IsHttpUrl(link.CheckoutUrl, out _) || link.CheckoutUrl.Length > 2048)
+                throw PayOsUnavailable("PayOS trả về link thanh toán không hợp lệ.");
+        }
+        catch (Exception exception) when (previousLinkCancelled && exception is (ServiceUnavailableException or OperationCanceledException))
+        {
+            payment.Status = PaymentStatus.EXPIRED;
+            payment.PayOsOrderCode = null;
+            payment.PayOsPaymentLinkId = null;
+            payment.CheckoutUrl = null;
+            payment.PayOsExpiresAt = null;
+            using var repairTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await db.SaveChangesAsync(repairTimeout.Token);
+            if (transaction is not null) await transaction.CommitAsync(repairTimeout.Token);
+            throw;
+        }
 
         payment.PayOsOrderCode = orderCode;
         payment.PayOsPaymentLinkId = link.PaymentLinkId;
@@ -399,7 +417,7 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
                                    select new PaymentSourceLineDto(line.Id, copy.CopyBarcode, title.Name, line.ListPrice, line.DiscountPct, line.DiscountAmount, line.FinalPrice)).ToListAsync(ct);
                 var customer = invoice.CustomerId.HasValue ? await db.Customers.AsNoTracking().Where(item => item.Id == invoice.CustomerId).Select(item => new { item.FullName, Tier = item.MembershipTier.Name.ToString() }).FirstOrDefaultAsync(ct) : null;
                 summary = new(PaymentType.SALE, invoice.Id, invoice.InvoiceNo, invoice.Status.ToString(), customer?.FullName, customer?.Tier,
-                    invoice.Subtotal, invoice.DiscountTotal, invoice.TotalPayable, lines);
+                    invoice.Subtotal, invoice.DiscountTotal, invoice.TotalPayable, lines, invoice.CustomerId);
             }
         }
         else summary = await BuildNonSaleSummaryAsync(payment, ct);
@@ -444,18 +462,23 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
             payment.PayOsPaymentLinkId!, payment.CheckoutUrl!, payment.PayOsExpiresAt!.Value, expireMinutes);
 
     internal static PayOsCredentials? GetPayOsCredentials(PayOsIntegrationDto config)
-        => string.IsNullOrWhiteSpace(config.ClientId) || string.IsNullOrWhiteSpace(config.ApiKey) || string.IsNullOrWhiteSpace(config.ChecksumKey)
-            ? null : new(config.ClientId, config.ApiKey, config.ChecksumKey);
+        => IsConfiguredPayOsCredential(config.ClientId) && IsConfiguredPayOsCredential(config.ApiKey) && IsConfiguredPayOsCredential(config.ChecksumKey)
+            ? new(config.ClientId, config.ApiKey, config.ChecksumKey) : null;
 
-    internal static async Task TryCancelPayOsLinkAsync(IPayOsClient client, PayOsCredentials credentials,
+    private static bool IsConfiguredPayOsCredential(string? value) =>
+        !SystemSettingsService.IsSecretPlaceholder(value) &&
+        value is not null && !value.TrimStart().StartsWith("DEMO", StringComparison.OrdinalIgnoreCase);
+
+    internal static async Task<bool> TryCancelPayOsLinkAsync(IPayOsClient client, PayOsCredentials credentials,
         string linkId, string reason, CancellationToken ct)
     {
         try
         {
-            await client.CancelPaymentLinkAsync(credentials, linkId, reason, ct);
+            return await client.CancelPaymentLinkAsync(credentials, linkId, reason, ct);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
+            return false;
         }
     }
 

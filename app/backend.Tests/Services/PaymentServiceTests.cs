@@ -30,6 +30,7 @@ internal sealed class PaymentFixture : IAsyncDisposable
     internal SaleService Sales { get; }
     internal SystemSettingsService Settings { get; }
     internal PaymentService Payments { get; }
+    internal FixturePayOsClient Gateway { get; } = new();
     internal FixtureHttpContextAccessor Http { get; } = new();
     internal Guid InvoiceId { get; private set; }
     internal const string ApiKey = "payment-test-api-key";
@@ -39,16 +40,17 @@ internal sealed class PaymentFixture : IAsyncDisposable
     private PaymentFixture(AppDbContext db)
     {
         Db = db;
-        (Sales, Clock, Ids) = SaleServiceTests.CreateFixture(Db);
+        (_, Clock, Ids) = SaleServiceTests.CreateFixture(Db);
         Http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Ids.EmployeeId.ToString())], "test"));
         Settings = new(Db, Clock, new EphemeralDataProtectionProvider(), new RolePermissionService(Db));
-        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http), new FixturePayOsClient(), new ConfigurationBuilder().Build());
+        Sales = new(Db, new MembershipService(Db), new AuditLogService(Db), Clock, Settings, Gateway);
+        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http), Gateway, new ConfigurationBuilder().Build());
     }
 
-    internal static async Task<PaymentFixture> CreateAsync(AppDbContext? db = null)
+    internal static async Task<PaymentFixture> CreateAsync(AppDbContext? db = null, PayOsIntegrationDto? configuration = null)
     {
         var fixture = new PaymentFixture(db ?? SaleServiceTests.CreateDbContext());
-        await fixture.Settings.UpdateIntegrationsAsync(new(PayOs: Configuration, ChangeReason: "Payment verification fixture"), null);
+        await fixture.Settings.UpdateIntegrationsAsync(new(PayOs: configuration ?? Configuration, ChangeReason: "Payment verification fixture"), null);
         var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
         var invoice = await fixture.Sales.CreateSaleAsync(new CreateSaleRequest { CustomerId = fixture.Ids.RegularCustomerId }, actor);
         fixture.InvoiceId = invoice.Id;
@@ -85,13 +87,30 @@ internal sealed class PaymentFixture : IAsyncDisposable
 
 internal sealed class FixturePayOsClient : IPayOsClient
 {
+    internal List<PayOsCreatePaymentLinkInput> CreateRequests { get; } = [];
+    internal List<string> CancelRequests { get; } = [];
+    internal HashSet<string> ActiveLinks { get; } = [];
+    internal bool FailCancellation { get; set; }
+    internal bool FailCreation { get; set; }
+    internal bool ReturnInvalidLink { get; set; }
+
     public Task<PayOsCreatePaymentLinkOutput> CreatePaymentLinkAsync(PayOsCredentials credentials,
         PayOsCreatePaymentLinkInput request, CancellationToken ct = default)
-        => Task.FromResult(new PayOsCreatePaymentLinkOutput(request.OrderCode, $"link-{request.OrderCode}",
-            $"https://checkout.example/{request.OrderCode}", "PENDING"));
+    {
+        CreateRequests.Add(request);
+        if (FailCreation) throw new ServiceUnavailableException("Fixture gateway unavailable.", new InvalidOperationException());
+        var linkId = $"link-{request.OrderCode}";
+        ActiveLinks.Add(linkId);
+        return Task.FromResult(new PayOsCreatePaymentLinkOutput(request.OrderCode, linkId,
+            ReturnInvalidLink ? "mailto:checkout@example.test" : $"https://checkout.example/{request.OrderCode}", "PENDING"));
+    }
 
     public Task<bool> CancelPaymentLinkAsync(PayOsCredentials credentials, string paymentLinkIdOrOrderCode,
-        string? cancellationReason = null, CancellationToken ct = default) => Task.FromResult(true);
+        string? cancellationReason = null, CancellationToken ct = default)
+    {
+        CancelRequests.Add(paymentLinkIdOrOrderCode);
+        return Task.FromResult(!FailCancellation && ActiveLinks.Remove(paymentLinkIdOrOrderCode));
+    }
 
     public Task<PayOsPaymentLinkInfo?> GetPaymentLinkAsync(PayOsCredentials credentials, string paymentLinkIdOrOrderCode,
         CancellationToken ct = default) => Task.FromResult<PayOsPaymentLinkInfo?>(null);
@@ -99,6 +118,110 @@ internal sealed class FixturePayOsClient : IPayOsClient
 
 public sealed class PaymentServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_rotation_after_successful_remote_cancel_clears_checkout_and_allows_normal_retry(bool invalidLink)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        await AssertFailedRotationAsync(fixture, invalidLink);
+    }
+
+    [PaymentsPostgresFact]
+    public Task Failed_rotation_persists_expired_retry_state_in_postgres() =>
+        PaymentsPostgres.WithDatabaseAsync(async db => await AssertFailedRotationAsync(await PaymentFixture.CreateAsync(db), false));
+
+    private static async Task AssertFailedRotationAsync(PaymentFixture fixture, bool invalidLink)
+    {
+        var original = await fixture.PendingAsync();
+        var originalLinkId = Assert.IsType<string>(original.PayOsPaymentLinkId);
+        Assert.Contains(originalLinkId, fixture.Gateway.ActiveLinks);
+        var request = Assert.Single(fixture.Gateway.CreateRequests);
+        Assert.Matches("^[A-Z0-9]{9}$", request.Description);
+        Assert.Equal(original.PayOsOrderCode, request.OrderCode);
+        fixture.Gateway.FailCreation = !invalidLink;
+        fixture.Gateway.ReturnInvalidLink = invalidLink;
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() => fixture.Payments.CreatePayOsLinkAsync(original.Id, new(true)));
+        Assert.Equal(originalLinkId, Assert.Single(fixture.Gateway.CancelRequests));
+        Assert.DoesNotContain(originalLinkId, fixture.Gateway.ActiveLinks);
+        fixture.Db.ChangeTracker.Clear();
+        var expired = await fixture.Payments.GetPaymentByIdAsync(original.Id, default);
+        Assert.Equal(PaymentStatus.EXPIRED, expired.Status);
+        Assert.Null(expired.PayOsOrderCode);
+        Assert.Null(expired.PayOsPaymentLinkId);
+        Assert.Null(expired.CheckoutUrl);
+        Assert.Null(expired.PayOsExpiresAt);
+
+        fixture.Gateway.FailCreation = false;
+        fixture.Gateway.ReturnInvalidLink = false;
+        var replacement = await fixture.Payments.CreatePayOsLinkAsync(original.Id, new());
+        Assert.Equal(PaymentStatus.PENDING, replacement.Status);
+        Assert.NotEqual(original.CheckoutUrl, replacement.CheckoutUrl);
+        Assert.Contains(replacement.PayOsPaymentLinkId, fixture.Gateway.ActiveLinks);
+        Assert.Single(fixture.Gateway.CancelRequests);
+        Assert.Equal(3, fixture.Gateway.CreateRequests.Count);
+    }
+
+    [Theory]
+    [InlineData("add", false)]
+    [InlineData("remove", true)]
+    [InlineData("customer", false)]
+    [InlineData("quote", true)]
+    public async Task Draft_mutations_cancel_pending_and_expired_attempts_even_when_gateway_does_not_cancel(string edit, bool expired)
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var payment = await fixture.PendingAsync();
+        var linkId = Assert.IsType<string>(payment.PayOsPaymentLinkId);
+        if (expired)
+        {
+            fixture.Clock.Advance(TimeSpan.FromMinutes(16));
+            Assert.Equal(PaymentStatus.EXPIRED, (await fixture.Payments.GetPaymentByIdAsync(payment.Id, default)).Status);
+        }
+        fixture.Gateway.FailCancellation = true;
+        var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
+        switch (edit)
+        {
+            case "add": await fixture.Sales.AddSaleLineAsync(fixture.InvoiceId, new() { CopyBarcode = "BC00000002" }, actor); break;
+            case "remove": await fixture.Sales.RemoveSaleLineAsync(fixture.InvoiceId, Assert.Single(payment.SourceSummary!.Lines).Id, actor); break;
+            case "customer": await fixture.Sales.UpdateSaleCustomerAsync(fixture.InvoiceId, new(null), actor); break;
+            case "quote":
+                await fixture.Sales.QuoteSaleAsync(fixture.InvoiceId, new() { ApplyToDraft = false }, actor);
+                Assert.Empty(fixture.Gateway.CancelRequests);
+                await fixture.Sales.QuoteSaleAsync(fixture.InvoiceId, new() { ApplyToDraft = true }, actor);
+                break;
+        }
+        fixture.Db.ChangeTracker.Clear();
+        Assert.Equal(PaymentStatus.CANCELLED, (await fixture.Payments.GetPaymentByIdAsync(payment.Id, default)).Status);
+        Assert.Equal(linkId, Assert.Single(fixture.Gateway.CancelRequests));
+        Assert.Contains(linkId, fixture.Gateway.ActiveLinks);
+    }
+
+    [PaymentsPostgresFact]
+    public Task Same_total_item_replacement_retires_the_old_link_and_blocks_webhook_settlement() =>
+        PaymentsPostgres.WithDatabaseAsync(async db =>
+        {
+            var fixture = await PaymentFixture.CreateAsync(db);
+            var payment = await fixture.PendingAsync();
+            var originalLine = Assert.Single(payment.SourceSummary!.Lines);
+            var replacementCopy = await db.BookCopies.SingleAsync(copy => copy.CopyBarcode == "BC00000002");
+            replacementCopy.SellingPrice = originalLine.ListPrice;
+            await db.SaveChangesAsync();
+            var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
+            await fixture.Sales.AddSaleLineAsync(fixture.InvoiceId, new() { CopyBarcode = replacementCopy.CopyBarcode }, actor);
+            var replacement = await fixture.Sales.RemoveSaleLineAsync(fixture.InvoiceId, originalLine.Id, actor);
+            Assert.Equal(payment.Amount, replacement.TotalPayable);
+            Assert.NotEqual(originalLine.CopyBarcode, Assert.Single(replacement.Lines).CopyBarcode);
+            Assert.Equal(payment.PayOsPaymentLinkId, Assert.Single(fixture.Gateway.CancelRequests));
+            db.ChangeTracker.Clear();
+            Assert.Equal(PaymentStatus.CANCELLED, (await fixture.Payments.GetPaymentByIdAsync(payment.Id, default)).Status);
+            await Assert.ThrowsAsync<ConflictException>(() => fixture.Payments.CreatePayOsLinkAsync(payment.Id, new()));
+            var webhook = await fixture.Payments.ProcessPayOsWebhookAsync(new("replaced-item-credit", true, "00",
+                payment.PayOsOrderCode!.Value, payment.Amount, null, null, "REPLACED-REF", payment.PayOsPaymentLinkId, null));
+            Assert.Equal("RECONCILIATION_REQUIRED", webhook.Outcome);
+            Assert.Equal("INVALID_PAYMENT_STATE", webhook.MismatchReason);
+            Assert.Equal(SaleInvoiceStatus.DRAFT, (await db.SaleInvoices.FindAsync(fixture.InvoiceId))!.Status);
+        });
+
     [Fact]
     public async Task Bank_transfer_starts_pending_and_get_returns_authoritative_source()
     {

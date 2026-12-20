@@ -38,6 +38,7 @@ function loadComponent(file, name, { payment, document, HTMLElement, useState, q
       if (id.endsWith('/cn')) return { cn: (...classes) => classes.filter(Boolean).join(' ') }
       if (id.endsWith('pos-transaction.utils')) return { formatVnd: amount => `${amount} ₫`, paymentStatusLabel: { idle: 'Chưa thanh toán' } }
       if (id === 'react-router-dom') return { useSearchParams: () => [new URLSearchParams('paymentId=payment-1')] }
+      if (id === '@tanstack/react-query') return { useQueryClient: () => ({}) }
       if (id.endsWith('pos-payment-display')) return paymentDisplay
       if (id.endsWith('pos-display-channel')) return { customerDisplayUrl: id => '/pos/customer-display?paymentId=' + id }
       if (id.endsWith('pos-payment.hook')) return {
@@ -150,6 +151,35 @@ test('a pending checkout link remains actionable for a matching draft or without
     assert.equal(display.checkoutUrl, pendingSaleLink.checkoutUrl)
     assert.equal(display.sourceMismatch, false)
   }
+})
+
+test('a same-total copy swap, repricing, or customer change hides stale checkout and permits a fresh attempt', () => {
+  const sourceSummary = {
+    ...draftSource, customerId: 'customer-1', lines: [
+      { id: 'line-1', copyBarcode: 'BC-1', finalPrice: 50_000 },
+      { id: 'line-2', copyBarcode: 'BC-2', finalPrice: 25_000 },
+    ],
+  }
+  const payment = { ...pendingSaleLink, sourceSummary }
+  for (const changed of [
+    { ...sourceSummary, lines: [{ ...sourceSummary.lines[0], id: 'line-3', copyBarcode: 'BC-3' }, sourceSummary.lines[1]] },
+    { ...sourceSummary, lines: sourceSummary.lines.map((line, index) => ({ ...line, finalPrice: line.finalPrice + (index === 0 ? 5000 : -5000) })) },
+    { ...sourceSummary, customerId: 'customer-2' },
+  ]) {
+    const display = getPayOsDisplay(payment, Date.now(), changed)
+    assert.equal(changed.totalPayable, payment.amount)
+    assert.equal(display.sourceMismatch, true)
+    assert.equal(display.checkoutUrl, null)
+    assert.equal(display.canCreateLink, true)
+  }
+  const reordered = { ...sourceSummary, lines: sourceSummary.lines.toReversed() }
+  assert.equal(getPayOsDisplay(payment, Date.now(), reordered).checkoutUrl, checkout)
+
+  const cancelled = { ...payment, status: 'CANCELLED' }
+  const { Component } = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', { payment: cancelled })
+  const html = renderToStaticMarkup(Component())
+  assert.doesNotMatch(html, /data-testid="payos-checkout-link"/)
+  assert.match(html, /Giao dịch đã hủy/)
 })
 
 test('cashier can retry a pending payment without a checkout link, with button loading only while generation is in flight', () => {

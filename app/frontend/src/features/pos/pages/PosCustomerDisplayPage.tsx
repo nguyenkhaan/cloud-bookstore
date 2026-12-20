@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Clock3 } from 'lucide-react'
 import { Logo } from '@/components/common/Logo'
-import { usePaymentDetailQuery } from '../pos-payment.hook'
-import { POS_DISPLAY_CHANNEL } from '../pos-display-channel'
+import { paymentKeys, retireCachedDraftPayment, usePaymentDetailQuery } from '../pos-payment.hook'
+import { POS_DISPLAY_CHANNEL, type PosDisplayEvent } from '../pos-display-channel'
+import type { PaymentDetail } from '../pos-payment.service'
 import { formatVnd } from '../pos-transaction.utils'
 import { getPayOsDisplay, parsePayOsReturnState, payOsReturnNotice, sourceMismatchMessage } from '../pos-payment-display'
 
@@ -12,6 +14,7 @@ export default function PosCustomerDisplayPage() {
   const paymentId = search.get('paymentId')
   const returnState = parsePayOsReturnState(search.toString())
   const paymentQuery = usePaymentDetailQuery(paymentId)
+  const queryClient = useQueryClient()
   const payment = paymentQuery.data
   const [now, setNow] = useState(() => Date.now())
 
@@ -23,12 +26,20 @@ export default function PosCustomerDisplayPage() {
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return undefined
     const channel = new BroadcastChannel(POS_DISPLAY_CHANNEL)
-    channel.onmessage = (event: MessageEvent<{ type?: string; paymentId?: string }>) => {
-      if (event.data?.type !== 'POS_PAYMENT_SELECTED' || typeof event.data.paymentId !== 'string') return
-      if (event.data.paymentId !== paymentId) setSearch({ paymentId: event.data.paymentId }, { replace: true })
+    channel.onmessage = (event: MessageEvent<PosDisplayEvent>) => {
+      if (event.data?.type === 'POS_PAYMENT_SELECTED' && typeof event.data.paymentId === 'string' && event.data.paymentId !== paymentId) {
+        setSearch({ paymentId: event.data.paymentId }, { replace: true })
+      } else if (event.data?.type === 'POS_DRAFT_CHANGED' && paymentId) {
+        const queryKey = paymentKeys.detail(paymentId)
+        if (event.data.paymentId === paymentId) {
+          retireCachedDraftPayment(queryClient, paymentId)
+        } else if (queryClient.getQueryData<PaymentDetail>(queryKey)?.saleInvoiceId === event.data.saleInvoiceId) {
+          void queryClient.invalidateQueries({ queryKey })
+        }
+      }
     }
     return () => channel.close()
-  }, [paymentId, setSearch])
+  }, [paymentId, queryClient, setSearch])
 
   const { checkoutUrl, expired, secondsLeft, statusLabel, sourceMismatch } = getPayOsDisplay(payment, now)
   useEffect(() => {

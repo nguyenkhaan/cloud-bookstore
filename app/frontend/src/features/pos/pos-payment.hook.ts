@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { cashSessionKeys } from './cash-session.hook'
 import { createPayment, createPayOsLink, getPayment, getPaymentReconciliations, resolvePaymentReconciliation } from './pos-payment.service'
 import type { CreatePayOsLinkPayload, PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
@@ -7,6 +7,14 @@ export const paymentKeys = {
   detail: (id: string) => ['payments', id] as const,
   reconciliations: () => ['payment-reconciliations'] as const,
   reconciliationPage: (status: PaymentReconciliationFilter, page: number) => [...paymentKeys.reconciliations(), status, page] as const,
+}
+
+export function retireCachedDraftPayment(client: QueryClient, paymentId: string) {
+  const queryKey = paymentKeys.detail(paymentId)
+  void client.cancelQueries({ queryKey })
+  client.setQueryData<PaymentDetail>(queryKey, payment =>
+    payment && (payment.status === 'PENDING' || payment.status === 'EXPIRED') ? { ...payment, status: 'CANCELLED' } : payment)
+  void client.invalidateQueries({ queryKey })
 }
 
 export function usePaymentDetailQuery(id: string | null, enabled = true) {
@@ -45,6 +53,7 @@ export function useCreatePayOsLinkMutation() {
       })
       void client.invalidateQueries({ queryKey })
     },
+    onError: (_error, { id }) => client.invalidateQueries({ queryKey: paymentKeys.detail(id) }),
   })
 }
 
