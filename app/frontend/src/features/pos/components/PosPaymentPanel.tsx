@@ -9,12 +9,13 @@ interface PosPaymentPanelProps {
   status: PaymentStatus
   cashReceived?: number
   bankReference?: string
+  loading?: boolean
+  isSubmitting?: boolean
   title?: string
   subtitle?: string
   actionLabel?: string
   disabled?: boolean
   disabledReason?: string
-  isSubmitting?: boolean
   onCashReceivedChange?: (value: number) => void
   onBankReferenceChange?: (value: string) => void
   onMethodChange: (method: PaymentMethod) => void
@@ -27,19 +28,20 @@ export function PosPaymentPanel({
   status,
   cashReceived = 0,
   bankReference = '',
+  loading = false,
+  isSubmitting = false,
   title = 'Thanh toán',
   subtitle,
   actionLabel = 'Xác nhận thanh toán',
   disabled = false,
   disabledReason,
-  isSubmitting = false,
   onCashReceivedChange,
   onBankReferenceChange,
   onMethodChange,
   onComplete,
 }: PosPaymentPanelProps) {
-  const effectiveCash = cashReceived > 0 ? cashReceived : total
-  const change = Math.max(0, effectiveCash - total)
+  const busy = loading || isSubmitting
+  const change = Math.max(0, cashReceived - total)
   const isSuccess = status === 'success'
 
   return (
@@ -53,7 +55,7 @@ export function PosPaymentPanel({
               type="button"
               role="radio"
               aria-checked={active}
-              disabled={isSubmitting || isSuccess}
+              disabled={busy || isSuccess}
               className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-60 ${active ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}`}
               onClick={() => onMethodChange(option)}
             >
@@ -71,18 +73,40 @@ export function PosPaymentPanel({
 
       {method === 'cash' ? (
         <div className="space-y-3 text-xs">
-          {onCashReceivedChange ? (
-            <TextField
-              label="Tiền khách đưa (VNĐ)"
-              type="number"
-              min={0}
-              step={1000}
-              value={cashReceived ? String(cashReceived) : ''}
-              placeholder={String(total)}
-              disabled={isSubmitting || isSuccess}
-              onChange={(event) => onCashReceivedChange(Math.max(0, Number(event.target.value) || 0))}
-              variant="outlined"
-            />
+          {onCashReceivedChange && !isSuccess ? (
+            <div className="space-y-2">
+              <TextField
+                label="Tiền khách đưa (VNĐ)"
+                type="number"
+                min={0}
+                step={1000}
+                value={cashReceived > 0 ? String(cashReceived) : ''}
+                placeholder={total > 0 ? String(total) : 'Nhập số tiền khách đưa…'}
+                disabled={busy}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value)
+                  onCashReceivedChange(Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : 0)
+                }}
+                variant="outlined"
+              />
+              {total > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {[total, 100_000, 200_000, 500_000]
+                    .filter((preset, idx, arr) => preset >= total && arr.indexOf(preset) === idx)
+                    .map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onCashReceivedChange(preset)}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-60"
+                      >
+                        {preset === total ? 'Đủ tiền' : formatVnd(preset)}
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
           ) : (
             <div className="flex items-center justify-between gap-3 text-slate-500">
               <span>Tiền khách đưa</span>
@@ -105,7 +129,7 @@ export function PosPaymentPanel({
             <TextField
               label="Mã tham chiếu chuyển khoản (tùy chọn)"
               value={bankReference}
-              disabled={isSubmitting || isSuccess}
+              disabled={busy || isSuccess}
               onChange={(event) => onBankReferenceChange(event.target.value)}
               placeholder="VD: VCB-20261219-001"
               variant="outlined"
@@ -122,11 +146,12 @@ export function PosPaymentPanel({
           <Button
             type="button"
             size="sm"
-            disabled={disabled || isSubmitting}
+            disabled={disabled || busy}
+            loading={busy}
             onClick={onComplete}
             icon={<CheckCircle2 aria-hidden="true" className="size-4" />}
           >
-            {isSubmitting ? 'Đang xử lý…' : actionLabel}
+            {busy ? 'Đang xử lý…' : actionLabel}
           </Button>
         )}
         {status === 'pending' && (

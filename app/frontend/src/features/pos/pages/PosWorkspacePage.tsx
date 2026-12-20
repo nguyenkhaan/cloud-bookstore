@@ -37,6 +37,7 @@ export default function PosWorkspacePage() {
   const firstVisibleTab = visibleTabs[0]?.id ?? 'buyback'
   const [selectedTab, setSelectedTab] = useState<PosTab>(firstVisibleTab)
   const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
+  const [saleResetKey, setSaleResetKey] = useState(0)
   const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
   const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
   const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
@@ -70,7 +71,18 @@ export default function PosWorkspacePage() {
             </a>
           )}
           {canStartSale && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedTab('sale')} icon={<RotateCcw aria-hidden="true" className="size-3.5" />}>Giao dịch mới</Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setSelectedTab('sale')
+                setSaleResetKey((value) => value + 1)
+              }}
+              icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
+            >
+              Giao dịch mới
+            </Button>
           )}
         </div>
       ) : undefined}
@@ -86,7 +98,7 @@ export default function PosWorkspacePage() {
 
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
-        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} />}
+        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
         {activeTab === 'return' && <PosReturnPanel />}

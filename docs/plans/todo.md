@@ -32,7 +32,7 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | 04 | Chưa gán | BLOCKED | 02 | `CP04-B` | — |
 | 05 | Chưa gán | BLOCKED | 03, 04, 06.1–06.2 | `CP05-B` | — |
 | 06 | Chưa gán | BLOCKED | 02 | `CP06-B` | — |
-| 07 | Chưa gán | BLOCKED | 03, 04, 06 | `CP07-B` | — |
+| 07 | Chưa gán | IN_PROGRESS | 03, 04, 06 | `CP07-B` | BE 8 API POS Sales (`SALE-001`..`SALE-007`) + FE `PosSalePanel` hoàn thành; `dotnet build backend.sln`: 0 warning/0 error; focused Sales BE tests: 10/10 pass; focused POS FE tests: 13/13 pass; `oxlint`: 0 errors (2026-12-19) |
 | 08 | Chưa gán | BLOCKED | 03, 04, 06 | `CP08-B` | — |
 | 09 | Chưa gán | BLOCKED | 08, 06 | `CP09-B` | — |
 | 10 | Chưa gán | BLOCKED | 03, 05A | `CP10-B` | — |
@@ -99,9 +99,9 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P06-S02` | [Ghi payment ledger](./phase-06-ca-ket-va-thanh-toan.md) | Chưa gán | TODO | — |
 | `P06-S03` | [Xử lý VietQR/webhook](./phase-06-ca-ket-va-thanh-toan.md) | Chưa gán | TODO | — |
 | `P06-S04` | [Đóng ca két](./phase-06-ca-ket-va-thanh-toan.md) | Chưa gán | TODO | — |
-| `P07-S01` | [Lập hóa đơn nháp](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
-| `P07-S02` | [Tính giá thành viên](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
-| `P07-S03` | [Hoàn tất thanh toán bán](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | — |
+| `P07-S01` | [Lập hóa đơn nháp](./phase-07-ban-sach-tai-quay.md) | Chưa gán | IN_REVIEW | Spec [`SALE-001-pos-sales.md`](../specs/SALE-001-pos-sales.md). BE: `POST /api/sales`, `GET /api/sales/{id}`, `POST /api/sales/{id}/lines`, `DELETE /api/sales/{id}/lines/{lineId}`, `POST /api/sales/{id}/cancel`, khóa `FOR UPDATE` + `uq_sale_line_active_copy`, RBAC module `Sales`; FE: đã nối `PosSalePanel` + `pos-sale.service.ts` + `pos-sale.hook.ts` + `api-contract.ts`; `SaleServiceTests` + `SalesControllerAuthTests`: 10/10 pass; focused FE POS tests: 13/13 pass. Còn: PostgreSQL concurrency test & E2E tự động. |
+| `P07-S02` | [Tính giá thành viên](./phase-07-ban-sach-tai-quay.md) | Chưa gán | IN_REVIEW | Spec [`SALE-001-pos-sales.md`](../specs/SALE-001-pos-sales.md). BE: `PATCH /api/sales/{id}`, `POST /api/sales/{id}/quote` (preview mặc định + `ApplyToDraft`), làm tròn `AwayFromZero`, snapshot `ListPrice`/`DiscountPct`/`DiscountAmount`/`FinalPrice`; FE: chọn/đổi khách hàng, kiểm tra & cập nhật giá trên `PosSalePanel`. Còn: E2E tự động. |
+| `P07-S03` | [Hoàn tất thanh toán bán](./phase-07-ban-sach-tai-quay.md) | Chưa gán | IN_REVIEW | Spec [`SALE-001-pos-sales.md`](../specs/SALE-001-pos-sales.md). BE: `POST /api/sales/{id}/complete` (CASH + `BANK_TRANSFER` đã `SUCCEEDED`), idempotency key, sequence `seq_sale_invoice_no` (`HD-xxxxxx`), chuyển `BookCopy.Status = SOLD`, cộng `EligibleSpend` + `MembershipService.RecalculateCustomerTierAsync(..., saveChanges: false)`; FE: hoàn tất tiền mặt tại quầy. Còn: nối VietQR Phase 06 & E2E tự động. |
 | `P07-S04` | [Đảo giao dịch quét nhầm](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | Tái sử dụng phê duyệt xuất hủy/đảo hiện có; hiện service chủ yếu ghi audit, cần liên kết chứng từ và thực hiện đảo tiền, tồn, chi tiêu hợp lệ trong transaction. |
 | `P08-S01` | [Kiểm tra điều kiện thuê](./phase-08-thue-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST /api/rentals`, tìm khách, hiển thị lý do chặn & hạn mức); chờ UAT trực tiếp trên UI. |
 | `P08-S02` | [Khóa bản cho phiếu thuê](./phase-08-thue-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST/DELETE /api/rentals/{id}/lines`, `POST /api/rentals/{id}/cancel`, quét `CopyBarcode`, xem trước phí); chờ UAT trực tiếp trên UI. |
