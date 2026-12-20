@@ -68,6 +68,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.HasSequence<long>("seq_copy_barcode").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("seq_sale_invoice_no").StartsAt(1).IncrementsBy(1);
 
         ConfigureTables(modelBuilder);
         ConfigureProperties(modelBuilder);

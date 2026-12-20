@@ -65,8 +65,10 @@ public sealed class RolePermissionService(AppDbContext db)
             ["BuybackApprovals"] = "Phê duyệt thu mua", ["DamagePenaltyApprovals"] = "Phê duyệt phạt hư hỏng",
             ["DisposalReversalApprovals"] = "Phê duyệt xuất hủy/đảo giao dịch", ["AuditLog"] = "Nhật ký kiểm toán",
             ["Settings"] = "Cấu hình hệ thống", ["Employee"] = "Vai trò nhân viên", ["Employees"] = "Quản lý nhân viên",
+            ["HrShifts"] = "Bản ghi ca", ["HrAttendance"] = "Chấm công",
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
-            ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương"
+            ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
+            ["Sales"] = "Bán hàng tại quầy"
         };
         modules["InventoryChecks"] = "Kiểm kê kho";
         var result = new List<RbacMatrixItemDto>();
@@ -87,6 +89,7 @@ public sealed class RolePermissionService(AppDbContext db)
                 var operation = verb switch { "GET" => "Xem", "POST" => "Tạo", "DELETE" => "Xóa", _ => "Cập nhật" };
                 var detail = method.Name switch
                 {
+                    "CheckIn" => "ghi nhận vào ca", "CheckOut" => "ghi nhận ra ca",
                     "GetRentalPolicy" or "UpdateRentalPolicy" => "chính sách thuê",
                     "GetMembershipPolicy" or "UpdateMembershipPolicy" => "chính sách thành viên",
                     "GetRbacMatrix" or "UpdateRbacMatrix" => "ma trận phân quyền",
@@ -95,6 +98,10 @@ public sealed class RolePermissionService(AppDbContext db)
                     "GetBuybacks" => "thu mua", "GetViolations" => "vi phạm",
                     "GetSummary" => "tổng hợp", "CheckDuplicate" => "kiểm tra trùng khách hàng",
                     "GetAvailableReceiptLines" => "dòng nhập kho còn số lượng", "CreateSignature" => "chữ ký tải ảnh",
+                    "CreateSale" => "hóa đơn nháp", "GetSaleById" => "chi tiết hóa đơn",
+                    "UpdateSaleCustomer" => "khách hàng hóa đơn", "AddSaleLine" => "quét bản sách",
+                    "RemoveSaleLine" => "bỏ dòng hóa đơn", "CancelSale" => "hủy hóa đơn",
+                    "QuoteSale" => "tính giá hóa đơn", "CompleteSale" => "hoàn tất thanh toán",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
                         var t when t.Contains("image") => "ảnh", var t when t.Contains("status") => "trạng thái",

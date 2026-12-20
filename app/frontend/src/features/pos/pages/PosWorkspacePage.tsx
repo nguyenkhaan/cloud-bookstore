@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { ExternalLink, RotateCcw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
@@ -36,7 +36,8 @@ export default function PosWorkspacePage() {
     [permissionStatus, permissions.permissionCodes, roleCode],
   )
   const firstVisibleTab = visibleTabs[0]?.id ?? 'buyback'
-  const [activeTab, setActiveTab] = useState<PosTab>(firstVisibleTab)
+  const [selectedTab, setActiveTab] = useState<PosTab>(firstVisibleTab)
+  const [saleResetKey, setSaleResetKey] = useState(0)
   const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
   const [damageTarget, setDamageTarget] = useState<ReturnLineFixture | null>(null)
   const [damageApprovalStatus, setDamageApprovalStatus] = useState<string>()
@@ -50,11 +51,7 @@ export default function PosWorkspacePage() {
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
 
-  useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.id === activeTab)) {
-      setActiveTab(firstVisibleTab)
-    }
-  }, [activeTab, firstVisibleTab, visibleTabs])
+  const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
 
   const changeTab = (tab: PosTab) => {
     if (visibleTabs.some((candidate) => candidate.id === tab)) setActiveTab(tab)
@@ -78,7 +75,7 @@ export default function PosWorkspacePage() {
             </a>
           )}
           {canStartSale && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setActiveTab('sale')} icon={<RotateCcw aria-hidden="true" className="size-3.5" />}>Giao dịch mới</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => { setActiveTab('sale'); setSaleResetKey((value) => value + 1) }} icon={<RotateCcw aria-hidden="true" className="size-3.5" />}>Giao dịch mới</Button>
           )}
         </div>
       ) : undefined}
@@ -97,7 +94,7 @@ export default function PosWorkspacePage() {
 
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
-        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} />}
+        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
         {activeTab === 'return' && <PosReturnPanel damageApprovalStatus={damageApprovalStatus} onOpenDamageReview={(line) => setDamageTarget(line)} />}

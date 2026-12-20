@@ -139,7 +139,7 @@ public sealed class HrRequestService(AppDbContext dbContext, UploadIntentService
             if (workRecord.CheckInAt.HasValue && workRecord.CheckOutAt.HasValue)
             {
                 workRecord.WorkedMinutes = Math.Max(0, (int)(workRecord.CheckOutAt.Value - workRecord.CheckInAt.Value).TotalMinutes);
-                workRecord.OvertimeMinutes = Math.Max(0, workRecord.WorkedMinutes - 300);
+                workRecord.OvertimeMinutes = PayrollHelper.GetOvertimeMinutes(workRecord.WorkedMinutes);
             }
             workRecord.AttendanceStatus = AttendanceStatus.PRESENT;
             workRecord.ApprovedBy = actorId;

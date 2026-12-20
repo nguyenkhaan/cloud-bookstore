@@ -129,6 +129,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-HR-001 | Proposed | Hồ sơ nhân viên đã phát sinh dữ liệu phải chuyển trạng thái, không xóa vật lý. |
 | BR-ATT-001 | Accepted | Một bản ghi công là một ca/lần làm; một nhân viên có thể có nhiều ca trong một ngày, phân biệt bằng thứ tự ca. |
 | BR-ATT-002 | Accepted | Ca có đủ check-in và check-out mới tính giờ công; thiếu một đầu được ghi nhận là thiếu chấm công. |
+| BR-ATT-005 | Accepted | OQ-010. Mỗi người chỉ chấm ca của mình qua phiên đăng nhập, lấy giờ máy chủ. Vào ca đúng ngày làm (giờ Việt Nam), không mở hai ca cùng lúc. Được ra ca qua ngày trong tối đa 24 giờ từ lúc vào, giữ ngày công ban đầu. Quá hạn phải giải trình. |
 | BR-ATT-003 | Accepted | Mọi sửa chấm công cần lý do, Admin duyệt và lưu giá trị trước/sau. |
 | BR-PAYROLL-001 | Superseded by BR-PAYROLL-004 / PDR-009 | Quy tắc MVP lịch sử: lương được ghi nhận và duyệt theo từng ca; không có bảng công hoặc bảng lương theo kỳ. PDR-009 đã mở rộng phạm vi sang bảng lương theo kỳ. |
 | BR-PAYROLL-002 | Accepted | Admin duyệt điều chỉnh lương ca; điều chỉnh thủ công phải có lý do. |
@@ -137,6 +138,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-HR-005 | Accepted | Tài khoản RootAdmin được bảo vệ khỏi khóa, thu hồi và hạ quyền; Admin không thể tự khóa, thu hồi hoặc hạ quyền tài khoản của mình (PDR-009). |
 | BR-ATT-004 | Accepted | Yêu cầu nghỉ, đổi ca và giải trình chấm công được lưu có lịch sử; chỉ Admin duyệt, không được tự duyệt yêu cầu của chính mình, và chỉ yêu cầu giải trình được duyệt mới điều chỉnh bản ghi công (PDR-009). |
 | BR-PAYROLL-004 | Accepted | Hệ thống hỗ trợ tổng hợp bảng lương theo kỳ, điều chỉnh có audit và phê duyệt Admin; không tự động chuyển tiền ra (PDR-009). |
+| BR-PAYROLL-005 | Accepted | Với mỗi ca, tối đa 300 phút làm việc thực tế được tính vào lương cơ bản; phút vượt 300 được tính vào tăng ca. Tổng phút của từng nhóm trong kỳ được quy đổi sang giờ và nhân đơn giá giờ, riêng tăng ca nhân thêm hệ số 1,5. Làm tròn đến đồng sau khi tính từng khoản tiền. |
 
 ## Tích hợp và cấu hình
 

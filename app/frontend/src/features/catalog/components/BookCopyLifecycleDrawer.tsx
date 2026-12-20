@@ -135,14 +135,15 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
 
   const copy = copyQuery.data ?? initialCopy
 
-  useEffect(() => {
-    if (!copyId) return
+  const [previousCopy, setPreviousCopy] = useState({ id: copyId, shelf: copy?.shelfCode })
+  if (previousCopy.id !== copyId || previousCopy.shelf !== copy?.shelfCode) {
+    setPreviousCopy({ id: copyId, shelf: copy?.shelfCode })
     setIsShelfFormOpen(false)
     setShelfError('')
     setShelfReason('')
     setPrintedLabel(null)
     setNewShelfCode(copy?.shelfCode ?? '')
-  }, [copyId, copy?.shelfCode])
+  }
 
   useEffect(() => {
     if (!copyId) return

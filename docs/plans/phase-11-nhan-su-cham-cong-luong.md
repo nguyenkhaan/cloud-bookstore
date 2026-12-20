@@ -120,3 +120,53 @@ Ghi nhận từng ca/lần làm, sửa có phê duyệt và trả lương gắn 
 - [ ] Evidence được gắn trong `todo.md`.
 - [ ] Người phụ trách kỹ thuật review.
 - [ ] Người phụ trách sản phẩm review nếu hành vi nghiệp vụ thay đổi.
+
+### P11-S01 — API ca thực tế (SHIFT-001, RBAC-002, AUD-001)
+
+Theo [ma trận đã duyệt](../specs/RBAC-002-screen-route-api-enforcement.md), WF-09 và BR-ATT-001–002,
+kiểm thử phạm vi cá nhân trước phân trang GET, sau đó POST dành cho Admin và audit.
+Dùng bảng employee_work_records hiện có. Kiểm tra trùng ca, nhân viên không hoạt động và kỳ lương đã khóa.
+Check-in/out thuộc P11-S02, theo BR-ATT-005.
+
+- GET /api/hr/shifts nhận employeeId, from, to (bao gồm hai ngày biên), status, page (mặc định 1), pageSize (mặc định 20, tối đa 100). Lọc theo quyền trước khi đếm và phân trang. Cashier và Inventory Manager truy vấn nhân viên khác nhận 403. Admin có thể bỏ employeeId để xem tất cả.
+- POST /api/hr/shifts nhận employeeId, workDate, shiftNo dương. Trả 201, ca mới INCOMPLETE và 0 phút. Trả 409 nếu trùng ca, nhân viên không hoạt động hoặc kỳ đã duyệt. Không ghi nhận giờ vào/ra tại đây.
+- Khi đã lưu ma trận quyền tùy chỉnh, kiểm tra và cấp HrShifts.List cho các vai trò được phép xem theo chính sách quyền động.
+
+### SHIFT-001, RBAC-002, AUD-001 — Gỡ phân công
+
+Admin bỏ tích một người trong ca để gọi DELETE /api/hr/shifts/{id} theo ID bản ghi.
+Kiểm thử 204 và audit trước khi xóa, 404 khi bản ghi đã mất, 409 khi đã có công,
+điều chỉnh, thanh toán, yêu cầu đang chờ hoặc kỳ đã duyệt. Xác minh ca của người khác
+không đổi. Bảng tuần mở danh sách bằng chuột trái hoặc bàn phím, cuộn riêng từng ô.
+
+### P11-S02-API — SHIFT-001, ATT-001, RBAC-002, AUD-001
+
+Kiểm thử WF-09 theo BR-ATT-001–002, quyền SELF và giờ máy chủ. Hai POST không nhận body.
+Xác minh lượt vào/ra, thứ tự, thao tác lặp và đồng thời, khác nhân viên, ngày, kỳ lương và audit.
+BR-ATT-005 cho phép ra ca qua ngày tối đa 24 giờ. Kiểm thử tại giới hạn và ngay sau giới hạn.
+
+Check-out trả tổng phút trọn. Áp dụng BR-PAYROLL-005 để ghi nhận phút tăng ca theo thời lượng làm việc.
+Kiểm tra thủ công với cookie đăng nhập,
+X-CSRF-Token và ID bản ghi ca của chính người đăng nhập từ GET /api/hr/shifts.
+Gọi lần lượt POST /api/hr/shifts/{id}/check-in và POST /api/hr/shifts/{id}/check-out, không gửi body.
+
+### P11-S02-UI — Nối điểm danh vào API
+
+Tại `/hr/attendance`, lấy ca cá nhân bằng API danh sách, ưu tiên ca đang mở trong 24 giờ.
+Gọi hai POST qua HTTP client hiện có, hiển thị phản hồi giờ máy chủ và đồng bộ dữ liệu ca.
+Kiểm thử đang gửi, thành công, lỗi, quyền, ca qua ngày và chuyển sang ca kế tiếp.
+
+### P11-S02-ATTENDANCE — ATT-001, RBAC-002
+
+Kiểm thử `GET /api/hr/attendance` theo tháng Việt Nam, lọc và phân trang, quyền Admin và quyền xem ca của chính mình. Đối chiếu tổng phút chuẩn, phút tăng ca và số ca thiếu giờ ra trên toàn bộ kết quả đã lọc.
+
+### P11-S02-TIMESHEET-UI — ATT-001, RBAC-002
+
+Nối kỳ công, tổng hợp và bảng chấm công vào API bảng công theo kỳ. Kiểm thử bộ lọc, phân trang, trạng thái tải/lỗi/rỗng và làm mới sau khi điểm danh. Bộ lọc nhân viên cần quyền xem danh sách nhân viên.
+
+### PAYROLL-001 — Tách lương cơ bản và tiền tăng ca
+
+Kiểm thử từ chấm công đến bảng lương và chi tiết phiếu lương theo [đặc tả PAYROLL-001](../specs/PAYROLL-001-standard-and-overtime-pay.md).
+Một ca 330 phút ở mức 55.000đ/giờ có 275.000đ lương cơ bản và 41.250đ tăng ca.
+Kiểm thử ca ngắn trong cùng kỳ, ca đã lưu 0 phút tăng ca và ca có số phút lẻ.
+Áp dụng khi khởi tạo hoặc đồng bộ lại bảng lương nháp.

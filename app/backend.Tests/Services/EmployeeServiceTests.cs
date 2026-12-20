@@ -67,7 +67,7 @@ public sealed class EmployeeServiceTests
     }
 
     [Fact]
-    public async Task ListAsync_with_in_shift_only_returns_only_active_employees_with_open_shift_today ()
+    public async Task ListAsync_with_in_shift_only_excludes_closed_expired_and_locked_employees ()
     {
         await using var db = CreateDbContext();
         var roles = SeedRoles(db);
@@ -101,7 +101,7 @@ public sealed class EmployeeServiceTests
                 EmployeeId = yesterdayOpen.Id,
                 WorkDate = today.AddDays(-1),
                 ShiftNo = 1,
-                CheckInAt = DateTime.UtcNow.AddDays(-1),
+                CheckInAt = DateTime.UtcNow.AddHours(-25),
                 CheckOutAt = null,
                 AttendanceStatus = AttendanceStatus.PRESENT
             },

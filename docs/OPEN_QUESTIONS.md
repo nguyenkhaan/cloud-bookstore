@@ -12,7 +12,7 @@ Tài liệu này là hàng đợi quyết định, không phải implementation 
 | OQ-007 | P1 | Dùng Zalo OA trực tiếp hay nhà cung cấp trung gian; mẫu tin, lịch nhắc và retry ra sao? | Thông báo khách hàng |
 | OQ-008 | P1 | Việc chi tiền mặt vượt số dư lý thuyết của két đang mở được xử lý thế nào? | Ca thu ngân |
 | OQ-009 | P1 | Hạn mức giá/tổng phiếu thu mua cho Cashier / Thu ngân và Inventory / Quản lý kho là bao nhiêu? | Thu mua, phê duyệt |
-| OQ-010 | P1 | Quy tắc ca qua ngày và cơ chế xác thực check-in/check-out là gì? | Chấm công |
+| OQ-010 | Resolved | BR-ATT-005. Dùng phiên đăng nhập, chỉ chấm ca bản thân, giờ máy chủ, tối đa 24 giờ kể cả qua ngày. | Chấm công |
 | OQ-011 | P1 | Cọc bị giữ, tiền phạt và bồi thường được phân loại kế toán/thuế thế nào? | Báo cáo tài chính/thuế |
 | OQ-012 | P2 | Mẫu Excel/PDF và các cột bắt buộc của từng báo cáo là gì? | Xuất báo cáo |
 | OQ-013 | P2 | Module ghi nhận yêu cầu khách hàng cần trường, trạng thái và chính sách xóa nào? | Dịch vụ khách hàng |

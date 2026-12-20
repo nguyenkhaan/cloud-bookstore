@@ -112,7 +112,11 @@ export const SCREEN_POLICIES = {
     updatePermissions: ['Employees.Update', 'Employees.ChangeRole'],
     protectedRoles: ['ADMIN'],
   }),
-  hrShifts: policy('/hr/shifts', access('R', 'U', 'R'), { navId: 'hr.shifts' }),
+  hrShifts: policy('/hr/shifts', access('R', 'U', 'R'), {
+    navId: 'hr.shifts', permissionMode: 'api',
+    maximumAccessByRole: readOnlyForNonAdmin,
+    readPermissions: ['HrShifts.List'], updatePermissions: ['HrShifts.Create', 'HrShifts.Delete'],
+  }),
   hrAttendance: policy('/hr/attendance', access('R', 'U', 'R'), {
     navId: 'hr.attendance',
     dataScope: 'SELF',

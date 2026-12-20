@@ -7,31 +7,47 @@ interface PosScannerFieldProps {
   placeholder: string
   hint?: string
   invalidMessage?: string
-  onScan: (value: string) => string | undefined
+  disabled?: boolean
+  onScan: (value: string) => string | undefined | Promise<string | undefined>
 }
 
-export function PosScannerField({ label, placeholder, hint = 'Máy quét đang lắng nghe · Enter để xác nhận', invalidMessage, onScan }: PosScannerFieldProps) {
+export function PosScannerField({
+  label,
+  placeholder,
+  hint = 'Máy quét đang lắng nghe · Enter để xác nhận',
+  invalidMessage,
+  disabled = false,
+  onScan,
+}: PosScannerFieldProps) {
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | undefined>(invalidMessage)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const submit = () => {
+  const submit = async () => {
+    if (disabled || isSubmitting) return
     const trimmed = value.trim()
     if (!trimmed) {
       setError('Nhập hoặc quét mã trước khi xác nhận.')
       return
     }
-    const nextError = onScan(trimmed)
-    setError(nextError)
-    if (!nextError) setValue('')
+    setIsSubmitting(true)
+    try {
+      const nextError = await onScan(trimmed)
+      setError(nextError)
+      if (!nextError) setValue('')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
-    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submit() }}>
+    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void submit() }}>
       <TextField
         label={label}
         value={value}
+        disabled={disabled || isSubmitting}
         onChange={(event) => { setValue(event.target.value); setError(undefined) }}
-        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); submit() } }}
+        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void submit() } }}
         placeholder={placeholder}
         variant="outlined"
         invalid={Boolean(error)}

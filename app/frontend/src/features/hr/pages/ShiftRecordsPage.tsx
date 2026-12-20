@@ -21,7 +21,7 @@ export default function ShiftRecordsPage() {
       pageTitle="Lập lịch phân ca làm việc"
       user={currentUser}
     >
-      <WeeklyRoster actorName={currentUser.name} isAdminView={isAdminView} />
+      <WeeklyRoster isAdminView={isAdminView} />
     </MainLayout>
   )
 }

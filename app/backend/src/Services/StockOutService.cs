@@ -1,4 +1,3 @@
-using System.Text.Json;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
@@ -74,7 +73,7 @@ public class StockOutService(
                 StockOutHelper.AuditEntityType,
                 slipId,
                 null,
-                JsonSerializer.Serialize(payload),
+                payload,
                 reason,
                 effectiveAuditCtx),
             cancellationToken);
@@ -87,7 +86,7 @@ public class StockOutService(
                     StockOutHelper.AuditEntityType,
                     slipId,
                     null,
-                    JsonSerializer.Serialize(new { Status = ApprovalStatus.APPROVED.ToString(), ApprovedBy = actorId }),
+                    new { Status = ApprovalStatus.APPROVED.ToString(), ApprovedBy = actorId },
                     "Quản trị viên lập và phê duyệt phiếu xuất kho",
                     effectiveAuditCtx),
                 cancellationToken);
@@ -163,13 +162,13 @@ public class StockOutService(
                 StockOutHelper.AuditEntityType,
                 id,
                 null,
-                JsonSerializer.Serialize(new
+                new
                 {
                     Status = ApprovalStatus.COMPLETED.ToString(),
                     ConfirmedBy = actorId,
                     UpdatedCopies = copies.Count,
                     TargetStatus = targetStatus.ToString()
-                }),
+                },
                 $"Đã xác nhận xuất kho {copies.Count} bản sách (chuyển sang {targetStatus})",
                 effectiveAuditCtx),
             cancellationToken);

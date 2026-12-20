@@ -18,7 +18,7 @@ before(async () => {
     server: { hmr: false, middlewareMode: true },
   })
   roleUtil = await server.ssrLoadModule('/src/features/hr/hr-role.util.ts')
-  sidebarModule = await server.ssrLoadModule('/src/components/layout/Sidebar/Sidebar.tsx')
+  sidebarModule = await server.ssrLoadModule('/src/components/layout/Sidebar/navigation.ts')
 })
 
 after(async () => {
@@ -36,7 +36,7 @@ test('resolveHrRoleCode uses only normalized AuthUser role data', () => {
 })
 
 test('Sidebar follows the shared top-level and HR child access matrix', () => {
-  const sidebarSource = readFileSync(src('components', 'layout', 'Sidebar', 'Sidebar.tsx'), 'utf8')
+  const sidebarSource = ['Sidebar.tsx', 'navigation.ts'].map(file => readFileSync(src('components', 'layout', 'Sidebar', file), 'utf8')).join('\n')
   const mainLayoutSource = readFileSync(src('components', 'layout', 'MainLayout.tsx'), 'utf8')
 
   const expectedTopLevel = {

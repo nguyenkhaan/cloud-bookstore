@@ -392,6 +392,9 @@ public static class StockOutHelper
         {
             using var doc = JsonDocument.Parse(afterData);
             var root = doc.RootElement;
+            // Older stock-out entries stored the payload as a JSON string.
+            if (root.ValueKind == JsonValueKind.String)
+                root = JsonSerializer.Deserialize<JsonElement>(root.GetString()!);
 
             var refCode = root.TryGetProperty("ReferenceCode", out var rc)
                 ? rc.GetString() ?? "OUT-000001"
