@@ -31,6 +31,9 @@ const server = createServer(async (req, res) => {
     }
     calls.push({ pathname, body, clientId: req.headers['x-client-id'], apiKey: req.headers['x-api-key'] })
     if (pathname === '/v2/payment-requests') {
+      if (typeof body.description !== 'string' || body.description.length === 0 || body.description.length > 9) {
+        return send(400, { code: '99', desc: 'Invalid transfer description' })
+      }
       const mode = nextCreate
       if (mode === 'http') return send(500, { code: '99', desc: 'Temporary upstream error' })
       if (mode === 'network') return req.socket.destroy()
@@ -51,10 +54,20 @@ const server = createServer(async (req, res) => {
       nextCancel = 'success'
       if (mode === 'http') return send(500, { code: '99' })
       const data = links.get(cancel[1])
-      return data ? send(200, { code: '00', data: { ...data, status: 'CANCELLED' } }) : send(404, { code: '99' })
+      if (!data) return send(404, { code: '99' })
+      data.status = 'CANCELLED'
+      return send(200, { code: '00', data })
     }
   }
+  const lookup = pathname.match(/^\/v2\/payment-requests\/([^/]+)$/)
+  if (req.method === 'GET' && lookup) {
+    const data = links.get(lookup[1])
+    return data ? send(200, { code: '00', data: { ...data, id: data.paymentLinkId } }) : send(404, { code: '99' })
+  }
   if (req.method === 'GET' && pathname.startsWith('/checkout/') && links.has(pathname.slice('/checkout/'.length))) {
+    if (links.get(pathname.slice('/checkout/'.length)).status === 'CANCELLED') {
+      return send(410, { code: '99', desc: 'Checkout cancelled' })
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
     return res.end('<!doctype html><title>PayOS fixture</title><h1>PayOS hosted checkout</h1>')
   }

@@ -47,7 +47,7 @@ async function cashSession(session) {
   return (await call(session, 'POST', '/api/cash-sessions', { openingBalance: 200_000 }, 201)).json()
 }
 
-async function draft(_context, session, customerId) {
+function availableCopy() {
   const copyId = randomUUID()
   const barcode = `QA-${copyId.slice(0, 24).toUpperCase()}`
   const copied = sql(`INSERT INTO book_copies
@@ -56,6 +56,11 @@ async function draft(_context, session, customerId) {
     FROM book_copies template WHERE "Status" = 'AVAILABLE' AND "Availability" = 'BOTH'
     AND "CopyBarcode" NOT LIKE 'QA-%' ORDER BY "Id" LIMIT 1 RETURNING "Id"`)
   assert.equal(copied, copyId)
+  return { copyId, barcode }
+}
+
+async function draft(_context, session, customerId) {
+  const { copyId, barcode } = availableCopy()
   const invoice = await (await call(session, 'POST', '/api/sales', { customerId }, 201)).json()
   const added = await (await call(session, 'POST', `/api/sales/${invoice.id}/lines`, { copyBarcode: barcode }, 200)).json()
   assert.ok(added.totalPayable > 0)
@@ -195,6 +200,7 @@ test('create link signs the outbound request, caches the link and rotates it aft
   const { amount, cancelUrl, description, orderCode, returnUrl, signature } = created.body
   assert.equal(amount, link.amount)
   assert.equal(orderCode, link.payOsOrderCode)
+  assert.match(description, /^[A-Z0-9]{1,9}$/, 'The gateway receives a bank-compatible transfer description')
   assert.equal(signature, sign(`amount=${amount}&cancelUrl=${cancelUrl}&description=${description}&orderCode=${orderCode}&returnUrl=${returnUrl}`))
   assert.deepEqual(await (await createLink(cashier, path)).json(), link)
   assert.equal((await mockCalls()).length, 1)
@@ -255,6 +261,85 @@ for (const fault of ['http', 'network', 'non-success', 'unsafe-url']) {
     for (const key of ['clientId', 'apiKey', 'checksumKey']) assert.ok(!error.includes(payOs[key]))
     assert.ok((await mockCalls()).length >= 1)
     assert.equal((await (await call(cashier, 'GET', path, undefined, 200)).json()).checkoutUrl, null)
+  })
+}
+
+for (const fault of ['http', 'unsafe-url']) {
+  test(`failed rotation retires the cancelled checkout and allows normal retry (${fault})`, async (context) => {
+    const cashier = await configured(context)
+    const { path, link } = await linked(context, cashier)
+    assert.equal((await fetch(link.checkoutUrl)).status, 200)
+    context.after(() => resetMock())
+    await resetMock({ create: fault })
+    await createLink(cashier, path, { forceRegenerate: true }, 503)
+    assert.deepEqual((await mockCalls()).map(({ pathname }) => pathname.split('/').at(-1)), ['cancel', 'payment-requests'])
+    assert.equal((await fetch(link.checkoutUrl)).status, 410)
+    const retired = await (await call(cashier, 'GET', path, undefined, 200)).json()
+    assert.equal(retired.status, 'EXPIRED')
+    assert.equal(retired.checkoutUrl, null)
+    assert.equal(retired.payOsPaymentLinkId, null)
+    assert.equal(retired.payOsOrderCode, null)
+    await resetMock()
+    const replacement = await (await createLink(cashier, path)).json()
+    assert.equal(replacement.status, 'PENDING')
+    assert.notEqual(replacement.payOsOrderCode, link.payOsOrderCode)
+    assert.notEqual(replacement.checkoutUrl, link.checkoutUrl)
+    assert.equal((await fetch(replacement.checkoutUrl)).status, 200)
+    assert.deepEqual((await mockCalls()).map(({ pathname }) => pathname), ['/v2/payment-requests'])
+  })
+}
+
+test('a same-total line replacement retires the prior checkout and reconciles its late webhook', async (context) => {
+  const cashier = await configured(context)
+  const { invoice, path, link } = await linked(context, cashier)
+  const salePath = `/api/sales/${invoice.id}`
+  const original = invoice.lines.find(line => line.copyId === invoice.copyId)
+  const replacement = availableCopy()
+  assert.equal((await fetch(link.checkoutUrl)).status, 200)
+  await call(cashier, 'POST', `${salePath}/lines`, { copyBarcode: replacement.barcode }, 200)
+  const edited = await (await call(cashier, 'DELETE', `${salePath}/lines/${original.id}`, undefined, 200)).json()
+  assert.equal(edited.totalPayable, link.amount)
+  assert.deepEqual(edited.lines.filter(line => line.status === 'ACTIVE').map(line => line.copyId), [replacement.copyId])
+  assert.equal((await fetch(link.checkoutUrl)).status, 410)
+  const retired = await (await call(cashier, 'GET', path, undefined, 200)).json()
+  assert.equal(retired.status, 'CANCELLED')
+  await resetMock()
+  await createLink(cashier, path, {}, 409)
+  assert.deepEqual(await mockCalls(), [])
+  const ack = await (await deliver(await client(context), packet(link))).json()
+  assert.equal(ack.outcome, 'RECONCILIATION_REQUIRED')
+  assert.equal(sql(`SELECT "MismatchReason" FROM payment_webhook_events WHERE "Id" = ${sqlLiteral(ack.eventId)}`), 'INVALID_PAYMENT_STATE')
+  assert.equal((await (await call(cashier, 'GET', salePath, undefined, 200)).json()).status, 'DRAFT')
+  assert.equal((await (await call(cashier, 'GET', path, undefined, 200)).json()).status, 'CANCELLED')
+  const fresh = await (await call(cashier, 'POST', '/api/payments', paymentRequest(edited), 201)).json()
+  const freshLink = await (await createLink(cashier, `/api/payments/${fresh.id}`)).json()
+  assert.notEqual(freshLink.checkoutUrl, link.checkoutUrl)
+  assert.equal((await fetch(freshLink.checkoutUrl)).status, 200)
+})
+
+for (const missing of ['clientId', 'apiKey', 'checksumKey']) {
+  test(`webhook fails closed with only ${missing} missing`, async (context) => {
+    const admin = await configured(context, 'admin')
+    const { invoice, path, link } = await linked(context, admin)
+    const salePath = `/api/sales/${invoice.id}`
+    const storedSetting = 'FROM system_settings WHERE "Key" = \'integrations.config_json\''
+    const original = sql(`SELECT "Description" ${storedSetting}`)
+    assert.match(original, /^dp:v1:/)
+    const setIntegrationFixture = (value) => sql(`UPDATE system_settings SET "Description" = ${sqlLiteral(value)}
+      WHERE "Key" = 'integrations.config_json'`)
+    context.after(() => setIntegrationFixture(original))
+    setIntegrationFixture(JSON.stringify({ payOs: { ...payOs, [missing]: '' } }))
+    const { payOs: partial } = await (await call(admin, 'GET', settings, undefined, 200)).json()
+    for (const field of ['clientId', 'apiKey', 'checksumKey']) {
+      assert.equal(partial[field], field === missing ? '' : '********', `${field} fixture state`)
+    }
+    const before = events()
+    const paymentBefore = await (await call(admin, 'GET', path, undefined, 200)).json()
+    const draftBefore = await (await call(admin, 'GET', salePath, undefined, 200)).json()
+    await deliver(await client(context), packet(link), 503)
+    assert.equal(events(), before)
+    assert.deepEqual(await (await call(admin, 'GET', path, undefined, 200)).json(), paymentBefore)
+    assert.deepEqual(await (await call(admin, 'GET', salePath, undefined, 200)).json(), draftBefore)
   })
 }
 
