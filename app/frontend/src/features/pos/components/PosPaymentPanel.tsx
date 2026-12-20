@@ -98,14 +98,14 @@ export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCas
         <div className="space-y-3 text-center">
           {returnState && <div data-testid="payos-return-notice" role="status" className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-800">{payOsReturnNotice(returnState)}</div>}
           {showCartChange && <div data-testid="payos-source-mismatch-alert" role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{sourceMismatchMessage}</div>}
-          {checkoutUrl && !showCartChange && <a data-testid="payos-checkout-link" href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Mở trang thanh toán PayOS</a>}
+          {checkoutUrl && !showCartChange && <a data-testid="payos-checkout-link" href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Mở trang thanh toán PayOS</a>}
           {payment && <div data-testid="payment-status-badge" role="status" className="text-xs font-semibold text-indigo-700">{statusLabel}</div>}
           {!isSuccess && !showCartChange && secondsLeft !== null && <p className="text-xs text-slate-500">Thời gian còn lại {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</p>}
           {payment?.status === 'SUCCEEDED' && payment.bankReference && <p className="text-xs text-slate-600">Mã giao dịch ngân hàng: {payment.bankReference}</p>}
           {!isSuccess && onCreatePayOsLink && canCreateLink && (expired && !showCartChange
-            ? <Button type="button" data-testid="regenerate-payos-link-btn" fullWidth disabled={disabled || loading} loading={loading} onClick={() => onCreatePayOsLink(true)}>Tạo lại link PayOS</Button>
-            : <Button type="button" data-testid="create-payos-link-btn" fullWidth disabled={disabled || loading} loading={loading} onClick={() => onCreatePayOsLink()}>Tạo link PayOS</Button>)}
-          {payment && <a data-testid="open-customer-display-link" className="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 underline" href={customerDisplayUrl(payment.id)} target="_blank" rel="noopener noreferrer" onClick={() => publishPaymentSelection(payment.id)}>Màn hình khách hàng</a>}
+            ? <Button type="button" data-testid="regenerate-payos-link-btn" fullWidth disabled={disabled || loading} loading={loading} className="min-h-11 min-w-11" onClick={() => onCreatePayOsLink(true)}>Tạo lại link PayOS</Button>
+            : <Button type="button" data-testid="create-payos-link-btn" fullWidth disabled={disabled || loading} loading={loading} className="min-h-11 min-w-11" onClick={() => onCreatePayOsLink()}>Tạo link PayOS</Button>)}
+          {payment && <a data-testid="open-customer-display-link" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-indigo-700 underline" href={customerDisplayUrl(payment.id)} target="_blank" rel="noopener noreferrer" onClick={() => publishPaymentSelection(payment.id)}>Màn hình khách hàng</a>}
         </div>
       )}
 

@@ -204,6 +204,26 @@ test('cashier cart-change alert survives a cleared payment and disappears when f
   assert.equal(getByTestId(fresh, 'payos-checkout-link').props.href, checkout)
 })
 
+test('all PayOS links and actions enforce a minimum 44 pixel touch target', () => {
+  const panel = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel').Component
+  const display = loadComponent('features/pos/pages/PosCustomerDisplayPage.tsx', 'default', { payment: pendingSaleLink }).Component
+  const props = { total: 75_000, method: 'payos', status: 'idle', currentSale: draftSource, payment: { ...pendingSaleLink, payOsOrderCode: null, sourceSummary: draftSource } }
+  const controls = [
+    [panel({ ...props, onCreatePayOsLink: () => {} }), 'create-payos-link-btn'],
+    [panel({ ...props, payment: { ...props.payment, status: 'EXPIRED' }, onCreatePayOsLink: () => {} }), 'regenerate-payos-link-btn'],
+    [panel({ ...props, payment: { ...props.payment, payOsOrderCode: 123456 } }), 'payos-checkout-link'],
+    [panel(props), 'open-customer-display-link'],
+    [display(), 'payos-checkout-link'],
+  ]
+  for (const [tree, testId] of controls) {
+    const control = findNode(tree, node => node.props?.['data-testid'] === testId)
+    assert.ok(control, `${testId} must be rendered`)
+    const className = control.props.className
+    assert.match(className, /\bmin-h-11\b/, `${testId} must have at least 44px height`)
+    assert.match(className, /\bmin-w-11\b/, `${testId} must have at least 44px width`)
+  }
+})
+
 test('cashier can retry a pending payment without a checkout link, with button loading only while generation is in flight', () => {
   const { Component } = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel')
   const responses = []
