@@ -182,6 +182,28 @@ test('a same-total copy swap, repricing, or customer change hides stale checkout
   assert.match(html, /Giao dịch đã hủy/)
 })
 
+test('cashier cart-change alert survives a cleared payment and disappears when fresh checkout is established', () => {
+  const { Component } = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel')
+  const requests = []
+  const changedSource = { ...draftSource, lines: [{ id: 'replacement', finalPrice: 75_000 }] }
+  const props = { total: changedSource.totalPayable, method: 'payos', status: 'idle', currentSale: changedSource,
+    onCreatePayOsLink: force => requests.push(force) }
+  const getByTestId = (tree, testId) => findNode(tree, node => node.props?.['data-testid'] === testId)
+  const retired = Component({ ...props, staleLinkNotice: true })
+  const alert = getByTestId(retired, 'payos-source-mismatch-alert')
+  assert.equal(alert.props.role, 'alert')
+  assert.equal(alert.props.children, sourceMismatchMessage)
+  assert.equal(getByTestId(retired, 'payos-checkout-link'), undefined)
+  const create = getByTestId(retired, 'create-payos-link-btn')
+  assert.equal(create.props.disabled, false)
+  create.props.onClick()
+  assert.deepEqual(requests, [undefined])
+
+  const fresh = Component({ ...props, payment: { ...pendingSaleLink, id: 'payment-2', sourceSummary: changedSource } })
+  assert.equal(getByTestId(fresh, 'payos-source-mismatch-alert'), undefined)
+  assert.equal(getByTestId(fresh, 'payos-checkout-link').props.href, checkout)
+})
+
 test('cashier can retry a pending payment without a checkout link, with button loading only while generation is in flight', () => {
   const { Component } = loadComponent('features/pos/components/PosPaymentPanel.tsx', 'PosPaymentPanel')
   const responses = []

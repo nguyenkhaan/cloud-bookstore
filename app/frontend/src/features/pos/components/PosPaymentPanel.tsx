@@ -23,11 +23,12 @@ interface PosPaymentPanelProps {
   onComplete: () => void
   payment?: PaymentDetail
   currentSale?: SalePaymentSource
+  staleLinkNotice?: boolean
   onCreatePayOsLink?: (forceRegenerate?: boolean) => void
   returnState?: 'return' | 'cancel' | null
 }
 
-export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCashReceivedChange, loading = false, title = 'Thanh toán', subtitle, actionLabel = 'Xác nhận thanh toán', disabled = false, disabledReason, onMethodChange, onComplete, payment, currentSale, onCreatePayOsLink, returnState }: PosPaymentPanelProps) {
+export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCashReceivedChange, loading = false, title = 'Thanh toán', subtitle, actionLabel = 'Xác nhận thanh toán', disabled = false, disabledReason, onMethodChange, onComplete, payment, currentSale, staleLinkNotice = false, onCreatePayOsLink, returnState }: PosPaymentPanelProps) {
   const change = Math.max(0, cashReceived - total)
   const isSuccess = method === 'payos' && payment ? payment.status === 'SUCCEEDED' : status === 'success'
   const [now, setNow] = useState(() => Date.now())
@@ -36,6 +37,7 @@ export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCas
     return () => window.clearInterval(interval)
   }, [])
   const { checkoutUrl, expired, secondsLeft, statusLabel, canCreateLink, sourceMismatch } = getPayOsDisplay(payment, now, currentSale)
+  const showCartChange = staleLinkNotice || sourceMismatch
   const radioClass = (option: PaymentMethod) => `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${method === option ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}`
 
   return (
@@ -95,11 +97,12 @@ export function PosPaymentPanel({ total, method, status, cashReceived = 0, onCas
       ) : (
         <div className="space-y-3 text-center">
           {returnState && <div data-testid="payos-return-notice" role="status" className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-800">{payOsReturnNotice(returnState)}</div>}
-          {checkoutUrl && <a data-testid="payos-checkout-link" href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Mở trang thanh toán PayOS</a>}
-          {payment && <div data-testid="payment-status-badge" role={sourceMismatch ? 'alert' : 'status'} className={`text-xs font-semibold ${sourceMismatch ? 'text-amber-800' : 'text-indigo-700'}`}>{sourceMismatch ? sourceMismatchMessage : statusLabel}</div>}
-          {!isSuccess && secondsLeft !== null && <p className="text-xs text-slate-500">Thời gian còn lại {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</p>}
+          {showCartChange && <div data-testid="payos-source-mismatch-alert" role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{sourceMismatchMessage}</div>}
+          {checkoutUrl && !showCartChange && <a data-testid="payos-checkout-link" href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Mở trang thanh toán PayOS</a>}
+          {payment && <div data-testid="payment-status-badge" role="status" className="text-xs font-semibold text-indigo-700">{statusLabel}</div>}
+          {!isSuccess && !showCartChange && secondsLeft !== null && <p className="text-xs text-slate-500">Thời gian còn lại {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</p>}
           {payment?.status === 'SUCCEEDED' && payment.bankReference && <p className="text-xs text-slate-600">Mã giao dịch ngân hàng: {payment.bankReference}</p>}
-          {!isSuccess && onCreatePayOsLink && canCreateLink && (expired && !sourceMismatch
+          {!isSuccess && onCreatePayOsLink && canCreateLink && (expired && !showCartChange
             ? <Button type="button" data-testid="regenerate-payos-link-btn" fullWidth disabled={disabled || loading} loading={loading} onClick={() => onCreatePayOsLink(true)}>Tạo lại link PayOS</Button>
             : <Button type="button" data-testid="create-payos-link-btn" fullWidth disabled={disabled || loading} loading={loading} onClick={() => onCreatePayOsLink()}>Tạo link PayOS</Button>)}
           {payment && <a data-testid="open-customer-display-link" className="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 underline" href={customerDisplayUrl(payment.id)} target="_blank" rel="noopener noreferrer" onClick={() => publishPaymentSelection(payment.id)}>Màn hình khách hàng</a>}

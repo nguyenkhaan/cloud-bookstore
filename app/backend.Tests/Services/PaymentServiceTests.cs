@@ -93,6 +93,7 @@ internal sealed class FixturePayOsClient : IPayOsClient
     internal bool FailCancellation { get; set; }
     internal bool FailCreation { get; set; }
     internal bool ReturnInvalidLink { get; set; }
+    internal Action? AfterLinkCreated { get; set; }
 
     public Task<PayOsCreatePaymentLinkOutput> CreatePaymentLinkAsync(PayOsCredentials credentials,
         PayOsCreatePaymentLinkInput request, CancellationToken ct = default)
@@ -101,6 +102,7 @@ internal sealed class FixturePayOsClient : IPayOsClient
         if (FailCreation) throw new ServiceUnavailableException("Fixture gateway unavailable.", new InvalidOperationException());
         var linkId = $"link-{request.OrderCode}";
         ActiveLinks.Add(linkId);
+        AfterLinkCreated?.Invoke();
         return Task.FromResult(new PayOsCreatePaymentLinkOutput(request.OrderCode, linkId,
             ReturnInvalidLink ? "mailto:checkout@example.test" : $"https://checkout.example/{request.OrderCode}", "PENDING"));
     }
@@ -108,6 +110,7 @@ internal sealed class FixturePayOsClient : IPayOsClient
     public Task<bool> CancelPaymentLinkAsync(PayOsCredentials credentials, string paymentLinkIdOrOrderCode,
         string? cancellationReason = null, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         CancelRequests.Add(paymentLinkIdOrOrderCode);
         return Task.FromResult(!FailCancellation && ActiveLinks.Remove(paymentLinkIdOrOrderCode));
     }
@@ -130,6 +133,37 @@ public sealed class PaymentServiceTests
     [PaymentsPostgresFact]
     public Task Failed_rotation_persists_expired_retry_state_in_postgres() =>
         PaymentsPostgres.WithDatabaseAsync(async db => await AssertFailedRotationAsync(await PaymentFixture.CreateAsync(db), false));
+
+    [PaymentsPostgresFact]
+    public Task Cancelled_finalization_retires_both_remote_links_and_allows_normal_retry() =>
+        PaymentsPostgres.WithDatabaseAsync(async db =>
+        {
+            var fixture = await PaymentFixture.CreateAsync(db);
+            var original = await fixture.PendingAsync();
+            using var request = new CancellationTokenSource();
+            fixture.Gateway.AfterLinkCreated = request.Cancel;
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                fixture.Payments.CreatePayOsLinkAsync(original.Id, new(true), request.Token));
+
+            fixture.Gateway.AfterLinkCreated = null;
+            Assert.Equal(2, fixture.Gateway.CreateRequests.Count);
+            var untrackedLinkId = $"link-{fixture.Gateway.CreateRequests[1].OrderCode}";
+            Assert.Equal(new[] { original.PayOsPaymentLinkId, untrackedLinkId }, fixture.Gateway.CancelRequests);
+            Assert.Empty(fixture.Gateway.ActiveLinks);
+            var expired = await db.Payments.AsNoTracking().SingleAsync(payment => payment.Id == original.Id);
+            Assert.Equal(PaymentStatus.EXPIRED, expired.Status);
+            Assert.Null(expired.PayOsOrderCode);
+            Assert.Null(expired.PayOsPaymentLinkId);
+            Assert.Null(expired.CheckoutUrl);
+            Assert.Null(expired.PayOsExpiresAt);
+
+            var fresh = await fixture.Payments.CreatePayOsLinkAsync(original.Id, new());
+            Assert.Equal(PaymentStatus.PENDING, fresh.Status);
+            Assert.NotEqual(original.CheckoutUrl, fresh.CheckoutUrl);
+            Assert.NotEqual(untrackedLinkId, fresh.PayOsPaymentLinkId);
+            Assert.Equal(fresh.PayOsPaymentLinkId, Assert.Single(fixture.Gateway.ActiveLinks));
+        });
 
     private static async Task AssertFailedRotationAsync(PaymentFixture fixture, bool invalidLink)
     {

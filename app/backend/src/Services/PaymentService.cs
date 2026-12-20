@@ -158,75 +158,120 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
 
     public async Task<PayOsLinkResponse> CreatePayOsLinkAsync(Guid id, CreatePayOsLinkRequest request, CancellationToken ct = default)
     {
-        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
-        var source = await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct)
-            ?? throw new NotFoundException($"Không tìm thấy giao dịch '{id}'.");
-        if (source.SaleInvoiceId is not Guid invoiceId || source.PaymentType != PaymentType.SALE)
-            throw new BadRequestException("PayOS chỉ hỗ trợ hóa đơn bán.");
-        var invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, ct);
-        if (invoice?.Status != SaleInvoiceStatus.DRAFT) throw new ConflictException("Chứng từ không còn ở trạng thái có thể thanh toán.");
-        var payment = await LockPaymentAsync(id, ct);
-        if (payment.Amount != invoice.TotalPayable)
-            throw new ConflictException("Tổng hóa đơn đã thay đổi, vui lòng tạo giao dịch thanh toán mới.");
-        if (payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN)
-            throw new BadRequestException("PayOS chỉ dùng cho giao dịch chuyển khoản tiền vào.");
-        if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED))
-            throw new ConflictException("Không thể tạo link cho giao dịch đã hoàn tất hoặc đã hủy.");
-        if (payment.Amount <= 0) throw new BadRequestException("Số tiền PayOS phải lớn hơn không.");
+        if (!db.Database.IsRelational()) return await CreatePayOsLinkLockedAsync(id, request, ct);
 
-        var config = await settings.GetPayOsConfigInternalAsync(ct);
-        var credentials = GetPayOsCredentials(config) ?? throw PayOsUnavailable("Cấu hình PayOS chưa sẵn sàng.");
-        var returnUrl = BuildPayOsRedirectUrl(request.ReturnUrl, config.ReturnUrl, id, "return");
-        var cancelUrl = BuildPayOsRedirectUrl(request.CancelUrl, config.CancelUrl, id, "cancel");
-        var now = clock.GetUtcNow();
-        if (!request.ForceRegenerate && payment.Status == PaymentStatus.PENDING && payment.PayOsExpiresAt > now.UtcDateTime &&
-            payment.PayOsOrderCode.HasValue && payment.PayOsPaymentLinkId is not null && payment.CheckoutUrl is not null)
-            return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
-
-        long orderCode;
-        do
-        {
-            orderCode = Random.Shared.NextInt64(1, MaxSafeOrderCode + 1);
-            await LockEventKeyAsync($"payos-order:{orderCode}", ct);
-        } while (await db.Payments.AnyAsync(item => item.PayOsOrderCode == orderCode, ct));
-
-        var expiry = now.AddMinutes(config.ExpireMinutes).ToUnixTimeSeconds();
-        var description = FormattableString.Invariant($"CB{orderCode % 10_000_000:D7}");
-        var previousLinkCancelled = payment.PayOsPaymentLinkId is { } previousLinkId &&
-            await TryCancelPayOsLinkAsync(payOsClient, credentials, previousLinkId, "Thay thế link thanh toán", ct);
-
-        PayOsCreatePaymentLinkOutput link;
+        // Keep competing link requests out until recovery has committed in its fresh transaction.
+        var lockKey = $"payos-rotation:{id:N}";
+        await db.Database.OpenConnectionAsync(ct);
         try
         {
-            link = await payOsClient.CreatePaymentLinkAsync(credentials,
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({lockKey}, 0))", ct);
+            return await CreatePayOsLinkLockedAsync(id, request, ct);
+        }
+        finally
+        {
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({lockKey}, 0))", CancellationToken.None);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }
+    }
+
+    private async Task<PayOsLinkResponse> CreatePayOsLinkLockedAsync(Guid id, CreatePayOsLinkRequest request, CancellationToken ct)
+    {
+        Guid invoiceId = default;
+        PayOsCredentials? credentials = null;
+        string? cancelledOldLinkId = null;
+        string? createdReplacementLinkId = null;
+        try
+        {
+            await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
+            var source = await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct)
+                ?? throw new NotFoundException($"Không tìm thấy giao dịch '{id}'.");
+            if (source.SaleInvoiceId is not Guid saleInvoiceId || source.PaymentType != PaymentType.SALE)
+                throw new BadRequestException("PayOS chỉ hỗ trợ hóa đơn bán.");
+            invoiceId = saleInvoiceId;
+            var invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, ct);
+            if (invoice?.Status != SaleInvoiceStatus.DRAFT) throw new ConflictException("Chứng từ không còn ở trạng thái có thể thanh toán.");
+            var payment = await LockPaymentAsync(id, ct);
+            if (payment.Amount != invoice.TotalPayable)
+                throw new ConflictException("Tổng hóa đơn đã thay đổi, vui lòng tạo giao dịch thanh toán mới.");
+            if (payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN)
+                throw new BadRequestException("PayOS chỉ dùng cho giao dịch chuyển khoản tiền vào.");
+            if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED))
+                throw new ConflictException("Không thể tạo link cho giao dịch đã hoàn tất hoặc đã hủy.");
+            if (payment.Amount <= 0) throw new BadRequestException("Số tiền PayOS phải lớn hơn không.");
+
+            var config = await settings.GetPayOsConfigInternalAsync(ct);
+            credentials = GetPayOsCredentials(config) ?? throw PayOsUnavailable("Cấu hình PayOS chưa sẵn sàng.");
+            var returnUrl = BuildPayOsRedirectUrl(request.ReturnUrl, config.ReturnUrl, id, "return");
+            var cancelUrl = BuildPayOsRedirectUrl(request.CancelUrl, config.CancelUrl, id, "cancel");
+            var now = clock.GetUtcNow();
+            if (!request.ForceRegenerate && payment.Status == PaymentStatus.PENDING && payment.PayOsExpiresAt > now.UtcDateTime &&
+                payment.PayOsOrderCode.HasValue && payment.PayOsPaymentLinkId is not null && payment.CheckoutUrl is not null)
+                return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
+
+            long orderCode;
+            do
+            {
+                orderCode = Random.Shared.NextInt64(1, MaxSafeOrderCode + 1);
+                await LockEventKeyAsync($"payos-order:{orderCode}", ct);
+            } while (await db.Payments.AnyAsync(item => item.PayOsOrderCode == orderCode, ct));
+
+            var expiry = now.AddMinutes(config.ExpireMinutes).ToUnixTimeSeconds();
+            var description = FormattableString.Invariant($"CB{orderCode % 10_000_000:D7}");
+            if (payment.PayOsPaymentLinkId is { } previousLinkId &&
+                await TryCancelPayOsLinkAsync(payOsClient, credentials, previousLinkId, "Thay thế link thanh toán", ct))
+                cancelledOldLinkId = previousLinkId;
+
+            var link = await payOsClient.CreatePaymentLinkAsync(credentials,
                 new(orderCode, payment.Amount, description, returnUrl, cancelUrl, expiry), ct);
             if (link.OrderCode != orderCode || string.IsNullOrWhiteSpace(link.PaymentLinkId) || link.PaymentLinkId.Length > 120 ||
                 !IsHttpUrl(link.CheckoutUrl, out _) || link.CheckoutUrl.Length > 2048)
                 throw PayOsUnavailable("PayOS trả về link thanh toán không hợp lệ.");
+            createdReplacementLinkId = link.PaymentLinkId;
+
+            payment.PayOsOrderCode = orderCode;
+            payment.PayOsPaymentLinkId = link.PaymentLinkId;
+            payment.CheckoutUrl = link.CheckoutUrl;
+            payment.PayOsExpiresAt = DateTimeOffset.FromUnixTimeSeconds(expiry).UtcDateTime;
+            payment.Status = PaymentStatus.PENDING;
+            await db.SaveChangesAsync(ct);
+            await AddAuditAsync("PAYMENT_PAYOS_LINK_CREATED", payment.Id,
+                new { payment.PaymentNo, payment.Amount, payment.PayOsOrderCode, payment.PayOsPaymentLinkId }, "Tạo link PayOS", ResolveActorId(), ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+            return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
         }
-        catch (Exception exception) when (previousLinkCancelled && exception is (ServiceUnavailableException or OperationCanceledException))
+        catch when (credentials is not null && (cancelledOldLinkId is not null || createdReplacementLinkId is not null))
         {
-            payment.Status = PaymentStatus.EXPIRED;
-            payment.PayOsOrderCode = null;
-            payment.PayOsPaymentLinkId = null;
-            payment.CheckoutUrl = null;
-            payment.PayOsExpiresAt = null;
-            using var repairTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await db.SaveChangesAsync(repairTimeout.Token);
-            if (transaction is not null) await transaction.CommitAsync(repairTimeout.Token);
+            if (createdReplacementLinkId is not null)
+                await TryCancelPayOsLinkAsync(payOsClient, credentials, createdReplacementLinkId, "Không thể lưu link thanh toán", CancellationToken.None);
+            await RetireFailedPayOsRotationAsync(invoiceId, id, cancelledOldLinkId, createdReplacementLinkId);
             throw;
         }
+    }
 
-        payment.PayOsOrderCode = orderCode;
-        payment.PayOsPaymentLinkId = link.PaymentLinkId;
-        payment.CheckoutUrl = link.CheckoutUrl;
-        payment.PayOsExpiresAt = DateTimeOffset.FromUnixTimeSeconds(expiry).UtcDateTime;
-        payment.Status = PaymentStatus.PENDING;
-        await db.SaveChangesAsync(ct);
-        await AddAuditAsync("PAYMENT_PAYOS_LINK_CREATED", payment.Id,
-            new { payment.PaymentNo, payment.Amount, payment.PayOsOrderCode, payment.PayOsPaymentLinkId }, "Tạo link PayOS", ResolveActorId(), ct);
-        if (transaction is not null) await transaction.CommitAsync(ct);
-        return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
+    private async Task RetireFailedPayOsRotationAsync(Guid invoiceId, Guid paymentId, string? cancelledOldLinkId, string? replacementLinkId)
+    {
+        db.ChangeTracker.Clear();
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, CancellationToken.None);
+        await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, CancellationToken.None);
+        var payment = await LockPaymentAsync(paymentId, CancellationToken.None);
+        if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED) ||
+            payment.PayOsPaymentLinkId is not { } linkId || (linkId != cancelledOldLinkId && linkId != replacementLinkId))
+            return;
+
+        payment.Status = PaymentStatus.EXPIRED;
+        payment.PayOsOrderCode = null;
+        payment.PayOsPaymentLinkId = null;
+        payment.CheckoutUrl = null;
+        payment.PayOsExpiresAt = null;
+        await db.SaveChangesAsync(CancellationToken.None);
+        if (transaction is not null) await transaction.CommitAsync(CancellationToken.None);
     }
 
     public async Task<PaymentWebhookAckResponse> ProcessPayOsWebhookAsync(PayOsWebhookDataInput input, CancellationToken ct = default)

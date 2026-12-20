@@ -86,6 +86,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => returnedPaymentId ? 'payos' : 'cash')
   const [cashReceived, setCashReceived] = useState<number>(0)
   const [activePaymentId, setActivePaymentId] = useState<string | null>(returnedPaymentId)
+  const [staleLinkNotice, setStaleLinkNotice] = useState<string | null>(null)
   const [panelError, setPanelError] = useState<string | null>(null)
   const [needsOpenShift, setNeedsOpenShift] = useState(false)
   const [quotePreview, setQuotePreview] = useState<SaleQuote | null>(null)
@@ -137,6 +138,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setCustomerSearch('')
     setCashReceived(0)
     setActivePaymentId(null)
+    setStaleLinkNotice(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -151,6 +153,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setPaymentMethod('cash')
     setCashReceived(0)
     setActivePaymentId(null)
+    setStaleLinkNotice(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -222,6 +225,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         customerId: customerId ?? pendingCustomer?.id ?? null,
       })
       setActiveSaleId(created.id)
+      setStaleLinkNotice(null)
       setQuotePreview(null)
       idempotencyKeyRef.current = createIdempotencyKey()
       return created
@@ -239,6 +243,10 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     idempotencyKeyRef.current = createIdempotencyKey()
     publishDraftChange(invoiceId, activePaymentId)
     if (!activePaymentId) return
+    if (paymentQuery.data?.saleInvoiceId === invoiceId &&
+      (paymentQuery.data.status === 'PENDING' || paymentQuery.data.status === 'EXPIRED')) {
+      setStaleLinkNotice(invoiceId)
+    }
     retireCachedDraftPayment(queryClient, activePaymentId)
     setActiveSaleId(invoiceId)
     setActivePaymentId(null)
@@ -346,6 +354,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setCancelError(undefined)
     try {
       await cancelSaleMutation.mutateAsync({ id: invoice.id, reason: cancelReason })
+      setStaleLinkNotice(null)
       setIsCancelDialogOpen(false)
       setCancelReason('')
       setQuotePreview(null)
@@ -368,6 +377,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
           cashReceived,
         },
       })
+      setStaleLinkNotice(null)
       setQuotePreview(null)
       notify.success(`Đã hoàn tất hóa đơn ${completed.invoiceNo ?? ''}.`)
     } catch (error) {
@@ -401,6 +411,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         setActivePaymentId(paymentId)
       }
       const link = await createPayOsLinkMutation.mutateAsync({ id: paymentId, forceRegenerate })
+      setStaleLinkNotice(null)
       publishPaymentSelection(link.paymentId)
     } catch (error) {
       const message = toErrorMessage(error, 'Không thể tạo link PayOS.')
@@ -771,6 +782,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             status={paymentStatus}
             payment={paymentQuery.data}
             currentSale={currentSale}
+            staleLinkNotice={invoice?.status === 'DRAFT' && staleLinkNotice === invoice.id}
             cashReceived={displayedCashReceived}
             onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
             loading={completeSaleMutation.isPending || createPaymentMutation.isPending || createPayOsLinkMutation.isPending}
