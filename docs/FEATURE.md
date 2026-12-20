@@ -122,8 +122,8 @@
 | ID | Trạng thái | Chức năng |
 | --- | --- | --- |
 | PAY-001 | Required | Thu/chi tiền mặt và liên kết giao dịch với chứng từ nguồn. |
-| PAY-002 | Required | Sinh VietQR theo số tiền và mã tham chiếu của từng yêu cầu thanh toán. |
-| PAY-003 | Open policy | Xác thực webhook ngân hàng và đối chiếu tham chiếu, số tiền, tài khoản nhận. |
+| PAY-002 | Required | Tạo link PayOS Hosted Checkout theo số tiền, mã đơn duy nhất và thời hạn thanh toán. |
+| PAY-003 | Required | Xác thực webhook PayOS và đối chiếu mã đơn, mã link và số tiền; không tự xác nhận khi chuyển hướng về. |
 | PAY-004 | Required | Xử lý webhook idempotent; không tạo thanh toán trùng. |
 | PAY-005 | Required | Đưa tiền thiếu/thừa, sai nội dung hoặc đến muộn vào danh sách đối soát. |
 | PAY-006 | Required | API ngân hàng chỉ xác nhận tiền vào; khoản chuyển ra thực hiện bên ngoài. |
@@ -155,7 +155,7 @@
 | NOTIFY-003 | Required | Lưu kênh, mẫu/nội dung, chứng từ, trạng thái, lỗi và số lần thử. |
 | NOTIFY-004 | Open policy | Gửi lại tự động hoặc thủ công khi Zalo/email thất bại. |
 | NOTIFY-005 | Required | Lỗi thông báo không rollback giao dịch nghiệp vụ đã hoàn tất. |
-| INTEGRATION-001 | Required | Tích hợp thật VietQR/webhook ngân hàng trong MVP. |
+| INTEGRATION-001 | Required | Tích hợp thật PayOS Hosted Checkout và webhook PayOS trong MVP. |
 | INTEGRATION-002 | Required | Tích hợp thật Zalo trong MVP. |
 | INTEGRATION-003 | Required | Tích hợp thật Google Books/Open Library trong MVP. |
 | INTEGRATION-004 | Required | Có fallback: tiền mặt, nhập sách thủ công và gửi lại thông báo. |

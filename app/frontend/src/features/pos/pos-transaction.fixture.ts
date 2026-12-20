@@ -1,6 +1,5 @@
 import type {
   BookCopyFixture,
-  CustomerDisplayFixture,
   CustomerFixture,
   DamageReviewFixture,
   PosMockStates,
@@ -181,21 +180,4 @@ export const damageReviewFixture: DamageReviewFixture = {
   approvalPath: 'local-admin',
   note: 'Đồng ý mức khấu trừ, cuốn sách chuyển kho chờ xử lý',
   unresolvedPolicyLabel: 'Tỷ lệ khấu trừ cần được Admin phê duyệt trước khi quyết toán.',
-}
-
-export const customerDisplayFixture: CustomerDisplayFixture = {
-  requestCode: 'POS-20261018-042',
-  customerTier: 'Bạc',
-  lines: [
-    { title: 'Doraemon', volume: 'Tập 01', quantity: 1, lineTotal: 38000 },
-    { title: 'Conan', volume: 'Tập 10', quantity: 1, lineTotal: 42750 },
-    { title: 'Nhà giả kim', volume: 'Bản đặc biệt', quantity: 1, lineTotal: 52250 },
-  ],
-  subtotal: 140000,
-  discount: 7000,
-  total: 133000,
-  paymentStatus: 'pending',
-  expiresAt: '15:00',
-  bankLabel: 'VCB · NHÀ SÁCH MÂY · •••• 6789',
-  paymentReference: 'POS-20261018-042',
 }

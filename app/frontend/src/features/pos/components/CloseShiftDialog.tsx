@@ -8,6 +8,8 @@ type CloseShiftDialogProps = {
   onExplanationChange: (value: string) => void
   onClose: () => void
   onConfirm: () => void
+  pending?: boolean
+  error?: string
 }
 
 const formatVnd = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amount)}đ`
@@ -19,26 +21,26 @@ export function CloseShiftDialog({
   onExplanationChange,
   onClose,
   onConfirm,
+  pending = false,
+  error,
 }: CloseShiftDialogProps) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const variance = countedCash - theoreticalCash
   const requiresExplanation = variance !== 0
 
   useEffect(() => {
-    closeButtonRef.current?.focus()
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+    const dialog = dialogRef.current
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialog?.showModal()
+    return () => { dialog?.close(); trigger?.focus() }
+  }, [])
 
   return (
-    <div aria-labelledby="close-shift-title" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs" role="dialog">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+    <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="close-shift-title" onCancel={(event) => { event.preventDefault(); if (!pending) onClose() }} className="fixed m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-slate-900/40">
+      <div>
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-lg font-bold text-slate-900" id="close-shift-title">Đóng ca & bàn giao két</h2>
-          <button aria-label="Đóng hộp thoại đóng ca" className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={onClose} ref={closeButtonRef} type="button">×</button>
+          <button aria-label="Đóng hộp thoại đóng ca" disabled={pending} className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={onClose} type="button">×</button>
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
@@ -49,23 +51,25 @@ export function CloseShiftDialog({
 
         <div className="mt-5">
           {requiresExplanation && <Badge dot size="sm" variant="danger">Cần Admin xử lý chênh lệch</Badge>}
-          <label className="mt-4 block text-xs font-semibold text-slate-700" htmlFor="variance-explanation">Giải trình chênh lệch {requiresExplanation ? '*' : '(không bắt buộc)'}</label>
           <TextField
-            aria-label="Giải trình chênh lệch"
+            label={`Giải trình chênh lệch ${requiresExplanation ? '*' : '(không bắt buộc)'}`}
+            variant="outlined"
+            invalid={requiresExplanation && !explanation.trim()}
+            hint={requiresExplanation && !explanation.trim() ? 'Bắt buộc nhập khi chênh lệch khác 0đ.' : undefined}
             className="mt-2"
             id="variance-explanation"
             onChange={(event) => onExplanationChange(event.target.value)}
             placeholder="Nhập lý do và bằng chứng đối soát"
             value={explanation}
           />
-          {requiresExplanation && <p className="mt-2 text-[11px] text-rose-600">Bắt buộc nhập khi chênh lệch khác 0đ.</p>}
         </div>
 
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={onClose} variant="secondary">Hủy</Button>
-          <Button disabled={requiresExplanation && !explanation.trim()} onClick={onConfirm}>Kế toán & Gửi duyệt đóng ca</Button>
+          <Button disabled={pending} onClick={onClose} variant="secondary">Hủy</Button>
+          <Button variant={requiresExplanation ? 'danger' : 'primary'} disabled={pending || (requiresExplanation && !explanation.trim())} onClick={onConfirm}>{pending ? 'Đang đóng ca...' : requiresExplanation ? 'Gửi duyệt đóng ca' : 'Xác nhận đóng ca'}</Button>
         </div>
+        {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
       </div>
-    </div>
+    </dialog>
   )
 }

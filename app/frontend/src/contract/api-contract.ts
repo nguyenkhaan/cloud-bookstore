@@ -2880,6 +2880,571 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/cash-sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CurrentCashSessionResponse"];
+                        "application/json": components["schemas"]["CurrentCashSessionResponse"];
+                        "text/json": components["schemas"]["CurrentCashSessionResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["CashSessionStatus"];
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionListResponse"];
+                        "application/json": components["schemas"]["CashSessionListResponse"];
+                        "text/json": components["schemas"]["CashSessionListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OpenCashSessionRequest"];
+                    "text/json": components["schemas"]["OpenCashSessionRequest"];
+                    "application/*+json": components["schemas"]["OpenCashSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    direction?: string;
+                    entryType?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionEntriesResponse"];
+                        "application/json": components["schemas"]["CashSessionEntriesResponse"];
+                        "text/json": components["schemas"]["CashSessionEntriesResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CloseCashSessionRequest"];
+                    "text/json": components["schemas"]["CloseCashSessionRequest"];
+                    "application/*+json": components["schemas"]["CloseCashSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCashAdjustmentRequest"];
+                    "text/json": components["schemas"]["CreateCashAdjustmentRequest"];
+                    "application/*+json": components["schemas"]["CreateCashAdjustmentRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "application/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "text/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["CashAdjustmentStatus"];
+                    cashSessionId?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashAdjustmentListResponse"];
+                        "application/json": components["schemas"]["CashAdjustmentListResponse"];
+                        "text/json": components["schemas"]["CashAdjustmentListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/adjustments/{adjustmentId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    adjustmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CashAdjustmentDecisionRequest"];
+                    "text/json": components["schemas"]["CashAdjustmentDecisionRequest"];
+                    "application/*+json": components["schemas"]["CashAdjustmentDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "application/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "text/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/variance-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CashVarianceApprovalRequest"];
+                    "text/json": components["schemas"]["CashVarianceApprovalRequest"];
+                    "application/*+json": components["schemas"]["CashVarianceApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -7155,6 +7720,325 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePaymentRequest"];
+                    "text/json": components["schemas"]["CreatePaymentRequest"];
+                    "application/*+json": components["schemas"]["CreatePaymentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}/payos-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                    "text/json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                    "application/*+json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayOsLinkResponse"];
+                        "application/json": components["schemas"]["PayOsLinkResponse"];
+                        "text/json": components["schemas"]["PayOsLinkResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/reconciliations/{eventId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    eventId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                    "text/json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                    "application/*+json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentReconciliationItemResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationItemResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationItemResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payment-webhooks/payos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/overview": {
         parameters: {
             query?: never;
@@ -9408,6 +10292,11 @@ export interface components {
             inventoryAdjustmentPending: number;
             /** Format: int32 */
             disposalReversalPending: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            cashSessionPending: number;
         };
         /** @enum {unknown} */
         ApprovalStatus: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "COMPLETED" | "REJECTED" | "CANCELLED";
@@ -9836,6 +10725,212 @@ export interface components {
         CancelSaleRequest: {
             reason?: null | string;
         };
+        CashAdjustmentDecisionRequest: {
+            decision: null | components["schemas"]["CashAdjustmentStatus"];
+            note: string;
+        };
+        /** @enum {unknown} */
+        CashAdjustmentDirection: "IN" | "OUT";
+        CashAdjustmentListResponse: {
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+            items: components["schemas"]["CashSessionAdjustmentResponse"][];
+        };
+        /** @enum {unknown} */
+        CashAdjustmentStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+        CashDenominationCountDto: {
+            /** Format: int64 */
+            denomination: number;
+            /** Format: int32 */
+            noteCount: number;
+        };
+        CashSessionAdjustmentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            cashSessionId: string;
+            sessionCode: string;
+            adjustmentNo: string;
+            direction: components["schemas"]["CashAdjustmentDirection"];
+            /** Format: int64 */
+            amount: number;
+            reason: string;
+            status: components["schemas"]["CashAdjustmentStatus"];
+            isPostClose: boolean;
+            /** Format: uuid */
+            requestedBy: string;
+            requestedByName: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: uuid */
+            reviewedBy: null | string;
+            reviewedByName: null | string;
+            /** Format: date-time */
+            reviewedAt: null | string;
+            reviewNote: null | string;
+        };
+        CashSessionDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            sessionCode: string;
+            status: components["schemas"]["CashSessionStatus"];
+            /** Format: uuid */
+            openedBy: string;
+            openedByName: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: int64 */
+            openingBalance: number;
+            /** Format: int64 */
+            cashInTotal: number;
+            /** Format: int64 */
+            cashOutTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentInTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentOutTotal: number;
+            /** Format: int64 */
+            postCloseAdjustmentNet: number;
+            /** Format: int64 */
+            theoreticalBalance: number;
+            /** Format: int64 */
+            closingExpected: null | number;
+            /** Format: int64 */
+            closingCounted: null | number;
+            /** Format: int64 */
+            varianceAmount: null | number;
+            varianceNote: null | string;
+            /** Format: date-time */
+            varianceSubmittedAt: null | string;
+            varianceDecision: null | components["schemas"]["CashVarianceDecision"];
+            /** Format: uuid */
+            varianceApprovedBy: null | string;
+            varianceApprovedByName: null | string;
+            /** Format: date-time */
+            varianceApprovedAt: null | string;
+            varianceApprovalNote: null | string;
+            /** Format: uuid */
+            closedBy: null | string;
+            closedByName: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            pendingAdjustmentCount: number;
+            adjustments: components["schemas"]["CashSessionAdjustmentResponse"][];
+        };
+        CashSessionEntriesResponse: {
+            /** Format: uuid */
+            cashSessionId: string;
+            sessionCode: string;
+            sessionStatus: components["schemas"]["CashSessionStatus"];
+            /** Format: int64 */
+            openingBalance: number;
+            /** Format: int64 */
+            cashInTotal: number;
+            /** Format: int64 */
+            cashOutTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentNet: number;
+            /** Format: int64 */
+            postCloseAdjustmentNet: number;
+            /** Format: int64 */
+            theoreticalBalance: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+            items: components["schemas"]["CashSessionEntryResponse"][];
+        };
+        CashSessionEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            entryType: string;
+            referenceNo: string;
+            category: string;
+            direction: string;
+            /** Format: int64 */
+            amount: number;
+            status: string;
+            affectsBalance: boolean;
+            isPostClose: boolean;
+            note: null | string;
+            /** Format: uuid */
+            actorId: string;
+            actorName: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        CashSessionListResponse: {
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+            items: components["schemas"]["CashSessionSummaryResponse"][];
+        };
+        /** @enum {unknown} */
+        CashSessionStatus: "OPEN" | "PENDING_VARIANCE_APPROVAL" | "CLOSED";
+        CashSessionSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            sessionCode: string;
+            status: components["schemas"]["CashSessionStatus"];
+            /** Format: uuid */
+            openedBy: string;
+            openedByName: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: int64 */
+            openingBalance: number;
+            /** Format: int64 */
+            cashInTotal: number;
+            /** Format: int64 */
+            cashOutTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentInTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentOutTotal: number;
+            /** Format: int64 */
+            postCloseAdjustmentNet: number;
+            /** Format: int64 */
+            theoreticalBalance: number;
+            /** Format: int64 */
+            closingExpected: null | number;
+            /** Format: int64 */
+            closingCounted: null | number;
+            /** Format: int64 */
+            varianceAmount: null | number;
+            varianceNote: null | string;
+            /** Format: date-time */
+            varianceSubmittedAt: null | string;
+            varianceDecision: null | components["schemas"]["CashVarianceDecision"];
+            /** Format: uuid */
+            varianceApprovedBy: null | string;
+            varianceApprovedByName: null | string;
+            /** Format: date-time */
+            varianceApprovedAt: null | string;
+            varianceApprovalNote: null | string;
+            /** Format: uuid */
+            closedBy: null | string;
+            closedByName: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            pendingAdjustmentCount: number;
+        };
+        CashVarianceApprovalRequest: {
+            decision: null | components["schemas"]["CashVarianceDecision"];
+            note: string;
+        };
+        /** @enum {unknown} */
+        CashVarianceDecision: "APPROVED" | "REJECTED" | null;
         CashVarianceDto: {
             /** Format: uuid */
             cashSessionId: string;
@@ -9879,6 +10974,12 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        CloseCashSessionRequest: {
+            /** Format: int64 */
+            closingCounted: number;
+            varianceNote?: null | string;
+            denominations?: null | components["schemas"]["CashDenominationCountDto"][];
         };
         CloudinaryUploadResultRequest: {
             /** Format: uuid */
@@ -9972,6 +11073,13 @@ export interface components {
              * @default 1
              */
             quantity: number;
+        };
+        CreateCashAdjustmentRequest: {
+            direction: components["schemas"]["CashAdjustmentDirection"];
+            /** Format: int64 */
+            amount: number;
+            reason: string;
+            idempotencyKey?: null | string;
         };
         CreateCategoryRequest: {
             name: string;
@@ -10114,6 +11222,33 @@ export interface components {
             checkCode?: null | string;
             checkNote?: null | string;
         };
+        CreatePaymentRequest: {
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            amount: null | number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: uuid */
+            saleInvoiceId?: null | string;
+            /** Format: uuid */
+            rentalSlipId?: null | string;
+            /** Format: uuid */
+            returnId?: null | string;
+            /** Format: uuid */
+            stockReceiptId?: null | string;
+            /** Format: uuid */
+            workRecordId?: null | string;
+            note?: null | string;
+        };
+        CreatePayOsLinkRequest: {
+            /** @default false */
+            forceRegenerate: boolean;
+            returnUrl?: null | string;
+            cancelUrl?: null | string;
+        };
         CreatePayrollAdjustmentRequest: {
             /** Format: uuid */
             employeeId: string;
@@ -10199,6 +11334,11 @@ export interface components {
             /** @default true */
             isActive: boolean;
             imageUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
+        };
+        CurrentCashSessionResponse: {
+            hasActiveSession: boolean;
+            session: null | components["schemas"]["CashSessionDetailResponse"];
+            lastClosedSession: null | components["schemas"]["CashSessionSummaryResponse"];
         };
         CustomerBuybackDetailResponse: {
             /** Format: uuid */
@@ -10935,7 +12075,7 @@ export interface components {
         /** @enum {unknown} */
         HrRequestType: "SHIFT_SWAP" | "LEAVE" | "ATTENDANCE_EXPLANATION";
         IntegrationsConfigDto: {
-            vietQr: components["schemas"]["VietQrIntegrationDto"];
+            payOs: components["schemas"]["PayOsIntegrationDto"];
             zaloOa: components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata: components["schemas"]["BookMetadataIntegrationDto"];
             smtp: components["schemas"]["SmtpIntegrationDto"];
@@ -11128,6 +12268,11 @@ export interface components {
         };
         /** @enum {unknown} */
         MetadataSource: "MANUAL" | "GOOGLE_BOOKS" | "OPEN_LIBRARY" | null;
+        OpenCashSessionRequest: {
+            /** Format: int64 */
+            openingBalance: number;
+            note?: null | string;
+        };
         OverdueCustomerRowDto: {
             /** Format: uuid */
             slipId: string;
@@ -11155,9 +12300,9 @@ export interface components {
             /** Format: int32 */
             pendingReceiptCopyCount: number;
             /** Format: int32 */
-            vietQrPendingOrFailedCount: number;
+            payOsPendingOrFailedCount: number;
             /** Format: double */
-            vietQrTargetPct: number;
+            payOsTargetPct: number;
         };
         OverviewReportResponse: {
             /** Format: date */
@@ -11184,11 +12329,11 @@ export interface components {
             /** Format: int32 */
             overdueRentalSlipCount: number;
             /** Format: double */
-            vietQrSuccessRatePct: number;
+            payOsSuccessRatePct: number;
             /** Format: int32 */
-            vietQrSucceededCount: number;
+            payOsSucceededCount: number;
             /** Format: int32 */
-            vietQrTotalCount: number;
+            payOsTotalCount: number;
             /** Format: int64 */
             trendTotalAmount: number;
             trendPoints: components["schemas"]["OverviewTrendPointDto"][];
@@ -11550,10 +12695,152 @@ export interface components {
             deduction: number;
             note?: null | string;
         };
+        PaymentDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: int64 */
+            changeAmount: number;
+            /** Format: uuid */
+            cashSessionId: null | string;
+            /** Format: uuid */
+            saleInvoiceId: null | string;
+            /** Format: uuid */
+            rentalSlipId: null | string;
+            /** Format: uuid */
+            returnId: null | string;
+            /** Format: uuid */
+            stockReceiptId: null | string;
+            /** Format: uuid */
+            workRecordId: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
+            checkoutUrl: null | string;
+            /** Format: date-time */
+            payOsExpiresAt: null | string;
+            bankReference: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+            isExpired: boolean;
+            hasReconciliationIssue: boolean;
+            reconciliationReason: null | string;
+            sourceSummary: null | components["schemas"]["PaymentSourceSummaryDto"];
+        };
+        /** @enum {unknown} */
+        PaymentDirection: "IN" | "OUT";
         /** @enum {unknown} */
         PaymentMethod: "CASH" | "BANK_TRANSFER";
         /** @enum {unknown} */
+        PaymentReconciliationAction: "APPROVE_AND_SETTLE" | "MARK_RESOLVED" | "IGNORE";
+        PaymentReconciliationItemResponse: {
+            /** Format: uuid */
+            eventId: string;
+            provider: string;
+            externalEventId: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: int64 */
+            amount: number;
+            accountNo: null | string;
+            bankReference: null | string;
+            transferContent: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
+            /** Format: uuid */
+            paymentId: null | string;
+            paymentNo: null | string;
+            mismatchReason: null | string;
+            status: null | string;
+            /** Format: uuid */
+            resolvedBy: null | string;
+            /** Format: date-time */
+            resolvedAt: null | string;
+            resolutionNote: null | string;
+        };
+        PaymentReconciliationPageResponse: {
+            items: components["schemas"]["PaymentReconciliationItemResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pendingCount: number;
+        };
+        PaymentSourceLineDto: {
+            /** Format: uuid */
+            id: string;
+            copyBarcode: string;
+            titleName: string;
+            /** Format: int64 */
+            listPrice: number;
+            /** Format: double */
+            discountPct: number;
+            /** Format: int64 */
+            discountAmount: number;
+            /** Format: int64 */
+            finalPrice: number;
+        };
+        PaymentSourceSummaryDto: {
+            sourceType: components["schemas"]["PaymentType"];
+            /** Format: uuid */
+            sourceId: string;
+            sourceCode: null | string;
+            sourceStatus: string;
+            customerName: null | string;
+            customerTier: null | string;
+            /** Format: int64 */
+            subtotal: number;
+            /** Format: int64 */
+            discountTotal: number;
+            /** Format: int64 */
+            totalPayable: number;
+            lines: components["schemas"]["PaymentSourceLineDto"][];
+            /** Format: uuid */
+            customerId?: null | string;
+        };
+        /** @enum {unknown} */
         PaymentStatus: "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED";
+        /** @enum {unknown} */
+        PaymentType: "SALE" | "RENTAL_DEPOSIT" | "RETURN_CHARGE" | "DEPOSIT_REFUND" | "BUYBACK" | "PAYROLL";
+        PayOsIntegrationDto: {
+            /** Format: int16 */
+            expireMinutes: number;
+            /** @default false */
+            isConfigured: boolean;
+            /** @default  */
+            status: string;
+        };
+        PayOsLinkResponse: {
+            /** Format: uuid */
+            paymentId: string;
+            paymentNo: string;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            payOsOrderCode: number;
+            payOsPaymentLinkId: string;
+            checkoutUrl: string;
+            /** Format: date-time */
+            payOsExpiresAt: string;
+            /** Format: int16 */
+            expireMinutes: number;
+        };
         PayrollAdjustmentDto: {
             /** Format: uuid */
             id: string;
@@ -11934,6 +13221,12 @@ export interface components {
             token: string;
             newPassword: string;
         };
+        ResolvePaymentReconciliationRequest: {
+            action: components["schemas"]["PaymentReconciliationAction"];
+            reason: string;
+            /** Format: uuid */
+            targetPaymentId?: null | string;
+        };
         RespondPayslipDisputeRequest: {
             status: components["schemas"]["PayslipDisputeStatus"];
             adminResponse: string;
@@ -12116,7 +13409,9 @@ export interface components {
             cashReceived: null | number;
             /** Format: int64 */
             changeAmount: number;
-            qrReference: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
             bankReference: null | string;
             /** Format: date-time */
             createdAt: string;
@@ -12623,7 +13918,7 @@ export interface components {
             bankAccountNumber?: null | string;
         };
         UpdateIntegrationsRequest: {
-            vietQr?: null | components["schemas"]["VietQrIntegrationDto"];
+            payOs?: null | components["schemas"]["UpdatePayOsIntegrationDto"];
             zaloOa?: null | components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata?: null | components["schemas"]["BookMetadataIntegrationDto"];
             smtp?: null | components["schemas"]["SmtpIntegrationDto"];
@@ -12637,6 +13932,10 @@ export interface components {
         UpdateMembershipPolicyRequest: {
             tiers: components["schemas"]["MembershipTierItemDto"][];
             changeReason: string;
+        };
+        UpdatePayOsIntegrationDto: {
+            /** Format: int16 */
+            expireMinutes: number;
         };
         UpdateProfileRequest: {
             fullName: string;
@@ -12716,17 +14015,6 @@ export interface components {
         };
         VerifyRequest: {
             token: string;
-        };
-        VietQrIntegrationDto: {
-            bankName: string;
-            accountNo: string;
-            accountHolder: string;
-            apiKey: string;
-            checksumSecret: string;
-            /** Format: int16 */
-            expireMinutes: number;
-            webhookUrl: string;
-            status: string;
         };
         /** @enum {unknown} */
         WorkRecordPaymentStatus: "UNPAID" | "PAID";

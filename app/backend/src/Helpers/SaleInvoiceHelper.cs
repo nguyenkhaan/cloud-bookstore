@@ -301,7 +301,8 @@ public static class SaleInvoiceHelper
                 p.CashReceived.HasValue && p.CashReceived.Value > p.Amount
                     ? p.CashReceived.Value - p.Amount
                     : 0L,
-                p.QrReference,
+                p.PayOsOrderCode,
+                p.PayOsPaymentLinkId,
                 p.BankReference,
                 p.CreatedAt,
                 p.PaidAt))

@@ -1,6 +1,6 @@
 export type PosTab = 'sale' | 'rental' | 'renewal' | 'return' | 'buyback'
 
-export type PaymentMethod = 'cash' | 'vietqr'
+export type PaymentMethod = 'cash' | 'payos'
 export type PaymentStatus = 'idle' | 'pending' | 'success' | 'error'
 export type CopyAvailability = 'BOTH' | 'SALE_ONLY' | 'RENTAL_ONLY'
 export type CopyStatus = 'AVAILABLE' | 'RENTED' | 'SOLD' | 'INVENTORY_LOCKED' | 'DAMAGED'
@@ -108,26 +108,6 @@ export interface DamageReviewFixture {
   approvalPath: DamageApprovalPath
   note: string
   unresolvedPolicyLabel: string
-}
-
-export interface CustomerDisplayLine {
-  title: string
-  volume: string
-  quantity: number
-  lineTotal: number
-}
-
-export interface CustomerDisplayFixture {
-  requestCode: string
-  customerTier: MemberTier
-  lines: CustomerDisplayLine[]
-  subtotal: number
-  discount: number
-  total: number
-  paymentStatus: PaymentStatus
-  expiresAt: string
-  bankLabel: string
-  paymentReference: string
 }
 
 export interface PosMockStates {

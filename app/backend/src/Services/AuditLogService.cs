@@ -419,6 +419,14 @@ public class AuditLogService(AppDbContext dbContext, IHttpContextAccessor? httpC
                 .Where(s => ids.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, s => s.InvoiceNo ?? $"INV-{s.Id.ToString("N")[..6].ToUpperInvariant()}", cancellationToken));
 
+        await LoadAsync<CashSessionModel>(["cash_session"], async ids =>
+            await dbContext.CashSessions.AsNoTracking().Where(s => ids.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => CashSessionBalanceHelper.GetSessionCode(s.Id), cancellationToken));
+
+        await LoadAsync<CashSessionAdjustmentModel>(["cash_session_adjustment"], async ids =>
+            await dbContext.CashSessionAdjustments.AsNoTracking().Where(a => ids.Contains(a.Id))
+                .ToDictionaryAsync(a => a.Id, a => a.AdjustmentNo, cancellationToken));
+
         await LoadAsync<RentalSlipModel>(["rentalslip", "rental_slip"], async ids =>
             await dbContext.RentalSlips.AsNoTracking()
                 .Where(s => ids.Contains(s.Id))

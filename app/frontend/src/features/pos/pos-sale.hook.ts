@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listCustomers } from '@/features/customers/customers.service'
+import { cashSessionKeys } from './cash-session.hook'
 import {
   addSaleLine,
   cancelSale,
@@ -115,6 +116,7 @@ export function useCompleteSaleMutation() {
       void queryClient.invalidateQueries({ queryKey: ['book-copies'] })
       void queryClient.invalidateQueries({ queryKey: ['audit'] })
       void queryClient.invalidateQueries({ queryKey: ['reports'] })
+      void queryClient.invalidateQueries({ queryKey: cashSessionKeys.all })
     },
   })
 }
