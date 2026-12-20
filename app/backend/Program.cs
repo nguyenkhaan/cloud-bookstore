@@ -211,7 +211,7 @@ builder.Services.AddHttpClient<IPayOsClient, PayOsHttpClient>((services, client)
         client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
         client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
     })
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    .ConfigurePrimaryHttpMessageHandler(() => PayOsSocketsHandler.Create())
     .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<InventoryAdjustmentService>();
 builder.Services.AddHttpContextAccessor();

@@ -3,12 +3,23 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using backend.src.Exceptions;
 using backend.src.Helpers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace backend.src.Infrastructure.PayOs;
 
-public sealed class PayOsHttpClient(HttpClient client) : IPayOsClient
+public sealed class PayOsHttpClient : IPayOsClient
 {
     private const string PaymentRequests = "v2/payment-requests";
+    private readonly HttpClient client;
+    private readonly ILogger<PayOsHttpClient>? logger;
+
+    [ActivatorUtilitiesConstructor]
+    public PayOsHttpClient(HttpClient client, ILogger<PayOsHttpClient>? logger = null)
+    {
+        this.client = client;
+        this.logger = logger;
+    }
 
     public async Task<PayOsCreatePaymentLinkOutput> CreatePaymentLinkAsync(PayOsCredentials credentials,
         PayOsCreatePaymentLinkInput request, CancellationToken ct = default)
@@ -59,14 +70,23 @@ public sealed class PayOsHttpClient(HttpClient client) : IPayOsClient
             request.Headers.Add("x-api-key", credentials.ApiKey);
             using var response = await client.SendAsync(request, ct);
             if (method == HttpMethod.Get && response.StatusCode == HttpStatusCode.NotFound) return default;
-            if (!response.IsSuccessStatusCode) throw Unavailable();
+            if (!response.IsSuccessStatusCode)
+            {
+                logger?.LogWarning("PayOS request {Method} {Url} returned HTTP {StatusCode}.", method, url, (int)response.StatusCode);
+                throw Unavailable();
+            }
             var envelope = await response.Content.ReadFromJsonAsync<Envelope<T>>(cancellationToken: ct);
-            if (envelope?.Code != "00") throw Unavailable();
+            if (envelope?.Code != "00")
+            {
+                logger?.LogWarning("PayOS request {Method} {Url} returned error code {Code}.", method, url, envelope?.Code ?? "<null>");
+                throw Unavailable();
+            }
             return envelope.Data;
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or FormatException ||
             exception is OperationCanceledException && !ct.IsCancellationRequested)
         {
+            logger?.LogWarning(exception, "PayOS request {Method} {Url} failed due to transport or payload error.", method, url);
             throw Unavailable();
         }
     }
