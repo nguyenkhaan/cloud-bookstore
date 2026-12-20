@@ -66,7 +66,6 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
   const [changeReason, setChangeReason] = useState('Thiết lập môi trường minh họa, không sử dụng khóa sản xuất.')
 
   // Visibility toggles for masked secrets
-  const [visiblePayOsSecrets, setVisiblePayOsSecrets] = useState({ clientId: false, apiKey: false, checksumKey: false })
   const [showZaloSecret, setShowZaloSecret] = useState(false)
   const [showZaloToken, setShowZaloToken] = useState(false)
   const [showGoogleKey, setShowGoogleKey] = useState(false)
@@ -97,15 +96,17 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
       return
     }
 
+    if (section === 'payOs' && (!Number.isInteger(payOs.expireMinutes) || payOs.expireMinutes < 5 || payOs.expireMinutes > 60)) {
+      notify.error('Thời gian chờ thanh toán PayOS phải từ 5 đến 60 phút.')
+      return
+    }
+
     try {
       const saved = await updateMutation.mutateAsync({
         [section]: { payOs, zaloOa, bookMetadata, smtp }[section],
         changeReason: changeReason.trim(),
       })
-      if (section === 'payOs') {
-        setPayOs(saved.payOs)
-        setVisiblePayOsSecrets({ clientId: false, apiKey: false, checksumKey: false })
-      }
+      if (section === 'payOs') setPayOs(saved.payOs)
       if (section === 'zaloOa') setZaloOa(saved.zaloOa)
       if (section === 'bookMetadata') setBookMetadata(saved.bookMetadata)
       if (section === 'smtp') setSmtp(saved.smtp)
@@ -143,7 +144,7 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
       <div className="bg-amber-50 text-amber-800 text-xs p-3.5 rounded-xl flex items-start gap-2 border border-amber-100">
         <span className="font-bold shrink-0">ⓘ</span>
         <span>
-          Zalo OA, dữ liệu sách và SMTP hiển thị cấu hình minh họa khi chưa được thiết lập. PayOS dùng thông tin xác thực đã lưu để tạo link thanh toán.
+          Zalo OA, dữ liệu sách và SMTP hiển thị cấu hình minh họa khi chưa được thiết lập. Thông số kết nối cổng PayOS được cố định ở tầng máy chủ; chỉ cần cấu hình thời gian chờ thanh toán.
         </span>
       </div>
 
@@ -154,51 +155,29 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
             {payOsConfigured ? 'Đã cấu hình' : 'Chưa cấu hình'}
           </span>
         </div>
-        <p className="text-xs text-slate-600">Để trống thông tin xác thực nếu muốn giữ giá trị hiện tại.</p>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {([
-            { field: 'clientId', id: "payos-client-id", label: 'Client ID' },
-            { field: 'apiKey', id: "payos-api-key", label: 'API Key' },
-            { field: 'checksumKey', id: "payos-checksum-key", label: 'Checksum Key' },
-          ] as const).map(({ field, id, label }) => (
-            <div key={field} className="min-w-0 rounded-xl border border-slate-200 p-3">
-              <label htmlFor={id} className="block text-xs font-semibold text-slate-600">{label}</label>
-              <div className="flex items-center gap-2">
-                <input id={id} type={visiblePayOsSecrets[field] ? 'text' : 'password'} disabled={payOsFieldsDisabled}
-                  autoComplete="off" value={payOs[field]} onChange={(event) => setPayOs({ ...payOs, [field]: event.target.value })}
-                  className="min-h-11 w-full min-w-0 text-sm text-slate-900" />
-                <button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50"
-                  aria-label={`${visiblePayOsSecrets[field] ? 'Ẩn' : 'Hiện'} ${label}`} aria-controls={id}
-                  onClick={() => setVisiblePayOsSecrets((current) => ({ ...current, [field]: !current[field] }))}>
-                  {visiblePayOsSecrets[field] ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                </button>
-              </div>
-            </div>
-          ))}
-          <div className="rounded-xl border border-slate-200 p-3">
-            <label htmlFor="payos-expire" className="block text-xs font-semibold text-slate-600">Thời hạn link (phút)</label>
-            <input id="payos-expire" type="number" min="5" max="60" disabled={payOsFieldsDisabled} value={payOs.expireMinutes}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full max-w-sm rounded-xl border border-slate-200 p-3 focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/15">
+            <label htmlFor="payos-expire" className="block text-xs font-semibold text-slate-600">Thời gian chờ thanh toán (phút)</label>
+            <input
+              id="payos-expire"
+              type="number"
+              min="5"
+              max="60"
+              step="1"
+              disabled={payOsFieldsDisabled}
+              value={payOs.expireMinutes}
+              aria-describedby="payos-expire-hint"
               onChange={(event) => setPayOs({ ...payOs, expireMinutes: Number(event.target.value) })}
-              className="min-h-11 w-full text-sm text-slate-900" />
+              className="min-h-11 w-full text-sm text-slate-900 focus:outline-none"
+            />
+            <p id="payos-expire-hint" className="mt-1 text-xs text-slate-500">Hợp lệ từ 5 đến 60 phút.</p>
           </div>
-          {([
-            { field: 'webhookUrl', id: "payos-webhook", label: 'Webhook URL' },
-            { field: 'returnUrl', id: "payos-return-url", label: 'Return URL' },
-            { field: 'cancelUrl', id: "payos-cancel-url", label: 'Cancel URL' },
-          ] as const).map(({ field, id, label }) => (
-            <div key={field} className="min-w-0 rounded-xl border border-slate-200 p-3">
-              <label htmlFor={id} className="block text-xs font-semibold text-slate-600">{label}</label>
-              <input id={id} type="url" disabled={payOsFieldsDisabled} value={payOs[field]}
-                onChange={(event) => setPayOs({ ...payOs, [field]: event.target.value })}
-                className="min-h-11 w-full min-w-0 text-sm text-slate-900" />
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-end">
-          <button type="button" disabled={payOsFieldsDisabled} onClick={() => handleSave('payOs')}
-            className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50">
-            Lưu PayOS
-          </button>
+          <div className="flex justify-end">
+            <button type="button" disabled={payOsFieldsDisabled} onClick={() => handleSave('payOs')}
+              className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-50">
+              Lưu PayOS
+            </button>
+          </div>
         </div>
       </section>
 

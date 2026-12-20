@@ -64,11 +64,14 @@ for (const [file, hooks] of uiHooks) {
   }
 }
 
-for (const field of ['client-id', 'api-key', 'checksum-key', 'expire', 'webhook', 'return-url', 'cancel-url']) {
-  test(`PayOS settings has the agreed payos-${field} control`, () => {
-    assert.ok(read('features/settings/components/ScrSys04Integrations.tsx').includes(`"payos-${field}"`))
-  })
-}
+test('PayOS settings exposes only payment wait timeout and hides credential/URL inputs', () => {
+  const settings = read('features/settings/components/ScrSys04Integrations.tsx')
+  assert.ok(settings.includes('"payos-expire"'))
+  assert.ok(settings.includes('Thời gian chờ thanh toán (phút)'))
+  for (const field of ['client-id', 'api-key', 'checksum-key', 'webhook', 'return-url', 'cancel-url']) {
+    assert.ok(!settings.includes(`"payos-${field}"`), `Unexpected exposed PayOS setting field payos-${field}`)
+  }
+})
 
 test('frontend ships no offline VietQR SVG generator or inline QR hook', () => {
   const files = readdirSync(source, { recursive: true })
