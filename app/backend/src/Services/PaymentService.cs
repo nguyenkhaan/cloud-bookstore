@@ -206,7 +206,7 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
                 throw new ConflictException("Không thể tạo link cho giao dịch đã hoàn tất hoặc đã hủy.");
             if (payment.Amount <= 0) throw new BadRequestException("Số tiền PayOS phải lớn hơn không.");
 
-            var config = await settings.GetPayOsConfigInternalAsync(ct);
+            var config = await settings.GetPayOsRuntimeConfigAsync(ct);
             credentials = GetPayOsCredentials(config) ?? throw PayOsUnavailable("Cấu hình PayOS chưa sẵn sàng.");
             var returnUrl = BuildPayOsRedirectUrl(request.ReturnUrl, config.ReturnUrl, id, "return");
             var cancelUrl = BuildPayOsRedirectUrl(request.CancelUrl, config.CancelUrl, id, "cancel");
@@ -506,13 +506,11 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         => new(payment.Id, payment.PaymentNo, payment.Status, payment.Amount, payment.PayOsOrderCode!.Value,
             payment.PayOsPaymentLinkId!, payment.CheckoutUrl!, payment.PayOsExpiresAt!.Value, expireMinutes);
 
-    internal static PayOsCredentials? GetPayOsCredentials(PayOsIntegrationDto config)
-        => IsConfiguredPayOsCredential(config.ClientId) && IsConfiguredPayOsCredential(config.ApiKey) && IsConfiguredPayOsCredential(config.ChecksumKey)
+    internal static PayOsCredentials? GetPayOsCredentials(PayOsRuntimeConfig config)
+        => SystemSettingsService.IsConfiguredPayOsCredential(config.ClientId)
+            && SystemSettingsService.IsConfiguredPayOsCredential(config.ApiKey)
+            && SystemSettingsService.IsConfiguredPayOsCredential(config.ChecksumKey)
             ? new(config.ClientId, config.ApiKey, config.ChecksumKey) : null;
-
-    private static bool IsConfiguredPayOsCredential(string? value) =>
-        !SystemSettingsService.IsSecretPlaceholder(value) &&
-        value is not null && !value.TrimStart().StartsWith("DEMO", StringComparison.OrdinalIgnoreCase);
 
     internal static async Task<bool> TryCancelPayOsLinkAsync(IPayOsClient client, PayOsCredentials credentials,
         string linkId, string reason, CancellationToken ct)
@@ -537,9 +535,12 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
                 UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
 
         Uri? destination;
-        if (requested is not null && (!IsHttpUrl(requested, out _) || !IsAllowed(new Uri(requested))))
-            throw new BadRequestException("Địa chỉ quay về từ PayOS không được phép.");
-        if (requested is not null) destination = new Uri(requested);
+        if (requested is not null)
+        {
+            if (!IsHttpUrl(requested, out var requestedUri) || !IsAllowed(requestedUri))
+                throw new BadRequestException("Địa chỉ quay về từ PayOS không được phép.");
+            destination = requestedUri;
+        }
         else if (IsHttpUrl(configured, out var stored) && IsAllowed(stored)) destination = stored;
         else if (IsHttpUrl(origin, out var caller) && IsAllowed(caller)) destination = new Uri(caller, "/pos");
         else if (IsHttpUrl(emailFrontend, out var frontend)) destination = new Uri(frontend, "/pos");

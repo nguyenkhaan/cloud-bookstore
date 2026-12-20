@@ -12818,14 +12818,11 @@ export interface components {
         /** @enum {unknown} */
         PaymentType: "SALE" | "RENTAL_DEPOSIT" | "RETURN_CHARGE" | "DEPOSIT_REFUND" | "BUYBACK" | "PAYROLL";
         PayOsIntegrationDto: {
-            clientId: string;
-            apiKey: string;
-            checksumKey: string;
             /** Format: int16 */
             expireMinutes: number;
-            webhookUrl: string;
-            returnUrl: string;
-            cancelUrl: string;
+            /** @default false */
+            isConfigured: boolean;
+            /** @default  */
             status: string;
         };
         PayOsLinkResponse: {
@@ -13921,7 +13918,7 @@ export interface components {
             bankAccountNumber?: null | string;
         };
         UpdateIntegrationsRequest: {
-            payOs?: null | components["schemas"]["PayOsIntegrationDto"];
+            payOs?: null | components["schemas"]["UpdatePayOsIntegrationDto"];
             zaloOa?: null | components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata?: null | components["schemas"]["BookMetadataIntegrationDto"];
             smtp?: null | components["schemas"]["SmtpIntegrationDto"];
@@ -13935,6 +13932,10 @@ export interface components {
         UpdateMembershipPolicyRequest: {
             tiers: components["schemas"]["MembershipTierItemDto"][];
             changeReason: string;
+        };
+        UpdatePayOsIntegrationDto: {
+            /** Format: int16 */
+            expireMinutes: number;
         };
         UpdateProfileRequest: {
             fullName: string;

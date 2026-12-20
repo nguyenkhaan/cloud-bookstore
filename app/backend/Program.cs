@@ -204,11 +204,20 @@ builder.Services.AddOptions<PayOsOptions>().Bind(builder.Configuration.GetSectio
         uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
         "PayOS:BaseUrl must be an absolute HTTP(S) URL.")
     .Validate(options => options.TimeoutSeconds is > 0 and <= 60, "PayOS:TimeoutSeconds must be between 1 and 60.")
+    .Validate(options => string.IsNullOrWhiteSpace(options.WebhookUrl) ||
+        (Uri.TryCreate(options.WebhookUrl.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0),
+        "PayOS:WebhookUrl must be an absolute HTTP(S) URL without userinfo.")
+    .Validate(options => string.IsNullOrWhiteSpace(options.ReturnUrl) ||
+        (Uri.TryCreate(options.ReturnUrl.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0),
+        "PayOS:ReturnUrl must be an absolute HTTP(S) URL without userinfo.")
+    .Validate(options => string.IsNullOrWhiteSpace(options.CancelUrl) ||
+        (Uri.TryCreate(options.CancelUrl.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0),
+        "PayOS:CancelUrl must be an absolute HTTP(S) URL without userinfo.")
     .ValidateOnStart();
 builder.Services.AddHttpClient<IPayOsClient, PayOsHttpClient>((services, client) =>
     {
         var options = services.GetRequiredService<IOptions<PayOsOptions>>().Value;
-        client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+        client.BaseAddress = new Uri(options.BaseUrl.Trim().TrimEnd('/') + "/");
         client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
     })
     .ConfigurePrimaryHttpMessageHandler(() => PayOsSocketsHandler.Create())

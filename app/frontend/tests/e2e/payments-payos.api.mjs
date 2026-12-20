@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { createHmac, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import net from 'node:net'
 import { after, test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { client, employeeRow, expectStatus, login, request, sql, sqlLiteral, stack } from './auth-fixture.mjs'
 
 const webhook = '/api/payment-webhooks/payos'
@@ -10,10 +15,15 @@ const mock = new URL(process.env.CLOUDBOOK_PAYOS_TEST_MOCK_URL ?? stack.mockPayo
 assert.equal(mock.hostname, '127.0.0.1')
 assert.ok(Number(mock.port) >= 10000)
 const payOs = {
-  clientId: 'integration-client-fixture', apiKey: 'integration-api-fixture', checksumKey: 'integration-checksum-fixture',
-  expireMinutes: 15, webhookUrl: `${stack.beUrl}${webhook}`,
-  returnUrl: `${stack.feUrl}/pos?payosResult=return`, cancelUrl: `${stack.feUrl}/pos?payosResult=cancel`, status: 'ready',
+  clientId: process.env.CLOUDBOOK_PAYOS_CLIENT_ID ?? 'isolated-hosted-checkout-client',
+  apiKey: process.env.CLOUDBOOK_PAYOS_API_KEY ?? 'isolated-hosted-checkout-api',
+  checksumKey: process.env.CLOUDBOOK_PAYOS_CHECKSUM_KEY ?? 'isolated-hosted-checkout-checksum',
+  expireMinutes: 15,
 }
+const backendDir = fileURLToPath(new URL('../../../backend', import.meta.url))
+const backendDll = ['Release', 'Debug']
+  .map((cfg) => `${backendDir}/bin/${cfg}/net10.0/backend.dll`)
+  .find((candidate) => existsSync(candidate))
 
 const sessions = new Map()
 const openContexts = []
@@ -35,10 +45,79 @@ async function call({ context, headers }, method, path, data, status) {
 
 async function configured(context, role = 'cashier') {
   const admin = await actor(context)
-  const saved = await call(admin, 'PUT', settings, { payOs, changeReason: 'Isolated PayOS acceptance fixture' }, 200)
+  const saved = await call(admin, 'PUT', settings, { payOs: { expireMinutes: payOs.expireMinutes }, changeReason: 'Isolated PayOS acceptance fixture' }, 200)
   const body = await saved.json()
-  assert.equal(body.payOs?.checksumKey, '********', 'PayOS fixture credentials are configured and masked')
+  assert.equal(body.payOs?.isConfigured, true, 'PayOS backend config is ready')
+  assert.equal(body.payOs?.checksumKey, undefined, 'PayOS credentials must not be exposed via settings API')
   return role === 'admin' ? admin : actor(context, role)
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.unref()
+    server.on('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+async function withBackendPayOsEnv(overrides, run) {
+  assert.ok(backendDll, 'Built backend.dll not found for isolated PayOS option verification')
+  const port = await getFreePort()
+  const baseUrl = `http://127.0.0.1:${port}`
+  const feOriginLocalhost = `http://localhost:${stack.fePort}`
+  const env = {
+    ...process.env,
+    ASPNETCORE_ENVIRONMENT: 'Development',
+    ASPNETCORE_URLS: baseUrl,
+    ConnectionStrings__DefaultConnection: `Host=127.0.0.1;Port=${stack.pgPort};Database=cloud_bookstore;Username=postgres;Password=postgrespassword`,
+    UpstashRedis__RestUrl: `http://127.0.0.1:${stack.redisRestPort}`,
+    UpstashRedis__RestToken: 'verify_redis_token',
+    ApiSettings__Issuer: 'CloudianAPI',
+    ApiSettings__Audience: 'CloudianClient',
+    AppSettings__AllowedEmailDomains: '@cloud.io,@cloud.bookstore.io',
+    Jwt__AccessSecret__Key: 'verify-only-access-secret-key-at-least-32-chars',
+    Jwt__RefreshSecret__Key: 'verify-only-refresh-secret-key-at-least-32-chars',
+    Jwt__VerifyRegisterSecret__Key: 'verify-only-verify-secret-key-at-least-32-chars',
+    Jwt__ResetPasswordSecret__Key: 'verify-only-reset-secret-key-at-least-32-chars',
+    AuthCookies__RequireSecure: 'false',
+    AuthCookies__AllowedOrigins__0: stack.feUrl,
+    AuthCookies__AllowedOrigins__1: feOriginLocalhost,
+    Email__FromAddress: 'no-reply@cloud.bookstore.io',
+    Email__FromName: 'Cloud Bookstore Verify',
+    Email__SmtpHost: '127.0.0.1',
+    Email__SmtpPort: String(stack.mailpitSmtpPort),
+    Email__UseStartTls: 'false',
+    Email__FrontendBaseUrl: stack.feUrl,
+    PayOS__BaseUrl: mock.origin,
+    PayOS__ClientId: payOs.clientId,
+    PayOS__ApiKey: payOs.apiKey,
+    PayOS__ChecksumKey: payOs.checksumKey,
+    PayOS__ReturnUrl: `${stack.feUrl}/pos/customer-display`,
+    PayOS__CancelUrl: `${stack.feUrl}/pos/customer-display`,
+    ...overrides,
+  }
+  const child = spawn('dotnet', [backendDll, '--urls', baseUrl], { cwd: backendDir, env, stdio: 'ignore' })
+  try {
+    for (let i = 0; i < 40; i++) {
+      if (child.exitCode !== null) throw new Error(`Isolated backend exited with code ${child.exitCode}`)
+      try {
+        const res = await fetch(`${baseUrl}/api/health/liveness`)
+        if (res.ok) break
+      } catch {}
+      await delay(250)
+    }
+    const ready = await fetch(`${baseUrl}/api/health/readiness`)
+    assert.equal(ready.status, 200)
+    await run(baseUrl)
+  } finally {
+    child.kill('SIGTERM')
+    await delay(200)
+    if (child.exitCode === null) child.kill('SIGKILL')
+  }
 }
 
 async function cashSession(session) {
@@ -120,23 +199,36 @@ async function deliver(context, input, expected = 200) {
 const events = () => Number(sql('SELECT count(*) FROM payment_webhook_events'))
 
 test('unconfigured webhook fails closed without mutating reconciliation', async (context) => {
-  const before = events()
-  await deliver(await client(context), packet(), 503)
-  assert.equal(events(), before)
+  await withBackendPayOsEnv({ PayOS__ClientId: '', PayOS__ApiKey: '', PayOS__ChecksumKey: '' }, async (beUrl) => {
+    const anon = await request.newContext({ baseURL: beUrl, extraHTTPHeaders: { Origin: stack.feUrl } })
+    context.after(() => anon.dispose())
+    const before = events()
+    const response = await anon.post(webhook, { data: packet(), headers: { 'Content-Type': 'application/json' } })
+    expectStatus(response, 503, `POST ${webhook} unconfigured`)
+    assert.equal(events(), before)
+  })
 })
 
 test('missing PayOS credentials fail link creation without changing the pending payment', async (context) => {
-  const cashier = await actor(context, 'cashier')
-  const { path } = await pending(context, cashier)
-  await resetMock()
-  await createLink(cashier, path, {}, 503)
-  assert.deepEqual(await mockCalls(), [])
+  await withBackendPayOsEnv({ PayOS__ClientId: '', PayOS__ApiKey: '', PayOS__ChecksumKey: '' }, async (beUrl) => {
+    const ctx = await request.newContext({ baseURL: beUrl, extraHTTPHeaders: { Origin: stack.feUrl } })
+    context.after(() => ctx.dispose())
+    const cashier = await login(ctx, stack.accounts.cashier)
+    const { path } = await pending(context, cashier)
+    await resetMock()
+    await createLink(cashier, path, {}, 503)
+    assert.deepEqual(await mockCalls(), [])
+  })
 })
 
-test('settings GET, PUT, and history mask all credential values', async (context) => {
+test('settings GET, PUT, and history expose only expireMinutes and hide all PayOS credentials', async (context) => {
   const admin = await configured(context, 'admin')
   const result = await (await call(admin, 'GET', settings, undefined, 200)).json()
-  assert.deepEqual([result.payOs.clientId, result.payOs.apiKey, result.payOs.checksumKey], Array(3).fill('********'))
+  assert.equal(result.payOs.isConfigured, true)
+  assert.equal(result.payOs.expireMinutes, payOs.expireMinutes)
+  for (const field of ['clientId', 'apiKey', 'checksumKey', 'webhookUrl', 'returnUrl', 'cancelUrl']) {
+    assert.equal(result.payOs[field], undefined, `Unexpected field ${field} on payOs DTO`)
+  }
   const history = await (await call(admin, 'GET', '/api/settings/history/integrations', undefined, 200)).text()
   for (const key of ['clientId', 'apiKey', 'checksumKey']) assert.ok(!history.includes(payOs[key]))
 })
@@ -317,29 +409,28 @@ test('a same-total line replacement retires the prior checkout and reconciles it
   assert.equal((await fetch(freshLink.checkoutUrl)).status, 200)
 })
 
-for (const missing of ['clientId', 'apiKey', 'checksumKey']) {
-  test(`webhook fails closed with only ${missing} missing`, async (context) => {
+for (const [missingKey, envName] of [['clientId', 'PayOS__ClientId'], ['apiKey', 'PayOS__ApiKey'], ['checksumKey', 'PayOS__ChecksumKey']]) {
+  test(`webhook fails closed with only ${missingKey} missing`, async (context) => {
     const admin = await configured(context, 'admin')
     const { invoice, path, link } = await linked(context, admin)
     const salePath = `/api/sales/${invoice.id}`
-    const storedSetting = 'FROM system_settings WHERE "Key" = \'integrations.config_json\''
-    const original = sql(`SELECT "Description" ${storedSetting}`)
-    assert.match(original, /^dp:v1:/)
-    const setIntegrationFixture = (value) => sql(`UPDATE system_settings SET "Description" = ${sqlLiteral(value)}
-      WHERE "Key" = 'integrations.config_json'`)
-    context.after(() => setIntegrationFixture(original))
-    setIntegrationFixture(JSON.stringify({ payOs: { ...payOs, [missing]: '' } }))
-    const { payOs: partial } = await (await call(admin, 'GET', settings, undefined, 200)).json()
-    for (const field of ['clientId', 'apiKey', 'checksumKey']) {
-      assert.equal(partial[field], field === missing ? '' : '********', `${field} fixture state`)
-    }
-    const before = events()
-    const paymentBefore = await (await call(admin, 'GET', path, undefined, 200)).json()
-    const draftBefore = await (await call(admin, 'GET', salePath, undefined, 200)).json()
-    await deliver(await client(context), packet(link), 503)
-    assert.equal(events(), before)
-    assert.deepEqual(await (await call(admin, 'GET', path, undefined, 200)).json(), paymentBefore)
-    assert.deepEqual(await (await call(admin, 'GET', salePath, undefined, 200)).json(), draftBefore)
+    await withBackendPayOsEnv({ [envName]: '' }, async (beUrl) => {
+      const isoCtx = await request.newContext({ baseURL: beUrl, extraHTTPHeaders: { Origin: stack.feUrl } })
+      context.after(() => isoCtx.dispose())
+      const isoAdmin = await login(isoCtx, stack.accounts.admin)
+      const { payOs: partial } = await (await call(isoAdmin, 'GET', settings, undefined, 200)).json()
+      assert.equal(partial.isConfigured, false)
+      const before = events()
+      const paymentBefore = await (await call(isoAdmin, 'GET', path, undefined, 200)).json()
+      const draftBefore = await (await call(isoAdmin, 'GET', salePath, undefined, 200)).json()
+      const isoAnon = await request.newContext({ baseURL: beUrl, extraHTTPHeaders: { Origin: stack.feUrl } })
+      context.after(() => isoAnon.dispose())
+      const response = await isoAnon.post(webhook, { data: packet(link), headers: { 'Content-Type': 'application/json' } })
+      expectStatus(response, 503, `POST ${webhook} missing ${missingKey}`)
+      assert.equal(events(), before)
+      assert.deepEqual(await (await call(isoAdmin, 'GET', path, undefined, 200)).json(), paymentBefore)
+      assert.deepEqual(await (await call(isoAdmin, 'GET', salePath, undefined, 200)).json(), draftBefore)
+    })
   })
 }
 

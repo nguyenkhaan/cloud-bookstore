@@ -26,8 +26,7 @@ public sealed class PaymentWebhooksController(PaymentService payments, SystemSet
     public async Task<ActionResult<PaymentWebhookAckResponse>> ReceivePayOs(CancellationToken ct)
     {
         if (Request.ContentLength > MaxBodySize) return StatusCode(StatusCodes.Status413PayloadTooLarge);
-        var config = await settings.GetPayOsConfigInternalAsync(ct);
-        var credentials = PaymentService.GetPayOsCredentials(config)
+        var credentials = settings.GetPayOsCredentials()
             ?? throw new ServiceUnavailableException("Cấu hình PayOS chưa sẵn sàng.", new InvalidOperationException());
 
         using var stream = new MemoryStream();
@@ -63,11 +62,12 @@ public sealed class PaymentWebhooksController(PaymentService payments, SystemSet
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw InvalidPayload();
-            if (!root.TryGetProperty("data", out var data) ||
-                !PayOsSignatureHelper.VerifyWebhookSignature(data, ReadString(root, "signature"), checksumKey))
+            if (HasDuplicateProperties(root)) throw InvalidPayload();
+            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
                 return null;
-
-            if (HasDuplicateProperties(root) || HasDuplicateProperties(data)) throw InvalidPayload();
+            if (HasDuplicateProperties(data)) throw InvalidPayload();
+            if (!PayOsSignatureHelper.VerifyWebhookSignature(data, ReadString(root, "signature"), checksumKey))
+                return null;
             var amount = ReadNumber(data, "amount");
             var orderCode = ReadNumber(data, "orderCode");
             var linkId = ReadString(data, "paymentLinkId");

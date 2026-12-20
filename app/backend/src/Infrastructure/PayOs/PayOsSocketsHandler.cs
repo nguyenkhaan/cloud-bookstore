@@ -58,8 +58,15 @@ public static class PayOsSocketsHandler
         var v6Task = ConnectFamilyAsync(ipv6, port, raceCts.Token);
         var delayTask = Task.Delay(headStart, raceCts.Token);
 
-        var initialWinner = await Task.WhenAny(v6Task, delayTask);
-        if (initialWinner == v6Task && v6Task.IsCompletedSuccessfully)
+        await Task.WhenAny(v6Task, delayTask);
+        if (ct.IsCancellationRequested)
+        {
+            await raceCts.CancelAsync();
+            ObserveBackgroundTask(delayTask);
+            DisposeStreamIfCompleted(v6Task);
+            ct.ThrowIfCancellationRequested();
+        }
+        if (v6Task.IsCompletedSuccessfully)
         {
             await raceCts.CancelAsync();
             ObserveBackgroundTask(delayTask);
@@ -80,7 +87,7 @@ public static class PayOsSocketsHandler
         }
         else if (v6Task.IsCanceled)
         {
-            lastError = new OperationCanceledException();
+            lastError = new OperationCanceledException(ct);
         }
 
         ObserveBackgroundTask(delayTask);
@@ -103,6 +110,7 @@ public static class PayOsSocketsHandler
             lastError ??= finished.Exception?.GetBaseException() ?? new OperationCanceledException(ct);
         }
 
+        ct.ThrowIfCancellationRequested();
         ExceptionDispatchInfo.Capture(lastError ?? new SocketException((int)SocketError.NetworkUnreachable)).Throw();
         throw new InvalidOperationException("Unreachable.");
     }

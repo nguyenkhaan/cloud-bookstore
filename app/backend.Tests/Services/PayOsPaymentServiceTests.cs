@@ -4,11 +4,13 @@ using backend.src.Controllers;
 using backend.src.Data;
 using backend.src.Dto.Settings;
 using backend.src.Exceptions;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Models;
 using backend.src.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Xunit;
 
@@ -16,13 +18,20 @@ namespace backend.Tests.Services;
 
 public sealed class PayOsPaymentServiceTests
 {
-    private const string Mask = "********";
     private const string Prefix = "dp:v1:";
     private const string Setting = "integrations.config_json";
     private const string Purpose = "CloudBookstore.SystemSettings.Integrations.v1";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly string[] SecretFields = ["clientId", "apiKey", "checksumKey"];
     private static readonly string[] Secrets = ["client-fixture-49", "api-fixture-52", "checksum-fixture-68"];
+    private static readonly PayOsOptions ConfiguredOptions = new()
+    {
+        ClientId = Secrets[0],
+        ApiKey = Secrets[1],
+        ChecksumKey = Secrets[2],
+        WebhookUrl = "https://shop.example/webhook",
+        ReturnUrl = "https://shop.example/pos",
+        CancelUrl = "https://shop.example/pos"
+    };
 
     [Fact]
     public void Link_creation_replaces_the_old_payment_route_without_adding_mutation_routes()
@@ -39,20 +48,48 @@ public sealed class PayOsPaymentServiceTests
     }
 
     [PaymentsPostgresFact]
-    public async Task PayOS_settings_are_encrypted_masked_and_audited_without_plaintext()
+    public async Task PayOS_settings_only_expose_and_persist_expireMinutes_while_credentials_live_in_options()
     {
-        var request = Request(Config());
-        await WithSettingsAsync(async (db, service, protection) =>
+        var payOsResponseProps = typeof(PayOsIntegrationDto).GetProperties().Select(p => p.Name).Order().ToArray();
+        Assert.Equal(new[] { "ExpireMinutes", "IsConfigured", "Status" }, payOsResponseProps);
+        var payOsUpdateProps = typeof(UpdatePayOsIntegrationDto).GetProperties().Select(p => p.Name).Order().ToArray();
+        Assert.Equal(new[] { "ExpireMinutes" }, payOsUpdateProps);
+
+        var request = Request(30, "Increase PayOS link TTL");
+        await WithSettingsAsync(ConfiguredOptions, async (db, service, protection) =>
         {
+            var initial = await service.GetIntegrationsAsync();
+            Assert.Equal((short)15, initial.PayOs.ExpireMinutes);
+            Assert.True(initial.PayOs.IsConfigured);
+            Assert.Equal("Đã cấu hình", initial.PayOs.Status);
+
             var saved = await service.UpdateIntegrationsAsync(request, null);
-            AssertSecrets(AsJson(saved).GetProperty("payOs"), [Mask, Mask, Mask]);
-            AssertSecrets(AsJson(await service.GetIntegrationsAsync()).GetProperty("payOs"), [Mask, Mask, Mask]);
-            AssertSecrets(await UnprotectAsync(db, protection), Secrets);
+            Assert.Equal((short)30, saved.PayOs.ExpireMinutes);
+            Assert.True(saved.PayOs.IsConfigured);
+
+            var savedJson = AsJson(saved).GetProperty("payOs");
+            Assert.False(savedJson.TryGetProperty("clientId", out _));
+            Assert.False(savedJson.TryGetProperty("apiKey", out _));
+            Assert.False(savedJson.TryGetProperty("checksumKey", out _));
+            Assert.False(savedJson.TryGetProperty("webhookUrl", out _));
+            Assert.False(savedJson.TryGetProperty("returnUrl", out _));
+            Assert.False(savedJson.TryGetProperty("cancelUrl", out _));
+
+            var stored = await UnprotectAsync(db, protection);
+            Assert.Equal(30, stored.GetProperty("expireMinutes").GetInt32());
+
+            var runtime = await service.GetPayOsRuntimeConfigAsync();
+            Assert.Equal(Secrets[0], runtime.ClientId);
+            Assert.Equal(Secrets[1], runtime.ApiKey);
+            Assert.Equal(Secrets[2], runtime.ChecksumKey);
+            Assert.Equal((short)30, runtime.ExpireMinutes);
+            Assert.Equal("https://shop.example/pos", runtime.ReturnUrl);
+            Assert.Equal("https://shop.example/pos", runtime.CancelUrl);
+
             var log = await db.AuditLogs.SingleAsync();
             var changes = JsonDocument.Parse(Assert.IsType<string>(log.AfterData));
             using (changes)
-                Assert.Equal(SecretFields.Select(field => $"payOs.{field}").Order(),
-                    changes.RootElement.GetProperty("changedSecrets").EnumerateArray().Select(field => field.GetString()).Order());
+                Assert.Empty(changes.RootElement.GetProperty("changedSecrets").EnumerateArray());
             var history = Assert.Single(await service.GetHistoryAsync("integrations"));
             Assert.Equal(log.OccurredAt, history.EffectiveAt);
             foreach (var secret in Secrets)
@@ -64,43 +101,38 @@ public sealed class PayOsPaymentServiceTests
     }
 
     [PaymentsPostgresTheory]
-    [InlineData(0, "")]
-    [InlineData(0, Mask)]
-    [InlineData(1, "")]
-    [InlineData(1, Mask)]
-    [InlineData(2, "")]
-    [InlineData(2, Mask)]
-    public async Task Blank_or_masked_fields_preserve_each_stored_secret(int position, string placeholder)
+    [InlineData("clientId", "")]
+    [InlineData("clientId", "********")]
+    [InlineData("clientId", "DEMO-CLIENT")]
+    [InlineData("apiKey", "")]
+    [InlineData("apiKey", "   ")]
+    [InlineData("checksumKey", "")]
+    [InlineData("checksumKey", "DEMO-CHECKSUM")]
+    public async Task PayOS_status_is_unconfigured_when_any_backend_credential_is_missing_or_placeholder(string field, string value)
     {
-        var request = Request(Config());
-        var subsequent = Config();
-        subsequent[SecretFields[position]] = placeholder;
-        subsequent["expireMinutes"] = 30;
-        await WithSettingsAsync(async (db, service, protection) =>
+        var options = field switch
         {
-            await service.UpdateIntegrationsAsync(request, null);
-            var saved = AsJson(await service.UpdateIntegrationsAsync(Request(subsequent), null)).GetProperty("payOs");
-            Assert.Equal(30, saved.GetProperty("expireMinutes").GetInt32());
-            AssertSecrets(saved, [Mask, Mask, Mask]);
-            AssertSecrets(await UnprotectAsync(db, protection), Secrets);
+            "clientId" => new PayOsOptions { ClientId = value, ApiKey = Secrets[1], ChecksumKey = Secrets[2] },
+            "apiKey" => new PayOsOptions { ClientId = Secrets[0], ApiKey = value, ChecksumKey = Secrets[2] },
+            _ => new PayOsOptions { ClientId = Secrets[0], ApiKey = Secrets[1], ChecksumKey = value }
+        };
+        await WithSettingsAsync(options, async (_, service, _) =>
+        {
+            var integrations = await service.GetIntegrationsAsync();
+            Assert.False(integrations.PayOs.IsConfigured);
+            Assert.Equal("Chưa cấu hình", integrations.PayOs.Status);
+            Assert.Null(PaymentService.GetPayOsCredentials(await service.GetPayOsRuntimeConfigAsync()));
         });
     }
 
     [PaymentsPostgresTheory]
-    [InlineData("expireMinutes", "4")]
-    [InlineData("expireMinutes", "61")]
-    [InlineData("webhookUrl", "ftp://shop.example/webhook")]
-    [InlineData("returnUrl", "ftp://shop.example/pos")]
-    [InlineData("cancelUrl", "ftp://shop.example/pos")]
-    [InlineData("changeReason", " ")]
-    public async Task Settings_reject_each_invalid_field_without_writing(string field, string value)
+    [InlineData(4, "Valid reason")]
+    [InlineData(61, "Valid reason")]
+    [InlineData(15, " ")]
+    public async Task Settings_reject_invalid_expireMinutes_or_blank_reason_without_writing(short expireMinutes, string reason)
     {
-        var config = Config();
-        var reason = field == "changeReason" ? value : "Rotate PayOS credentials";
-        if (field == "expireMinutes") config[field] = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
-        else if (field != "changeReason") config[field] = value;
-        var request = Request(config, reason);
-        await WithSettingsAsync(async (db, service, _) =>
+        var request = Request(expireMinutes, reason);
+        await WithSettingsAsync(ConfiguredOptions, async (db, service, _) =>
         {
             await Assert.ThrowsAsync<BadRequestException>(() => service.UpdateIntegrationsAsync(request, null));
             Assert.False(await db.SystemSettings.AnyAsync(setting => setting.Key == Setting));
@@ -109,14 +141,23 @@ public sealed class PayOsPaymentServiceTests
     }
 
     [PaymentsPostgresFact]
-    public async Task Legacy_integration_json_leaves_PayOS_unconfigured_and_preserves_other_sections()
+    public async Task Legacy_integration_json_ignores_removed_PayOS_fields_and_preserves_other_sections()
     {
-        await WithSettingsAsync(async (db, service, _) =>
+        await WithSettingsAsync(null, async (db, service, _) =>
         {
             var defaults = AsJson(await service.GetIntegrationsAsync());
             var old = new Dictionary<string, object?>
             {
                 ["vietQr"] = new { bankName = "Old bank" },
+                ["payOs"] = new
+                {
+                    clientId = "legacy-client",
+                    apiKey = "legacy-api",
+                    checksumKey = "legacy-checksum",
+                    expireMinutes = 25,
+                    webhookUrl = "https://legacy.example/webhook",
+                    status = "ready"
+                },
                 ["zaloOa"] = WithField(defaults.GetProperty("zaloOa"), "appId", "legacy-app"),
                 ["bookMetadata"] = WithField(defaults.GetProperty("bookMetadata"), "openLibraryEndpoint", "https://legacy.example/catalog"),
                 ["smtp"] = WithField(defaults.GetProperty("smtp"), "host", "legacy.example")
@@ -126,7 +167,10 @@ public sealed class PayOsPaymentServiceTests
             await db.SaveChangesAsync();
 
             var result = AsJson(await service.GetIntegrationsAsync());
-            AssertSecrets(result.GetProperty("payOs"), ["", "", ""]);
+            var payOsJson = result.GetProperty("payOs");
+            Assert.Equal(25, payOsJson.GetProperty("expireMinutes").GetInt32());
+            Assert.False(payOsJson.GetProperty("isConfigured").GetBoolean());
+            Assert.False(payOsJson.TryGetProperty("clientId", out var _));
             Assert.Equal("legacy-app", result.GetProperty("zaloOa").GetProperty("appId").GetString());
             Assert.Equal("https://legacy.example/catalog", result.GetProperty("bookMetadata").GetProperty("openLibraryEndpoint").GetString());
             Assert.Equal("legacy.example", result.GetProperty("smtp").GetProperty("host").GetString());
@@ -134,18 +178,12 @@ public sealed class PayOsPaymentServiceTests
         });
     }
 
-    private static Dictionary<string, object?> Config() => new()
+    private static UpdateIntegrationsRequest Request(short expireMinutes, string reason = "Configure PayOS")
     {
-        ["clientId"] = Secrets[0], ["apiKey"] = Secrets[1], ["checksumKey"] = Secrets[2],
-        ["expireMinutes"] = 15, ["webhookUrl"] = "https://shop.example/webhook",
-        ["returnUrl"] = "https://shop.example/pos", ["cancelUrl"] = "https://shop.example/customer-display",
-        ["status"] = "ready"
-    };
-
-    private static UpdateIntegrationsRequest Request(Dictionary<string, object?> config, string reason = "Configure PayOS")
-    {
-        var request = JsonSerializer.Deserialize<UpdateIntegrationsRequest>(AsJson(new { payOs = config, changeReason = reason }), JsonOptions);
-        Assert.Contains(typeof(UpdateIntegrationsRequest).GetProperties(), property => property.Name == "PayOs" && property.PropertyType.Name == "PayOsIntegrationDto");
+        var request = JsonSerializer.Deserialize<UpdateIntegrationsRequest>(
+            AsJson(new { payOs = new { expireMinutes }, changeReason = reason }), JsonOptions);
+        Assert.Contains(typeof(UpdateIntegrationsRequest).GetProperties(),
+            property => property.Name == "PayOs" && property.PropertyType.Name == "UpdatePayOsIntegrationDto");
         return Assert.IsType<UpdateIntegrationsRequest>(request);
     }
 
@@ -158,9 +196,6 @@ public sealed class PayOsPaymentServiceTests
         return copy;
     }
 
-    private static void AssertSecrets(JsonElement section, string[] expected) =>
-        Assert.Equal(expected, SecretFields.Select(field => section.GetProperty(field).GetString()));
-
     private static async Task<JsonElement> UnprotectAsync(AppDbContext db, IDataProtectionProvider protection)
     {
         var raw = Assert.IsType<string>((await db.SystemSettings.SingleAsync(setting => setting.Key == Setting)).Description);
@@ -170,11 +205,12 @@ public sealed class PayOsPaymentServiceTests
         return decoded.RootElement.GetProperty("payOs").Clone();
     }
 
-    private static Task WithSettingsAsync(Func<AppDbContext, SystemSettingsService, IDataProtectionProvider, Task> test) =>
+    private static Task WithSettingsAsync(PayOsOptions? payOsOptions, Func<AppDbContext, SystemSettingsService, IDataProtectionProvider, Task> test) =>
         PaymentsPostgres.WithDatabaseAsync(async db =>
         {
             var protection = new EphemeralDataProtectionProvider();
-            var service = new SystemSettingsService(db, TimeProvider.System, protection, new RolePermissionService(db));
+            var service = new SystemSettingsService(db, TimeProvider.System, protection, new RolePermissionService(db),
+                payOsOptions is null ? null : Options.Create(payOsOptions));
             await test(db, service, protection);
         });
 }

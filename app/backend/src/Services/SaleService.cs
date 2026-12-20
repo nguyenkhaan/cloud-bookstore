@@ -682,8 +682,7 @@ public class SaleService(
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
-            var config = await settings.GetPayOsConfigInternalAsync(timeout.Token);
-            if (PaymentService.GetPayOsCredentials(config) is not { } credentials) return;
+            if (settings.GetPayOsCredentials() is not { } credentials) return;
             foreach (var linkId in linkIds)
                 await PaymentService.TryCancelPayOsLinkAsync(payOsClient, credentials, linkId, "Hóa đơn không còn dùng link thanh toán", timeout.Token);
         }

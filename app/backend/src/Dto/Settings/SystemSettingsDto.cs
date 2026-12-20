@@ -84,14 +84,22 @@ public sealed record SettingsHistoryItemDto(
 );
 
 public sealed record PayOsIntegrationDto(
+    short ExpireMinutes,
+    bool IsConfigured = false,
+    string Status = ""
+);
+
+public sealed record UpdatePayOsIntegrationDto(
+    short ExpireMinutes
+);
+
+internal sealed record PayOsRuntimeConfig(
     string ClientId,
     string ApiKey,
     string ChecksumKey,
     short ExpireMinutes,
-    string WebhookUrl,
     string ReturnUrl,
-    string CancelUrl,
-    string Status
+    string CancelUrl
 );
 
 public sealed record ZaloOaIntegrationDto(
@@ -134,7 +142,7 @@ public sealed record IntegrationsConfigDto(
 );
 
 public sealed record UpdateIntegrationsRequest(
-    PayOsIntegrationDto? PayOs = null,
+    UpdatePayOsIntegrationDto? PayOs = null,
     ZaloOaIntegrationDto? ZaloOa = null,
     BookMetadataIntegrationDto? BookMetadata = null,
     SmtpIntegrationDto? Smtp = null,

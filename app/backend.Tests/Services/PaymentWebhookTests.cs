@@ -4,6 +4,7 @@ using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.PaymentDto;
 using backend.src.Exceptions;
 using backend.src.Helpers;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -24,14 +25,14 @@ public sealed class PaymentWebhookTests
     [InlineData("checksumKey", "DEMO-CHECKSUM-KEY")]
     public async Task Webhook_ingress_requires_each_credential_before_processing(string field, string value)
     {
-        var full = PaymentFixture.Configuration;
-        var configuration = field switch
+        var full = PaymentFixture.DefaultPayOsOptions;
+        var payOsOptions = field switch
         {
-            "clientId" => full with { ClientId = value },
-            "apiKey" => full with { ApiKey = value },
-            _ => full with { ChecksumKey = value }
+            "clientId" => new PayOsOptions { ClientId = value, ApiKey = full.ApiKey, ChecksumKey = full.ChecksumKey, WebhookUrl = full.WebhookUrl },
+            "apiKey" => new PayOsOptions { ClientId = full.ClientId, ApiKey = value, ChecksumKey = full.ChecksumKey, WebhookUrl = full.WebhookUrl },
+            _ => new PayOsOptions { ClientId = full.ClientId, ApiKey = full.ApiKey, ChecksumKey = value, WebhookUrl = full.WebhookUrl }
         };
-        await using var fixture = await PaymentFixture.CreateAsync(configuration: configuration);
+        await using var fixture = await PaymentFixture.CreateAsync(payOsOptions: payOsOptions);
         var payment = await fixture.PendingAsync(createLink: false);
         var auditCount = await fixture.Db.AuditLogs.CountAsync();
         var data = JsonSerializer.SerializeToElement(new { orderCode = 42, amount = payment.Amount, paymentLinkId = "test-link", reference = "signed-reference", code = "00" });
@@ -46,6 +47,53 @@ public sealed class PaymentWebhookTests
         Assert.Empty(await fixture.Db.PaymentWebhookEvents.ToListAsync());
         Assert.Equal(auditCount, await fixture.Db.AuditLogs.CountAsync());
         Assert.Equal(PaymentStatus.PENDING, (await fixture.Db.Payments.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Webhook_ingress_succeeds_when_integrations_config_json_is_corrupted()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var pending = await fixture.PendingAsync();
+        var setting = await fixture.Db.SystemSettings.SingleAsync(item => item.Key == "integrations.config_json");
+        setting.Description = "dp:v1:corrupted-payload";
+        await fixture.Db.SaveChangesAsync();
+
+        var data = JsonSerializer.SerializeToElement(new
+        {
+            orderCode = pending.PayOsOrderCode!.Value,
+            amount = pending.Amount,
+            paymentLinkId = pending.PayOsPaymentLinkId,
+            reference = "DECOUPLED-REF-001",
+            code = "00"
+        });
+        var body = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            code = "00",
+            success = true,
+            data,
+            signature = PayOsSignatureHelper.ComputeWebhookDataSignature(data, PaymentFixture.Secret)
+        });
+        var context = new DefaultHttpContext();
+        context.Request.Body = new MemoryStream(body);
+        var controller = new PaymentWebhooksController(fixture.Payments, fixture.Settings) { ControllerContext = new ControllerContext { HttpContext = context } };
+
+        var action = await controller.ReceivePayOs(default);
+        var ok = Assert.IsType<OkObjectResult>(action.Result);
+        var ack = Assert.IsType<PaymentWebhookAckResponse>(ok.Value);
+        Assert.Equal("MATCHED", ack.Outcome);
+        await fixture.AssertSettledAsync(pending.Id);
+    }
+
+    [Fact]
+    public async Task Webhook_ingress_rejects_duplicate_json_properties_before_signature_verification()
+    {
+        await using var fixture = await PaymentFixture.CreateAsync();
+        var raw = """{"code":"00","success":true,"data":{"orderCode":1,"amount":100},"data":{"orderCode":2,"amount":200},"signature":"bad"}"""u8.ToArray();
+        var context = new DefaultHttpContext();
+        context.Request.Body = new MemoryStream(raw);
+        var controller = new PaymentWebhooksController(fixture.Payments, fixture.Settings) { ControllerContext = new ControllerContext { HttpContext = context } };
+
+        await Assert.ThrowsAsync<BadRequestException>(() => controller.ReceivePayOs(default));
     }
 
     [Theory]

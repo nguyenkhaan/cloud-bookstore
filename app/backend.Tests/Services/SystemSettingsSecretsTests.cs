@@ -17,11 +17,12 @@ public sealed class SystemSettingsSecretsTests
     private const string Mask = "********";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly IntegrationsConfigDto Config = new(
-        new("payos-client", "payos-api", "payos-checksum", 15, "https://example.com", "", "", "ready"),
+        new(15, false, "Chưa cấu hình"),
         new("app", "oa", "zalo-secret", "zalo-token", "payment", "due", "overdue", "deposit", "daily", "ready"),
         new("Google", "google-key", "https://openlibrary.org", "ready"),
         new("smtp.example.com", 587, "STARTTLS", "sender@example.com", "smtp-password", "ready"),
         null, null, "reason");
+    private static readonly UpdatePayOsIntegrationDto UpdatePayOs = new(15);
 
     [Fact]
     public async Task Legacy_get_masks_all_secrets_without_writing()
@@ -41,7 +42,7 @@ public sealed class SystemSettingsSecretsTests
         var provider = new EphemeralDataProtectionProvider();
         var service = CreateService(db, provider);
 
-        var result = await service.UpdateIntegrationsAsync(new(Config.PayOs, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
+        var result = await service.UpdateIntegrationsAsync(new(UpdatePayOs, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
 
         AssertMasked(result);
         AssertMasked(await CreateService(db, provider).GetIntegrationsAsync());
@@ -66,7 +67,7 @@ public sealed class SystemSettingsSecretsTests
         var provider = new EphemeralDataProtectionProvider();
         var service = CreateService(db, provider);
         var result = await service.UpdateIntegrationsAsync(new(
-            Config.PayOs with { ClientId = placeholder!, ApiKey = placeholder!, ChecksumKey = placeholder! },
+            UpdatePayOs,
             Config.ZaloOa with { SecretKey = placeholder!, AccessToken = placeholder! },
             Config.BookMetadata with { GoogleBooksApiKey = placeholder! },
             Config.Smtp with { Password = placeholder!, Host = "changed.example.com" }, "updated"), null);
@@ -129,7 +130,7 @@ public sealed class SystemSettingsSecretsTests
         var service = CreateService(db, provider);
         var defaults = await service.GetIntegrationsAsync();
         var result = await service.UpdateIntegrationsAsync(new(
-            defaults.PayOs with { ClientId = "********", ApiKey = "••••••••••••••••", ChecksumKey = "********" },
+            new(defaults.PayOs.ExpireMinutes),
             defaults.ZaloOa with { SecretKey = "••••••••••••••••", AccessToken = new string('•', 32) },
             defaults.BookMetadata with { GoogleBooksApiKey = "********" },
             defaults.Smtp with { Password = "••••••••••••••••" }, "first save"), null);
@@ -147,7 +148,7 @@ public sealed class SystemSettingsSecretsTests
         {
             await using var db = CreateDb();
             var provider = DataProtectionProvider.Create(directory, options => options.SetApplicationName("CloudBookstore"));
-            await CreateService(db, provider).UpdateIntegrationsAsync(new(Config.PayOs, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
+            await CreateService(db, provider).UpdateIntegrationsAsync(new(UpdatePayOs, Config.ZaloOa, Config.BookMetadata, Config.Smtp, "saved"), null);
 
             var restarted = DataProtectionProvider.Create(directory, options => options.SetApplicationName("CloudBookstore"));
             AssertMasked(await CreateService(db, restarted).GetIntegrationsAsync());
@@ -172,8 +173,7 @@ public sealed class SystemSettingsSecretsTests
     }
 
     private static string[] Secrets(IntegrationsConfigDto config) =>
-        [config.PayOs.ClientId, config.PayOs.ApiKey, config.PayOs.ChecksumKey, config.ZaloOa.SecretKey,
-         config.ZaloOa.AccessToken, config.BookMetadata.GoogleBooksApiKey, config.Smtp.Password];
+        [config.ZaloOa.SecretKey, config.ZaloOa.AccessToken, config.BookMetadata.GoogleBooksApiKey, config.Smtp.Password];
 
     private static void AssertMasked(IntegrationsConfigDto config)
     {

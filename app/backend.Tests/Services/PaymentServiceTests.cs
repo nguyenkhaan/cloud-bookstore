@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace backend.Tests.Services;
@@ -35,22 +36,28 @@ internal sealed class PaymentFixture : IAsyncDisposable
     internal Guid InvoiceId { get; private set; }
     internal const string ApiKey = "payment-test-api-key";
     internal const string Secret = "payment-test-signing-secret";
-    internal static readonly PayOsIntegrationDto Configuration = new("client-id", ApiKey, Secret, 15, "https://example.com/webhook", "", "", "ready");
+    internal static readonly PayOsOptions DefaultPayOsOptions = new()
+    {
+        ClientId = "client-id",
+        ApiKey = ApiKey,
+        ChecksumKey = Secret,
+        WebhookUrl = "https://example.com/webhook"
+    };
 
-    private PaymentFixture(AppDbContext db)
+    private PaymentFixture(AppDbContext db, PayOsOptions? payOsOptions = null, IConfiguration? configuration = null)
     {
         Db = db;
         (_, Clock, Ids) = SaleServiceTests.CreateFixture(Db);
         Http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Ids.EmployeeId.ToString())], "test"));
-        Settings = new(Db, Clock, new EphemeralDataProtectionProvider(), new RolePermissionService(Db));
+        Settings = new(Db, Clock, new EphemeralDataProtectionProvider(), new RolePermissionService(Db), Options.Create(payOsOptions ?? DefaultPayOsOptions));
         Sales = new(Db, new MembershipService(Db), new AuditLogService(Db), Clock, Settings, Gateway);
-        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http), Gateway, new ConfigurationBuilder().Build());
+        Payments = new(Db, Settings, Clock, Http, Sales, new(Db, Http), Gateway, configuration ?? new ConfigurationBuilder().Build());
     }
 
-    internal static async Task<PaymentFixture> CreateAsync(AppDbContext? db = null, PayOsIntegrationDto? configuration = null)
+    internal static async Task<PaymentFixture> CreateAsync(AppDbContext? db = null, PayOsOptions? payOsOptions = null, short expireMinutes = 15, IConfiguration? configuration = null)
     {
-        var fixture = new PaymentFixture(db ?? SaleServiceTests.CreateDbContext());
-        await fixture.Settings.UpdateIntegrationsAsync(new(PayOs: configuration ?? Configuration, ChangeReason: "Payment verification fixture"), null);
+        var fixture = new PaymentFixture(db ?? SaleServiceTests.CreateDbContext(), payOsOptions, configuration);
+        await fixture.Settings.UpdateIntegrationsAsync(new(PayOs: new(expireMinutes), ChangeReason: "Payment verification fixture"), null);
         var actor = new AuditLogContext(fixture.Ids.EmployeeId, null);
         var invoice = await fixture.Sales.CreateSaleAsync(new CreateSaleRequest { CustomerId = fixture.Ids.RegularCustomerId }, actor);
         fixture.InvoiceId = invoice.Id;
@@ -505,5 +512,36 @@ public sealed class PaymentServiceTests
         Assert.Null(expired.PaidAt);
         Assert.Equal("DRAFT", expired.SourceSummary!.SourceStatus);
         Assert.Equal(PaymentStatus.EXPIRED, (await fixture.Db.Payments.FindAsync(pending.Id))!.Status);
+    }
+
+    [Fact]
+    public async Task Create_payos_link_uses_configured_urls_when_allowed_and_falls_back_when_disallowed()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AuthCookies:AllowedOrigins:0"] = "https://shop.example",
+            ["Email:FrontendBaseUrl"] = "https://shop.example"
+        }).Build();
+        var allowedOptions = new PayOsOptions
+        {
+            ClientId = "client-id",
+            ApiKey = PaymentFixture.ApiKey,
+            ChecksumKey = PaymentFixture.Secret,
+            ReturnUrl = "https://shop.example/checkout/return?from=payos",
+            CancelUrl = "https://evil.example/phish"
+        };
+        await using var fixture = await PaymentFixture.CreateAsync(payOsOptions: allowedOptions, configuration: config);
+        var payment = await fixture.PendingAsync(createLink: false);
+
+        await fixture.Payments.CreatePayOsLinkAsync(payment.Id, new(), default);
+
+        var created = Assert.Single(fixture.Gateway.CreateRequests);
+        Assert.StartsWith("https://shop.example/checkout/return?", created.ReturnUrl);
+        Assert.Contains("from=payos", created.ReturnUrl);
+        Assert.Contains($"paymentId={payment.Id}", created.ReturnUrl);
+        Assert.Contains("payosResult=return", created.ReturnUrl);
+        Assert.StartsWith("https://shop.example/pos?", created.CancelUrl);
+        Assert.DoesNotContain("evil.example", created.CancelUrl);
+        Assert.Contains("payosResult=cancel", created.CancelUrl);
     }
 }

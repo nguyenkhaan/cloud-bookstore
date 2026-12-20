@@ -24,14 +24,9 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
 
   // Form states
   const [payOs, setPayOs] = useState<PayOsIntegration>({
-    clientId: '',
-    apiKey: '',
-    checksumKey: '',
     expireMinutes: 15,
-    webhookUrl: '',
-    returnUrl: '',
-    cancelUrl: '',
-    status: '',
+    isConfigured: false,
+    status: 'Chưa cấu hình',
   })
 
   const [zaloOa, setZaloOa] = useState<ZaloOaIntegration>({
@@ -102,10 +97,11 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
     }
 
     try {
-      const saved = await updateMutation.mutateAsync({
-        [section]: { payOs, zaloOa, bookMetadata, smtp }[section],
-        changeReason: changeReason.trim(),
-      })
+      const payload =
+        section === 'payOs'
+          ? { payOs: { expireMinutes: payOs.expireMinutes }, changeReason: changeReason.trim() }
+          : { [section]: { zaloOa, bookMetadata, smtp }[section], changeReason: changeReason.trim() }
+      const saved = await updateMutation.mutateAsync(payload)
       if (section === 'payOs') setPayOs(saved.payOs)
       if (section === 'zaloOa') setZaloOa(saved.zaloOa)
       if (section === 'bookMetadata') setBookMetadata(saved.bookMetadata)
@@ -135,7 +131,7 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
     )
   }
 
-  const payOsConfigured = Boolean(config?.payOs?.clientId && config.payOs.apiKey && config.payOs.checksumKey)
+  const payOsConfigured = Boolean(config?.payOs?.isConfigured)
   const payOsFieldsDisabled = !canEdit || updateMutation.isPending
 
   return (

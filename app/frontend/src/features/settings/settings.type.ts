@@ -13,6 +13,7 @@ export type RbacMatrixConfig = components['schemas']['RbacMatrixConfigDto']
 export type UpdateRbacMatrixRequest = components['schemas']['UpdateRbacMatrixRequest']
 
 export type PayOsIntegration = components['schemas']['PayOsIntegrationDto']
+export type UpdatePayOsIntegration = components['schemas']['UpdatePayOsIntegrationDto']
 export type ZaloOaIntegration = components['schemas']['ZaloOaIntegrationDto']
 export type BookMetadataIntegration = components['schemas']['BookMetadataIntegrationDto']
 export type SmtpIntegration = components['schemas']['SmtpIntegrationDto']

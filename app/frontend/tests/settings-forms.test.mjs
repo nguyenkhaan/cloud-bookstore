@@ -76,7 +76,7 @@ function mount(file, name, data, options = {}) {
 const rental = { maxExtensions: 3, extensionDaysPerTime: 8, gracePeriodHours: 1, latePenaltyRatePct: 160, damagePenalties: [], changeReason: 'Server reason' }
 const tierItems = ['REGULAR', 'SILVER', 'GOLD'].map((name, rank) => ({ name, minSpend: rank * 1000000, maxBooks: 4, maxRentalDays: 10, rentDiscountPct: 0, saleDiscountPct: 0 }))
 const tiers = { tiers: tierItems, changeReason: 'Server reason' }
-const integrations = { payOs: { expireMinutes: 15, webhookUrl: 'https://server.test/webhook' }, zaloOa: { appId: 'Server app' }, bookMetadata: { priorityService: 'Server lookup' }, smtp: { host: 'Server host' }, changeReason: 'Server reason' }
+const integrations = { payOs: { expireMinutes: 15, isConfigured: true, status: 'Đã cấu hình' }, zaloOa: { appId: 'Server app' }, bookMetadata: { priorityService: 'Server lookup' }, smtp: { host: 'Server host' }, changeReason: 'Server reason' }
 const forms = [
   ['ScrSys01RentalPolicy', rental, 'max-extensions-input', '9'],
   ['ScrSys02MembershipTiers', tiers, 'tier-change-reason', 'Draft reason'],
@@ -161,13 +161,13 @@ test('membership requires all three server tiers before allowing edits', () => {
 })
 
 test('successful integration save replaces saved plaintext secrets but retains other drafts', async () => {
-  const config = { ...integrations, payOs: { ...integrations.payOs, clientId: '********', apiKey: '********', checksumKey: '********' }, zaloOa: { ...integrations.zaloOa, secretKey: '********' }, smtp: { ...integrations.smtp, password: '********' } }
+  const config = { ...integrations, payOs: { expireMinutes: 15, isConfigured: true, status: 'Đã cấu hình' }, zaloOa: { ...integrations.zaloOa, secretKey: '********' }, smtp: { ...integrations.smtp, password: '********' } }
   const form = mount('components/ScrSys04Integrations.tsx', 'ScrSys04Integrations', config)
   for (const [id, value] of [['payos-expire', '25'], ['zalo-secret', 'new-zalo-secret'], ['smtp-pass', 'unsaved-smtp-secret']]) {
     form.input(id).props.onChange({ target: { value } }); form.render()
   }
   await form.button('Lưu PayOS').props.onClick(); form.render()
-  assert.equal(form.requests.at(-1).payOs.expireMinutes, 25)
+  assert.deepEqual(form.requests.at(-1).payOs, { expireMinutes: 25 })
   assert.equal(form.input('smtp-pass').props.value, 'unsaved-smtp-secret')
   await form.button('Lưu Zalo').props.onClick(); form.render()
   assert.equal(form.input('zalo-secret').props.value, '********')
