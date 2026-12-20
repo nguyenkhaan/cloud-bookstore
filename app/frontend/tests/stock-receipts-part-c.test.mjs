@@ -101,6 +101,7 @@ test('canPrintReceiptBarcodes only permits printing after real barcodes exist', 
 test('StockReceiptsPage removes fake debt/default lines and wires cancel, quick supplier, and edit locks', () => {
   const page = readSource('features', 'catalog', 'pages', 'StockReceiptsPage.tsx')
   const quickSupplier = readSource('features', 'catalog', 'components', 'stock-receipts', 'QuickSupplierModal.tsx')
+  const recentModal = readSource('features', 'catalog', 'components', 'stock-receipts', 'RecentStockReceiptsModal.tsx')
 
   assert.doesNotMatch(page, /defaultLines/)
   assert.doesNotMatch(page, /PAYMENT_STATUS_OPTIONS/)
@@ -109,6 +110,11 @@ test('StockReceiptsPage removes fake debt/default lines and wires cancel, quick 
   assert.match(page, /useCancelStockReceiptMutation/)
   assert.match(page, /QuickSupplierModal/)
   assert.match(quickSupplier, /useCreateSupplierMutation/)
+  assert.match(page, /RecentStockReceiptsModal/)
+  assert.match(page, /Phiếu nhập gần đây \(\{recentReceipts\.length\}\)/)
+  assert.match(page, /activeReceiptsSupplierId/)
+  assert.match(recentModal, /Chỉ NCC đang chọn/)
+  assert.match(recentModal, /Tất cả NCC/)
   assert.match(page, /ConfirmationDialog/)
   assert.match(page, /Hủy phiếu nháp/)
   assert.match(page, /disabled=\{!canEditPricing\}/)

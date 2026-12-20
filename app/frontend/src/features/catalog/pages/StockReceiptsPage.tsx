@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Printer, Search, Trash2 } from 'lucide-react'
+import { History, Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/components/common'
 import {
   BarcodeLabelsPrintModal,
@@ -28,16 +28,15 @@ import type { CopyAvailability, StockReceiptDetail } from '../catalog.type'
 import { CatalogDialog } from '../components/CatalogDialog'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { QuickSupplierModal } from '../components/stock-receipts/QuickSupplierModal'
+import { RecentStockReceiptsModal } from '../components/stock-receipts/RecentStockReceiptsModal'
 import {
   buildLineFromEdition,
   canEditReceiptDraft,
   canEditReceiptPricing,
   canPrintReceiptBarcodes,
   computeDiscountPct,
-  formatDateVi,
   formatVnd,
   mergeReceiptLines,
-  receiptStatusBadgeMeta,
   resolveReceiptStage,
   selectSeriesEditionsForRange,
   suggestRentalRate,
@@ -81,10 +80,6 @@ export default function StockReceiptsPage() {
   const seriesQuery = useSeriesQuery()
   const titlesQuery = useTitlesQuery()
   const editionsQuery = useAllEditionsQuery()
-  const receiptsQuery = useStockReceiptsQuery({
-    supplierId: supplierFilterId || undefined,
-    pageSize: 20,
-  })
 
   const createReceiptMutation = useCreateStockReceiptMutation()
   const updateReceiptMutation = useUpdateStockReceiptMutation()
@@ -109,25 +104,36 @@ export default function StockReceiptsPage() {
   const [batchUnitCost, setBatchUnitCost] = useState('25000')
 
   const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false)
+  const [isRecentReceiptsOpen, setIsRecentReceiptsOpen] = useState(() => Boolean(supplierFilterId))
+  const [showAllSuppliersInModal, setShowAllSuppliersInModal] = useState(false)
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
   const titles = useMemo(() => titlesQuery.data ?? [], [titlesQuery.data])
   const editions = useMemo(() => editionsQuery.data ?? [], [editionsQuery.data])
-  const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
-
-  const filteredSupplierLabel = useMemo(() => {
-    if (!supplierFilterId) return ''
-    const matched =
-      suppliers.find((s) => s.id === supplierFilterId) ?? filteredSupplierQuery.data
-    return matched ? `${matched.code} - ${matched.name}` : 'Nhà cung cấp đã chọn'
-  }, [filteredSupplierQuery.data, supplierFilterId, suppliers])
 
   const effectiveSupplierId =
     supplierId ||
     (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId) ? supplierFilterId : '') ||
     (suppliers[0]?.id ?? '')
+
+  const selectedModalSupplierId = supplierId || supplierFilterId || effectiveSupplierId
+  const activeReceiptsSupplierId = showAllSuppliersInModal ? undefined : (selectedModalSupplierId || undefined)
+
+  const receiptsQuery = useStockReceiptsQuery({
+    supplierId: activeReceiptsSupplierId,
+    pageSize: 20,
+  })
+  const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
+
+  const activeSupplierLabel = useMemo(() => {
+    if (!selectedModalSupplierId) return ''
+    const matched =
+      suppliers.find((s) => s.id === selectedModalSupplierId) ??
+      (filteredSupplierQuery.data?.id === selectedModalSupplierId ? filteredSupplierQuery.data : undefined)
+    return matched ? `${matched.code} - ${matched.name}` : 'Nhà cung cấp đang chọn'
+  }, [filteredSupplierQuery.data, selectedModalSupplierId, suppliers])
 
   const effectiveSelectedEditionId = selectedEditionId || (editions[0]?.id ?? '')
 
@@ -193,6 +199,13 @@ export default function StockReceiptsPage() {
     setSearchParams(next, { replace: true })
   }
 
+  const handleToggleShowAllReceipts = (showAll: boolean) => {
+    setShowAllSuppliersInModal(showAll)
+    if (showAll && supplierFilterId) {
+      handleClearSupplierFilter()
+    }
+  }
+
   const applyReceiptDetailToState = (detail: StockReceiptDetail) => {
     setActiveReceiptId(detail.id)
     setActiveReceiptCode(detail.code)
@@ -244,6 +257,7 @@ export default function StockReceiptsPage() {
     try {
       const detail = await getStockReceipt(receiptId)
       applyReceiptDetailToState(detail)
+      setIsRecentReceiptsOpen(false)
       notify.success(`Đã nạp phiếu nhập ${detail.code}.`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể tải chi tiết phiếu nhập.')
@@ -553,7 +567,11 @@ export default function StockReceiptsPage() {
               <SelectBox
                 disabled={!canEditDraft}
                 label="Nhà cung cấp *"
-                onChange={(val) => setSupplierId(val)}
+                onChange={(val) => {
+                  setSupplierId(val)
+                  setShowAllSuppliersInModal(false)
+                  if (supplierFilterId) handleClearSupplierFilter()
+                }}
                 options={supplierOptions}
                 placeholder="Chọn nhà cung cấp..."
                 searchPlaceholder="Tìm mã hoặc tên NCC..."
@@ -568,8 +586,8 @@ export default function StockReceiptsPage() {
               />
             </div>
 
-            {canEditDraft && (
-              <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {canEditDraft && (
                 <Button
                   onClick={() => setIsQuickSupplierOpen(true)}
                   type="button"
@@ -577,8 +595,28 @@ export default function StockReceiptsPage() {
                 >
                   + Tạo nhanh nhà cung cấp
                 </Button>
-              </div>
-            )}
+              )}
+              <Button
+                icon={<History className="h-4 w-4" />}
+                onClick={() => setIsRecentReceiptsOpen(true)}
+                type="button"
+                variant="outline"
+              >
+                Phiếu nhập gần đây ({recentReceipts.length})
+              </Button>
+              {supplierFilterId && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+                  Đang lọc: {activeSupplierLabel}
+                  <button
+                    className="font-bold text-indigo-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                    onClick={() => handleToggleShowAllReceipts(true)}
+                    type="button"
+                  >
+                    Bỏ lọc
+                  </button>
+                </span>
+              )}
+            </div>
           </Card>
 
           <Card bodyClassName="space-y-5" padding="lg">
@@ -889,82 +927,6 @@ export default function StockReceiptsPage() {
               </button>
             </div>
           )}
-
-          <Card className="overflow-hidden" padding="none">
-            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-900">Phiếu nhập gần đây ({recentReceipts.length})</h2>
-                {supplierFilterId && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                    Đang lọc: {filteredSupplierLabel}
-                    <button
-                      className="font-bold text-indigo-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-                      onClick={handleClearSupplierFilter}
-                      type="button"
-                    >
-                      Bỏ lọc
-                    </button>
-                  </span>
-                )}
-              </div>
-              <span className="text-[11px] text-slate-500">Nhấn vào dòng bất kỳ để xem chi tiết & mã vạch đã sinh</span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-100 text-xs">
-                <thead className="bg-slate-50 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="px-5 py-3 text-left" scope="col">Mã phiếu / NCC</th>
-                    <th className="px-4 py-3 text-left" scope="col">Ngày nhập</th>
-                    <th className="px-4 py-3 text-left" scope="col">Số lượng</th>
-                    <th className="px-4 py-3 text-left" scope="col">Giá trị</th>
-                    <th className="px-5 py-3 text-left" scope="col">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {recentReceipts.length === 0 ? (
-                    <tr>
-                      <td className="px-5 py-6 text-center text-slate-400" colSpan={5}>
-                        {supplierFilterId
-                          ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
-                          : 'Chưa có phiếu nhập kho nào.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    recentReceipts.map((rec) => {
-                      const badge = receiptStatusBadgeMeta(rec.status)
-                      return (
-                        <tr
-                          className={`cursor-pointer transition hover:bg-slate-50/70 ${
-                            activeReceiptId === rec.id ? 'bg-indigo-50/60' : ''
-                          }`}
-                          key={rec.id}
-                          onClick={() => void handleLoadReceipt(rec.id)}
-                        >
-                          <td className="px-5 py-3.5">
-                            <span className="font-mono font-bold text-slate-900 block">{rec.code}</span>
-                            <span className="text-slate-600">{rec.supplierName ?? 'Nhà cung cấp'}</span>
-                          </td>
-                          <td className="px-4 py-3.5 text-slate-500">{formatDateVi(rec.createdAt)}</td>
-                          <td className="px-4 py-3.5 text-slate-700">
-                            {rec.totalCopies} cuốn ({rec.generatedCopyCount} mã vạch)
-                          </td>
-                          <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
-                          <td className="px-5 py-3.5">
-                            <span
-                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
-                            >
-                              {badge.label}
-                            </span>
-                          </td>
-                        </tr>
-                      )
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
         </div>
 
         <Card bodyClassName="space-y-5" className="lg:sticky lg:top-20" padding="lg">
@@ -1006,6 +968,19 @@ export default function StockReceiptsPage() {
         <QuickSupplierModal
           onClose={() => setIsQuickSupplierOpen(false)}
           onCreated={(created) => setSupplierId(created.id)}
+        />
+      )}
+
+      {isRecentReceiptsOpen && (
+        <RecentStockReceiptsModal
+          activeReceiptId={activeReceiptId}
+          activeSupplierLabel={activeSupplierLabel}
+          isFilteringBySupplier={!showAllSuppliersInModal && Boolean(selectedModalSupplierId)}
+          isLoading={receiptsQuery.isLoading}
+          onClose={() => setIsRecentReceiptsOpen(false)}
+          onSelectReceipt={(receiptId) => void handleLoadReceipt(receiptId)}
+          onToggleShowAll={handleToggleShowAllReceipts}
+          receipts={recentReceipts}
         />
       )}
 
