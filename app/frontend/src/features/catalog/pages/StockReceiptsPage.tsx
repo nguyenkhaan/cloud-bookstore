@@ -8,6 +8,7 @@ import {
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
+import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import {
   useActivateStockReceiptCopiesMutation,
@@ -75,40 +76,9 @@ function formatDateVi(iso?: string | null): string {
   return d.toLocaleDateString('vi-VN')
 }
 
-function StockReceiptStepTabs({ step, onSelect }: { step: 1 | 2; onSelect: (step: 1 | 2) => void }) {
-  const tabs = [
-    { value: 1 as const, label: 'Nhà cung cấp & Danh mục nhập' },
-    { value: 2 as const, label: 'Giá bán & Sinh Barcode' },
-  ]
-
-  return (
-    <nav aria-label="Các bước lập phiếu nhập kho" className="overflow-x-auto border-b border-slate-200">
-      <div className="flex min-w-max gap-5">
-        {tabs.map((tab) => {
-          const isActive = step === tab.value
-          return (
-            <button
-              aria-current={isActive ? 'page' : undefined}
-              className={`-mb-px min-h-11 border-b-2 px-1 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 ${
-                isActive
-                  ? 'border-indigo-600 text-indigo-700'
-                  : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
-              }`}
-              key={tab.value}
-              onClick={() => onSelect(tab.value)}
-              type="button"
-            >
-              {tab.label}
-            </button>
-          )
-        })}
-      </div>
-    </nav>
-  )
-}
-
 export default function StockReceiptsPage() {
   const navigate = useNavigate()
+  const { canUpdate } = useScreenAccess('stockReceipts')
   const lineSeqRef = useRef(1)
 
   const suppliersQuery = useSuppliersQuery({ isActive: true })
@@ -124,7 +94,6 @@ export default function StockReceiptsPage() {
 
   const [activeReceiptId, setActiveReceiptId] = useState<string | null>(null)
   const [activeReceiptCode, setActiveReceiptCode] = useState<string>('PN-NHAP-MOI')
-  const [step, setStep] = useState<1 | 2>(1)
   const [supplierId, setSupplierId] = useState('')
   const [invoiceInfo, setInvoiceInfo] = useState('Hóa đơn nhập kho NCC')
   const [contactDeliverer, setContactDeliverer] = useState('')
@@ -334,7 +303,6 @@ export default function StockReceiptsPage() {
     setActiveReceiptId(null)
     setActiveReceiptCode('PN-NHAP-MOI')
     setReceiptStage('DRAFT')
-    setStep(1)
     setLines((prev) =>
       recomputeBarcodes(
         (prev ?? defaultLines).map((l) => ({
@@ -569,7 +537,6 @@ export default function StockReceiptsPage() {
 
       applyReceiptDetailToState(completed)
       setReceiptStage('BARCODE_READY')
-      setStep(2)
       notify.success(
         `Đã xác nhận phiếu ${completed.code} và sinh ${completed.generatedCopyCount} mã CopyBarcode độc bản!`,
       )
@@ -629,7 +596,7 @@ export default function StockReceiptsPage() {
             </Button>
           )}
           <Button
-            disabled={isBusy || receiptStage !== 'DRAFT'}
+            disabled={!canUpdate || isBusy || receiptStage !== 'DRAFT'}
             onClick={() => void handleSaveDraft()}
             variant="outline"
           >
@@ -637,7 +604,6 @@ export default function StockReceiptsPage() {
           </Button>
         </div>
       }
-      pageHeaderContent={<StockReceiptStepTabs onSelect={setStep} step={step} />}
       title="Lập & Quản lý Phiếu nhập kho từ NCC"
     >
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
@@ -917,11 +883,8 @@ export default function StockReceiptsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <Button onClick={() => setStep(1)} type="button" variant="outline">
-                &lt; Quay lại bước 1
-              </Button>
               <Button
-                disabled={isBusy || receiptStage !== 'DRAFT'}
+                disabled={!canUpdate || isBusy || receiptStage !== 'DRAFT'}
                 onClick={() => void handleConfirmGenerateBarcodes()}
                 type="button"
                 variant="primary"
@@ -942,7 +905,7 @@ export default function StockReceiptsPage() {
             <h2 className="text-sm font-bold text-slate-900">Hoàn tất giá bán niêm yết</h2>
             <div className="flex flex-wrap items-center gap-4">
               <Button
-                disabled={isBusy || receiptStage === 'DRAFT' || receiptStage === 'AVAILABLE'}
+                disabled={!canUpdate || isBusy || receiptStage === 'DRAFT' || receiptStage === 'AVAILABLE'}
                 onClick={() => void handleActivateAvailable()}
                 type="button"
                 variant="secondary"

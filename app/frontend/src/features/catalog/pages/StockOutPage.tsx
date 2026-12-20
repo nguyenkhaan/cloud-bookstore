@@ -6,6 +6,7 @@ import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useAllBookCopiesQuery } from '@/features/approvals/approvals.hook'
 import { useAuth } from '@/features/auth/auth.hook'
+import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useConfirmStockOutMutation,
   useCreateStockOutMutation,
@@ -28,6 +29,7 @@ import {
 export default function StockOutPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
+  const { canUpdate } = useScreenAccess('stockOut')
   const actorName = session?.user?.name ?? 'Nhân viên kho'
   const seqRef = useRef(1)
 
@@ -223,6 +225,7 @@ export default function StockOutPage() {
   }
 
   const handleSendForApproval = async () => {
+    if (!canUpdate) return
     if (!businessReason.trim()) {
       notify.error('Vui lòng nhập Lý do nghiệp vụ trước khi gửi phê duyệt.')
       return
@@ -251,6 +254,7 @@ export default function StockOutPage() {
   }
 
   const handleConfirmStockOut = async () => {
+    if (!canUpdate) return
     if (!activeSlipId) {
       notify.error('Vui lòng gửi phiếu xuất kho trước khi xác nhận xuất kho.')
       return
@@ -280,7 +284,7 @@ export default function StockOutPage() {
             </Button>
           )}
           <Button
-            disabled={approvalStage !== 'DRAFT'}
+            disabled={!canUpdate || approvalStage !== 'DRAFT'}
             onClick={() => notify.success(`Đã lưu tạm cấu hình phiếu xuất (${lines.length} cuốn).`)}
             variant="outline"
           >

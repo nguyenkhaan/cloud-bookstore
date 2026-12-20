@@ -5,7 +5,6 @@ import { ArrowUpRight, Search } from 'lucide-react'
 import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { usePermissions } from '@/hooks/usePermissions'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import {
@@ -38,12 +37,11 @@ function formatVnd(amount: number): string {
 
 export default function SuppliersPage() {
   const navigate = useNavigate()
-  const { can } = usePermissions()
   const screenAccess = useScreenAccess('suppliers')
-  const canCreate = screenAccess.canUpdate && can('Suppliers.CreateSupplier')
-  const canUpdate = screenAccess.canUpdate && can('Suppliers.UpdateSupplier')
-  const canUpdateStatus = screenAccess.canUpdate && can('Suppliers.UpdateSupplierStatus')
-  const canDelete = screenAccess.canUpdate && can('Suppliers.DeleteSupplier')
+  const canCreate = screenAccess.canUpdate
+  const canUpdate = screenAccess.canUpdate
+  const canUpdateStatus = screenAccess.canUpdate
+  const canDelete = screenAccess.canUpdate
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'INACTIVE'>('ALL')
