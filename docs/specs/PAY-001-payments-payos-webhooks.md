@@ -10,10 +10,10 @@ Cash remains available when the customer cancels or the gateway is unavailable.
 
 ## References
 - `PAY-001` through `PAY-007`, `INTEGRATION-001`, `BR-PAY-001` through `BR-PAY-005`, `BR-CASH-002`, `BR-INT-001`, `BR-INT-002`, `OQ-006`, and `OQ-008`.
-- [ADR-011](../decisions/ADR-011-payos-payment-gateway-and-hosted-checkout.md) and [ADR-006](../decisions/ADR-006-integration-secret-protection.md).
+- [ADR-011](../decisions/ADR-011-payos-payment-gateway-and-hosted-checkout.md), [ADR-012](../decisions/ADR-012-payos-backend-env-configuration.md), and [ADR-006](../decisions/ADR-006-integration-secret-protection.md).
 
 ## Actors and Preconditions
-- Admin provisions PayOS credentials and reviews reconciliation events.
+- Server configuration (`PayOS__*`) provides PayOS gateway credentials (`ClientId`, `ApiKey`, `ChecksumKey`) and URLs; Admin configures PayOS payment wait timeout (`ExpireMinutes`, `5..60` minutes) in `/settings/integrations` and reviews reconciliation events.
 - Admin and Cashier can operate POS payments; Inventory Manager cannot.
 - Payment requires an eligible source and a positive amount in whole VND; cash transactions require an open cash session.
 
@@ -42,8 +42,9 @@ Cash remains available when the customer cancels or the gateway is unavailable.
 - `PayOsOrderCode`, `PayOsPaymentLinkId`, `CheckoutUrl` and `PayOsExpiresAt` identify the active checkout; migrated legacy pending VietQR attempts are expired, not carried into PayOS as actionable links.
 - Successful records are immutable; a duplicate provider event never repeats settlement.
 - `uq_cash_single_open` and `uq_payment_webhook_provider_event` remain in place.
-- All three PayOS credential fields are protected at rest and masked in settings responses and history; placeholders preserve previously stored secrets.
-- Hosted links and return destinations are validated; `PayOS:BaseUrl` is server-only.
+- PayOS `ClientId`, `ApiKey`, `ChecksumKey`, and redirect/webhook URLs live exclusively in server `PayOS` configuration (`IOptions<PayOsOptions>`), never exposed or writable via `/api/settings/integrations` or stored in `integrations.config_json` / `AuditLogs`.
+- `GET /api/settings/integrations` returns `payOs: { expireMinutes, isConfigured, status }` and `PUT /api/settings/integrations` accepts `{ expireMinutes }` (`5..60`) per [ADR-012](../decisions/ADR-012-payos-backend-env-configuration.md).
+- Hosted links and return destinations are validated; `PayOS:BaseUrl`, credentials, and callback URLs are server-only.
 - The dashboard and revenue reports identify PayOS transfers without counting them as drawer cash.
 - Verification uses a local mock gateway and covers checkout, return and cancellation, signed settlement, reconciliation, fallback and responsive layouts.
 

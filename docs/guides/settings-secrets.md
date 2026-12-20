@@ -4,7 +4,8 @@ Implements [ADR-006](../decisions/ADR-006-integration-secret-protection.md) for 
 
 `SystemSettingsService` encrypts the entire `integrations.config_json` Description using native ASP.NET Core Data Protection. Stored values have the `dp:v1:` prefix and use purpose `CloudBookstore.SystemSettings.Integrations.v1`. DI registers Data Protection with application name `CloudBookstore`; the service requires an injected provider and has no ephemeral fallback.
 
-GET and PUT responses mask PayOS `ClientId`, `ApiKey`, and `ChecksumKey`, Zalo `SecretKey` and `AccessToken`, `GoogleBooksApiKey`, and SMTP `Password` as `********`.
+GET and PUT responses mask Zalo `SecretKey` and `AccessToken`, `GoogleBooksApiKey`, and SMTP `Password` as `********`.
+PayOS credentials (`ClientId`, `ApiKey`, `ChecksumKey`) and URLs live in backend server configuration (`PayOS__*` / `PayOsOptions`) per [ADR-012](../decisions/ADR-012-payos-backend-env-configuration.md) and are never persisted in `integrations.config_json` or returned by `/api/settings/integrations`.
 Unset credentials return empty strings.
 Null, blank, whitespace, or values made solely of bullets (`•`), stars (`*`), and whitespace preserve the existing secret.
 Demo placeholders never become stored credentials.

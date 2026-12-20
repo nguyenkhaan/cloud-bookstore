@@ -1,8 +1,8 @@
 # ADR-011: Thay thế VietQR/SePay/Casso bằng Cổng Thanh Toán PayOS và Hosted Checkout
 
-- **Status:** `Accepted`
+- **Status:** `Accepted (Superseded in part by ADR-012 for PayOS server-env credential and URL configuration)`
 - **Date:** `2026-12-20`
-- **Related Spec / PR:** `docs/specs/PAY-001-payments-payos-webhooks.md`
+- **Related Spec / PR:** `docs/specs/PAY-001-payments-payos-webhooks.md`, [ADR-012-payos-backend-env-configuration.md](ADR-012-payos-backend-env-configuration.md)
 - **Supersedes:** [ADR-010-vietqr-and-bank-webhook-integration.md](ADR-010-vietqr-and-bank-webhook-integration.md)
 
 ---
