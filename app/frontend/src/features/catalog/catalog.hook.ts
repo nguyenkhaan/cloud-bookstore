@@ -46,6 +46,7 @@ import {
   listStockOuts,
   listStockReceipts,
   listSuppliers,
+  listSuppliersPage,
   listTitles,
   replaceCopyImage,
   replaceEditionImage,
@@ -111,6 +112,7 @@ export const catalogQueryKeys = {
   series: (search: string) => ['catalog', 'series', search] as const,
   seriesDetail: (seriesId: string) => ['catalog', 'series', 'detail', seriesId] as const,
   suppliers: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', filters] as const,
+  suppliersPage: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', 'page', filters] as const,
   supplierStats: () => ['catalog', 'suppliers', 'stats'] as const,
   supplierDetail: (supplierId: string) => ['catalog', 'suppliers', 'detail', supplierId] as const,
   stockReceipts: (filters: StockReceiptListFilters = {}) => ['catalog', 'stock-receipts', filters] as const,
@@ -208,6 +210,13 @@ export function useSuppliersQuery(filters: SupplierListFilters = {}) {
   return useQuery({
     queryKey: catalogQueryKeys.suppliers(filters),
     queryFn: () => listSuppliers(filters),
+  })
+}
+
+export function useSuppliersPageQuery(filters: SupplierListFilters = {}) {
+  return useQuery({
+    queryKey: catalogQueryKeys.suppliersPage(filters),
+    queryFn: () => listSuppliersPage(filters),
   })
 }
 

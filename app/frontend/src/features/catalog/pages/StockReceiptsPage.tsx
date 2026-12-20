@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { Button, Card, SelectBox, TextField } from '@/components/common'
 import {
@@ -17,6 +17,7 @@ import {
   useCreateStockReceiptMutation,
   useSeriesQuery,
   useStockReceiptsQuery,
+  useSupplierDetailQuery,
   useSuppliersQuery,
   useTitlesQuery,
   useUpdateStockReceiptMutation,
@@ -78,14 +79,20 @@ function formatDateVi(iso?: string | null): string {
 
 export default function StockReceiptsPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const supplierFilterId = searchParams.get('supplierId')?.trim() || ''
   const { canUpdate } = useScreenAccess('stockReceipts')
   const lineSeqRef = useRef(1)
 
   const suppliersQuery = useSuppliersQuery({ isActive: true })
+  const filteredSupplierQuery = useSupplierDetailQuery(supplierFilterId)
   const seriesQuery = useSeriesQuery()
   const titlesQuery = useTitlesQuery()
   const editionsQuery = useAllEditionsQuery()
-  const receiptsQuery = useStockReceiptsQuery({ pageSize: 20 })
+  const receiptsQuery = useStockReceiptsQuery({
+    supplierId: supplierFilterId || undefined,
+    pageSize: 20,
+  })
 
   const createReceiptMutation = useCreateStockReceiptMutation()
   const updateReceiptMutation = useUpdateStockReceiptMutation()
@@ -120,7 +127,23 @@ export default function StockReceiptsPage() {
   const editions = useMemo(() => editionsQuery.data ?? [], [editionsQuery.data])
   const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
 
-  const effectiveSupplierId = supplierId || (suppliers[0]?.id ?? '')
+  const filteredSupplierLabel = useMemo(() => {
+    if (!supplierFilterId) return ''
+    const matched =
+      suppliers.find((s) => s.id === supplierFilterId) ?? filteredSupplierQuery.data
+    return matched ? `${matched.code} - ${matched.name}` : 'Nhà cung cấp đã chọn'
+  }, [filteredSupplierQuery.data, supplierFilterId, suppliers])
+
+  const effectiveSupplierId =
+    supplierId ||
+    (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId) ? supplierFilterId : '') ||
+    (suppliers[0]?.id ?? '')
+
+  const handleClearSupplierFilter = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('supplierId')
+    setSearchParams(next, { replace: true })
+  }
   const effectiveSelectedEditionId = selectedEditionId || (editions[0]?.id ?? '')
 
   const titlesById = useMemo(() => {
@@ -938,8 +961,22 @@ export default function StockReceiptsPage() {
           )}
 
           <Card className="overflow-hidden" padding="none">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Phiếu nhập gần đây ({recentReceipts.length})</h2>
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900">Phiếu nhập gần đây ({recentReceipts.length})</h2>
+                {supplierFilterId && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                    Đang lọc: {filteredSupplierLabel}
+                    <button
+                      className="font-bold text-indigo-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                      onClick={handleClearSupplierFilter}
+                      type="button"
+                    >
+                      Bỏ lọc
+                    </button>
+                  </span>
+                )}
+              </div>
               <span className="text-[11px] text-slate-500">Nhấn vào dòng bất kỳ để xem chi tiết & mã vạch đã sinh</span>
             </div>
 
@@ -958,7 +995,9 @@ export default function StockReceiptsPage() {
                   {recentReceipts.length === 0 ? (
                     <tr>
                       <td className="px-5 py-6 text-center text-slate-400" colSpan={5}>
-                        Chưa có phiếu nhập kho nào.
+                        {supplierFilterId
+                          ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
+                          : 'Chưa có phiếu nhập kho nào.'}
                       </td>
                     </tr>
                   ) : (
