@@ -1,12 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { cashSessionKeys } from './cash-session.hook'
-import { createPayment, generateVietQr, getPayment, getPaymentReconciliations, resolvePaymentReconciliation } from './pos-payment.service'
-import type { PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
+import { createPayment, createPayOsLink, getPayment, getPaymentReconciliations, resolvePaymentReconciliation } from './pos-payment.service'
+import type { CreatePayOsLinkPayload, PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
 
 export const paymentKeys = {
   detail: (id: string) => ['payments', id] as const,
   reconciliations: () => ['payment-reconciliations'] as const,
   reconciliationPage: (status: PaymentReconciliationFilter, page: number) => [...paymentKeys.reconciliations(), status, page] as const,
+}
+
+export function retireCachedDraftPayment(client: QueryClient, paymentId: string) {
+  const queryKey = paymentKeys.detail(paymentId)
+  void client.cancelQueries({ queryKey })
+  client.setQueryData<PaymentDetail>(queryKey, payment =>
+    payment && (payment.status === 'PENDING' || payment.status === 'EXPIRED') ? { ...payment, status: 'CANCELLED' } : payment)
+  void client.invalidateQueries({ queryKey })
 }
 
 export function usePaymentDetailQuery(id: string | null, enabled = true) {
@@ -30,21 +38,22 @@ export function useCreatePaymentMutation() {
   })
 }
 
-export function useGenerateVietQrMutation() {
+export function useCreatePayOsLinkMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, forceRegenerate = false }: { id: string; forceRegenerate?: boolean }) => generateVietQr(id, forceRegenerate),
-    onSuccess: async (qr) => {
-      const queryKey = paymentKeys.detail(qr.paymentId)
+    mutationFn: ({ id, ...payload }: CreatePayOsLinkPayload & { id: string }) => createPayOsLink(id, payload),
+    onSuccess: async (link) => {
+      const queryKey = paymentKeys.detail(link.paymentId)
       await client.cancelQueries({ queryKey })
       client.setQueryData<PaymentDetail>(queryKey, (payment) => {
         if (!payment || (payment.status !== 'PENDING' && payment.status !== 'EXPIRED')) return payment
-        return { ...payment, status: qr.status, qrReference: qr.qrReference, qrPayload: qr.qrPayload,
-          qrImageUrl: qr.qrImageUrl, bankName: qr.bankName, bankBin: qr.bankBin, accountNo: qr.accountNo,
-          accountHolder: qr.accountHolder, qrExpiresAt: qr.qrExpiresAt, isExpired: false }
+        return { ...payment, status: link.status, payOsOrderCode: link.payOsOrderCode,
+          payOsPaymentLinkId: link.payOsPaymentLinkId, checkoutUrl: link.checkoutUrl,
+          payOsExpiresAt: link.payOsExpiresAt, isExpired: false }
       })
       void client.invalidateQueries({ queryKey })
     },
+    onError: (_error, { id }) => client.invalidateQueries({ queryKey: paymentKeys.detail(id) }),
   })
 }
 

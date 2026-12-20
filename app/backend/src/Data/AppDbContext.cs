@@ -439,7 +439,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .HasFilter("\"IdempotencyKey\" IS NOT NULL");
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.PaymentNo).IsUnique();
         modelBuilder.Entity<PaymentModel>().HasIndex(x => x.IdempotencyKey).IsUnique();
-        modelBuilder.Entity<PaymentModel>().HasIndex(x => x.QrReference).IsUnique();
+        modelBuilder.Entity<PaymentModel>().HasIndex(x => x.PayOsOrderCode).IsUnique();
+        modelBuilder.Entity<PaymentModel>().HasIndex(x => x.PayOsPaymentLinkId);
         modelBuilder.Entity<PaymentWebhookEventModel>().HasIndex(x => new { x.Provider, x.ExternalEventId })
             .IsUnique().HasDatabaseName("uq_payment_webhook_provider_event");
         modelBuilder.Entity<EmployeeWorkRecordModel>().HasIndex(x => new { x.EmployeeId, x.WorkDate, x.ShiftNo }).IsUnique();

@@ -83,14 +83,14 @@ public sealed record SettingsHistoryItemDto(
     DateTime EffectiveAt, string Reason, string? BeforeJson, string AfterJson
 );
 
-public sealed record VietQrIntegrationDto(
-    string BankName,
-    string AccountNo,
-    string AccountHolder,
+public sealed record PayOsIntegrationDto(
+    string ClientId,
     string ApiKey,
-    string ChecksumSecret,
+    string ChecksumKey,
     short ExpireMinutes,
     string WebhookUrl,
+    string ReturnUrl,
+    string CancelUrl,
     string Status
 );
 
@@ -124,7 +124,7 @@ public sealed record SmtpIntegrationDto(
 );
 
 public sealed record IntegrationsConfigDto(
-    VietQrIntegrationDto VietQr,
+    PayOsIntegrationDto PayOs,
     ZaloOaIntegrationDto ZaloOa,
     BookMetadataIntegrationDto BookMetadata,
     SmtpIntegrationDto Smtp,
@@ -134,7 +134,7 @@ public sealed record IntegrationsConfigDto(
 );
 
 public sealed record UpdateIntegrationsRequest(
-    VietQrIntegrationDto? VietQr = null,
+    PayOsIntegrationDto? PayOs = null,
     ZaloOaIntegrationDto? ZaloOa = null,
     BookMetadataIntegrationDto? BookMetadata = null,
     SmtpIntegrationDto? Smtp = null,

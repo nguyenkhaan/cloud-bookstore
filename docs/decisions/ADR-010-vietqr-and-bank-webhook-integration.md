@@ -1,6 +1,6 @@
 # ADR-010: Tích hợp VietQR, Webhook Ngân Hàng và Hàng Đợi Đối Soát Thanh Toán
 
-- **Status:** `Accepted`
+- **Status:** `Superseded by ADR-011`
 - **Date:** `2026-12-19`
 - **Related Spec / PR:** `docs/specs/PAY-001-payments-vietqr-webhooks.md`
 - **Supersedes:** `NONE`

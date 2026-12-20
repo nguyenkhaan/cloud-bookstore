@@ -16,7 +16,8 @@ public sealed class PaymentWebhookEventModel
     [MaxLength(80)] public string? AccountNo { get; set; }
     [MaxLength(80)] public string? BankReference { get; set; }
     [MaxLength(500)] public string? TransferContent { get; set; }
-    [MaxLength(16)] public string? ExtractedQrReference { get; set; }
+    public long? PayOsOrderCode { get; set; }
+    [MaxLength(120)] public string? PayOsPaymentLinkId { get; set; }
     public DateTime ReceivedAt { get; set; } = DateTime.UtcNow;
     public Guid? ResolvedBy { get; set; }
     public DateTime? ResolvedAt { get; set; }

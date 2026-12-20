@@ -124,10 +124,10 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
               description={`${data?.overdueRentalSlipCount ?? 0} phiếu quá hạn cần thu hồi`}
             />
             <StatCard
-              label="VietQR đối soát thành công"
-              value={formatPercent(data?.vietQrSuccessRatePct)}
+              label="PayOS đối soát thành công"
+              value={formatPercent(data?.payOsSuccessRatePct)}
               valueColor="emerald"
-              description={`Mục tiêu > ${data?.attention?.vietQrTargetPct ?? 95}% · ${data?.vietQrSucceededCount ?? 0}/${data?.vietQrTotalCount ?? 0} lượt`}
+              description={`Mục tiêu > ${data?.attention?.payOsTargetPct ?? 95}% · ${data?.payOsSucceededCount ?? 0}/${data?.payOsTotalCount ?? 0} lượt`}
             />
           </div>
         )}
@@ -178,12 +178,12 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
                   lowStockEditionCount: 0,
                   outOfStockEditionCount: 0,
                   pendingReceiptCopyCount: 0,
-                  vietQrPendingOrFailedCount: 0,
-                  vietQrTargetPct: 95,
+                  payOsPendingOrFailedCount: 0,
+                  payOsTargetPct: 95,
                 }
               }
-              vietQrSuccessRatePct={data?.vietQrSuccessRatePct ?? 0}
-              vietQrTotalCount={data?.vietQrTotalCount ?? 0}
+              payOsSuccessRatePct={data?.payOsSuccessRatePct ?? 0}
+              payOsTotalCount={data?.payOsTotalCount ?? 0}
               isAdmin={isAdmin}
             />
           </div>

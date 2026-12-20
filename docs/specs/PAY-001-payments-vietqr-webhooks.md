@@ -1,6 +1,6 @@
 # Specification: Payments, VietQR & Bank Webhooks (Full-Stack Vertical Slice)
 
-- **Status:** `Accepted`
+- **Status:** Superseded by [PAY-001 PayOS Hosted Checkout](./PAY-001-payments-payos-webhooks.md)
 - **FEATURE_SLUG:** `payments-vietqr`
 - **SHARED_PIPELINE_PATH:** `/home/phamhoangthai/Documents/project/cloud-bookstore/.pipeline/payments-vietqr`
 - **PIPELINE_MODE:** `FAST_DELIVERY`

@@ -3,7 +3,7 @@ namespace backend.src.Models.Enums;
 public enum PaymentWebhookMismatchReason
 {
     REFERENCE_NOT_FOUND,
-    ACCOUNT_MISMATCH,
+    PAYMENT_LINK_MISMATCH,
     UNDERPAID,
     OVERPAID,
     EXPIRED_LATE,

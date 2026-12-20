@@ -76,7 +76,7 @@ function mount(file, name, data, options = {}) {
 const rental = { maxExtensions: 3, extensionDaysPerTime: 8, gracePeriodHours: 1, latePenaltyRatePct: 160, damagePenalties: [], changeReason: 'Server reason' }
 const tierItems = ['REGULAR', 'SILVER', 'GOLD'].map((name, rank) => ({ name, minSpend: rank * 1000000, maxBooks: 4, maxRentalDays: 10, rentDiscountPct: 0, saleDiscountPct: 0 }))
 const tiers = { tiers: tierItems, changeReason: 'Server reason' }
-const integrations = { vietQr: { bankName: 'Server bank' }, zaloOa: { appId: 'Server app' }, bookMetadata: { priorityService: 'Server lookup' }, smtp: { host: 'Server host' }, changeReason: 'Server reason' }
+const integrations = { payOs: { webhookUrl: 'https://server.test/webhook' }, zaloOa: { appId: 'Server app' }, bookMetadata: { priorityService: 'Server lookup' }, smtp: { host: 'Server host' }, changeReason: 'Server reason' }
 const forms = [
   ['ScrSys01RentalPolicy', rental, 'max-extensions-input', '9'],
   ['ScrSys02MembershipTiers', tiers, 'tier-change-reason', 'Draft reason'],
@@ -105,9 +105,10 @@ for (const [name, data, id, value] of forms) {
 
 test('integration section saves omit every other draft and preserve drafts after success/refetch', async () => {
   const form = mount('components/ScrSys04Integrations.tsx', 'ScrSys04Integrations', integrations)
-  const fields = [['vietQr', 'Lưu VietQR'], ['zaloOa', 'Lưu Zalo'], ['bookMetadata', 'Lưu metadata'], ['smtp', 'Lưu SMTP']]
+  const fields = [['payOs', 'Lưu PayOS'], ['zaloOa', 'Lưu Zalo'], ['bookMetadata', 'Lưu metadata'], ['smtp', 'Lưu SMTP']]
   // Locate inputs by their current value so label/id changes do not affect this test.
-  for (const value of ['Server bank', 'Server app', 'Server lookup', 'Server host']) {
+  const inputValues = ['https://server.test/webhook', 'Server app', 'Server lookup', 'Server host']
+  for (const value of inputValues) {
     form.find(n => n.type === 'input' && n.props.value === value).props.onChange({ target: { value: `Draft ${value}` } }); form.render()
   }
   const savedSections = new Set()
@@ -116,7 +117,7 @@ test('integration section saves omit every other draft and preserve drafts after
     assert.deepEqual(Object.keys(form.requests.at(-1)).sort(), [section, 'changeReason'].sort())
     savedSections.add(section)
     form.query.data = structuredClone(integrations); form.render()
-    for (const [i, value] of ['Server bank', 'Server app', 'Server lookup', 'Server host'].entries()) {
+    for (const [i, value] of inputValues.entries()) {
       assert.ok(form.find(n => n.type === 'input' && n.props.value === (savedSections.has(fields[i][0]) ? value : `Draft ${value}`)))
     }
   }
@@ -150,13 +151,13 @@ test('membership requires all three server tiers before allowing edits', () => {
 })
 
 test('successful integration save replaces saved plaintext secrets but retains other drafts', async () => {
-  const config = { ...integrations, vietQr: { ...integrations.vietQr, apiKey: '********' }, smtp: { ...integrations.smtp, password: '********' } }
+  const config = { ...integrations, payOs: { ...integrations.payOs, apiKey: '********' }, smtp: { ...integrations.smtp, password: '********' } }
   const form = mount('components/ScrSys04Integrations.tsx', 'ScrSys04Integrations', config)
-  for (const [id, value] of [['vietqr-apikey', 'new-api-secret'], ['smtp-pass', 'unsaved-smtp-secret']]) {
+  for (const [id, value] of [['payos-api-key', 'new-api-secret'], ['smtp-pass', 'unsaved-smtp-secret']]) {
     form.input(id).props.onChange({ target: { value } }); form.render()
   }
-  await form.button('Lưu VietQR').props.onClick(); form.render()
-  assert.equal(form.input('vietqr-apikey').props.value, '********')
+  await form.button('Lưu PayOS').props.onClick(); form.render()
+  assert.equal(form.input('payos-api-key').props.value, '********')
   assert.equal(form.input('smtp-pass').props.value, 'unsaved-smtp-secret')
   await form.button('Lưu SMTP').props.onClick(); form.render()
   assert.equal(form.input('smtp-pass').props.value, '********')

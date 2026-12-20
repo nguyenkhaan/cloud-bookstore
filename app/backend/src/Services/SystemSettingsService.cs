@@ -259,8 +259,8 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
     public async Task<IntegrationsConfigDto> GetIntegrationsAsync(CancellationToken cancellationToken = default)
         => MaskSecrets(await ReadIntegrationsAsync(cancellationToken));
 
-    public async Task<VietQrIntegrationDto> GetVietQrConfigInternalAsync(CancellationToken cancellationToken = default)
-        => (await ReadIntegrationsAsync(cancellationToken)).VietQr;
+    public async Task<PayOsIntegrationDto> GetPayOsConfigInternalAsync(CancellationToken cancellationToken = default)
+        => (await ReadIntegrationsAsync(cancellationToken)).PayOs;
 
     private async Task<IntegrationsConfigDto> ReadIntegrationsAsync(CancellationToken cancellationToken)
     {
@@ -272,16 +272,7 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Key == "integrations.last_change_reason", cancellationToken);
 
-        var vietQr = new VietQrIntegrationDto(
-            "Vietcombank · DEMO",
-            "•••• •••• 0000 · Mẫu",
-            "NHA SACH MAY · DEMO",
-            "••••••••••••••••",
-            "••••••••••••••••",
-            15,
-            "https://demo.comicpos.example/webhooks/vietqr",
-            "DEMO · Cấu hình đủ"
-        );
+        var payOs = new PayOsIntegrationDto("", "", "", 15, "", "", "", "Chưa cấu hình");
 
         var zaloOa = new ZaloOaIntegrationDto(
             "DEMO-APP-ID",
@@ -320,14 +311,19 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
                 : stored;
             var parsed = JsonSerializer.Deserialize<IntegrationsConfigDto>(json, JsonOptions)
                 ?? throw new JsonException("Integration configuration is null.");
-            vietQr = parsed.VietQr ?? vietQr;
+            payOs = parsed.PayOs ?? payOs;
             zaloOa = parsed.ZaloOa ?? zaloOa;
             bookMetadata = parsed.BookMetadata ?? bookMetadata;
             smtp = parsed.Smtp ?? smtp;
         }
 
         return new IntegrationsConfigDto(
-            vietQr with { ApiKey = MergeSecret(vietQr.ApiKey, ""), ChecksumSecret = MergeSecret(vietQr.ChecksumSecret, "") },
+            payOs with
+            {
+                ClientId = MergeSecret(payOs.ClientId, ""),
+                ApiKey = MergeSecret(payOs.ApiKey, ""),
+                ChecksumKey = MergeSecret(payOs.ChecksumKey, "")
+            },
             zaloOa with { SecretKey = MergeSecret(zaloOa.SecretKey, ""), AccessToken = MergeSecret(zaloOa.AccessToken, "") },
             bookMetadata with { GoogleBooksApiKey = MergeSecret(bookMetadata.GoogleBooksApiKey, "") },
             smtp with { Password = MergeSecret(smtp.Password, "") },
@@ -343,13 +339,24 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
         CancellationToken cancellationToken = default)
     {
         ValidateReason(request.ChangeReason);
+        if (request.PayOs is { } proposed)
+        {
+            if (proposed.ExpireMinutes is < 5 or > 60)
+                throw new backend.src.Exceptions.BadRequestException("Thời hạn link PayOS phải từ 5 đến 60 phút.");
+            ValidatePayOsUrl(proposed.WebhookUrl);
+            ValidatePayOsUrl(proposed.ReturnUrl);
+            ValidatePayOsUrl(proposed.CancelUrl);
+        }
         var current = await ReadIntegrationsAsync(cancellationToken);
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var now = utcNow.AddTicks(-(utcNow.Ticks % TimeSpan.TicksPerMicrosecond));
         var updated = new IntegrationsConfigDto(
-            request.VietQr is { } vietQr ? vietQr with
+            request.PayOs is { } payOs ? payOs with
             {
-                ApiKey = MergeSecret(vietQr.ApiKey, current.VietQr.ApiKey),
-                ChecksumSecret = MergeSecret(vietQr.ChecksumSecret, current.VietQr.ChecksumSecret)
-            } : current.VietQr,
+                ClientId = MergeSecret(payOs.ClientId, current.PayOs.ClientId),
+                ApiKey = MergeSecret(payOs.ApiKey, current.PayOs.ApiKey),
+                ChecksumKey = MergeSecret(payOs.ChecksumKey, current.PayOs.ChecksumKey)
+            } : current.PayOs,
             request.ZaloOa is { } zaloOa ? zaloOa with
             {
                 SecretKey = MergeSecret(zaloOa.SecretKey, current.ZaloOa.SecretKey),
@@ -363,19 +370,19 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
             {
                 Password = MergeSecret(smtp.Password, current.Smtp.Password)
             } : current.Smtp,
-            timeProvider.GetUtcNow().UtcDateTime,
+            now,
             await ActorNameAsync(actorId, cancellationToken),
             request.ChangeReason
         );
 
-        var now = timeProvider.GetUtcNow().UtcDateTime;
         var json = ProtectedConfigPrefix + integrationProtector.Protect(JsonSerializer.Serialize(updated, JsonOptions));
 
         await UpsertSettingAsync("integrations.config_json", 0m, "json", json, actorId, now, cancellationToken);
         await UpsertSettingAsync("integrations.last_change_reason", 0m, null, request.ChangeReason, actorId, now, cancellationToken);
         var changedSecrets = new (string Field, string Before, string After)[] {
-            ("vietQr.apiKey", current.VietQr.ApiKey, updated.VietQr.ApiKey),
-            ("vietQr.checksumSecret", current.VietQr.ChecksumSecret, updated.VietQr.ChecksumSecret),
+            ("payOs.clientId", current.PayOs.ClientId, updated.PayOs.ClientId),
+            ("payOs.apiKey", current.PayOs.ApiKey, updated.PayOs.ApiKey),
+            ("payOs.checksumKey", current.PayOs.ChecksumKey, updated.PayOs.ChecksumKey),
             ("zaloOa.secretKey", current.ZaloOa.SecretKey, updated.ZaloOa.SecretKey),
             ("zaloOa.accessToken", current.ZaloOa.AccessToken, updated.ZaloOa.AccessToken),
             ("bookMetadata.googleBooksApiKey", current.BookMetadata.GoogleBooksApiKey, updated.BookMetadata.GoogleBooksApiKey),
@@ -387,7 +394,7 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
         return MaskSecrets(updated);
     }
 
-    private static bool IsSecretPlaceholder(string? value)
+    internal static bool IsSecretPlaceholder(string? value)
         => string.IsNullOrWhiteSpace(value) || value.All(c => c is '*' or '•' || char.IsWhiteSpace(c));
 
     private static string MergeSecret(string? incoming, string? existing)
@@ -395,9 +402,22 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
 
     private static string MaskSecret(string? value) => IsSecretPlaceholder(value) ? "" : SecretMask;
 
+    private static void ValidatePayOsUrl(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value) &&
+            (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http") ||
+             uri.UserInfo.Length != 0))
+            throw new backend.src.Exceptions.BadRequestException("Địa chỉ PayOS phải dùng HTTP hoặc HTTPS.");
+    }
+
     private static IntegrationsConfigDto MaskSecrets(IntegrationsConfigDto config) => config with
     {
-        VietQr = config.VietQr with { ApiKey = MaskSecret(config.VietQr.ApiKey), ChecksumSecret = MaskSecret(config.VietQr.ChecksumSecret) },
+        PayOs = config.PayOs with
+        {
+            ClientId = MaskSecret(config.PayOs.ClientId),
+            ApiKey = MaskSecret(config.PayOs.ApiKey),
+            ChecksumKey = MaskSecret(config.PayOs.ChecksumKey)
+        },
         ZaloOa = config.ZaloOa with { SecretKey = MaskSecret(config.ZaloOa.SecretKey), AccessToken = MaskSecret(config.ZaloOa.AccessToken) },
         BookMetadata = config.BookMetadata with { GoogleBooksApiKey = MaskSecret(config.BookMetadata.GoogleBooksApiKey) },
         Smtp = config.Smtp with { Password = MaskSecret(config.Smtp.Password) }

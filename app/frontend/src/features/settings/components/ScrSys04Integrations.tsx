@@ -6,7 +6,7 @@ import { useIntegrations, useUpdateIntegrations } from '../settings.hook'
 import type {
   BookMetadataIntegration,
   SmtpIntegration,
-  VietQrIntegration,
+  PayOsIntegration,
   ZaloOaIntegration,
 } from '../settings.type'
 
@@ -23,15 +23,15 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
   const updateMutation = useUpdateIntegrations()
 
   // Form states
-  const [vietQr, setVietQr] = useState<VietQrIntegration>({
-    bankName: 'Vietcombank · DEMO',
-    accountNo: '•••• •••• 0000 · Mẫu',
-    accountHolder: 'NHA SACH MAY · DEMO',
-    apiKey: '••••••••••••••••',
-    checksumSecret: '••••••••••••••••',
+  const [payOs, setPayOs] = useState<PayOsIntegration>({
+    clientId: '',
+    apiKey: '',
+    checksumKey: '',
     expireMinutes: 15,
-    webhookUrl: 'https://demo.comicpos.example/webhooks/vietqr',
-    status: 'DEMO · Cấu hình đủ',
+    webhookUrl: '',
+    returnUrl: '',
+    cancelUrl: '',
+    status: '',
   })
 
   const [zaloOa, setZaloOa] = useState<ZaloOaIntegration>({
@@ -66,8 +66,7 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
   const [changeReason, setChangeReason] = useState('Thiết lập môi trường minh họa, không sử dụng khóa sản xuất.')
 
   // Visibility toggles for masked secrets
-  const [showVietQrKey, setShowVietQrKey] = useState(false)
-  const [showVietQrSecret, setShowVietQrSecret] = useState(false)
+  const [visiblePayOsSecrets, setVisiblePayOsSecrets] = useState({ clientId: false, apiKey: false, checksumKey: false })
   const [showZaloSecret, setShowZaloSecret] = useState(false)
   const [showZaloToken, setShowZaloToken] = useState(false)
   const [showGoogleKey, setShowGoogleKey] = useState(false)
@@ -75,7 +74,7 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
 
   if (config && !initialized) {
     setInitialized(true)
-    if (config.vietQr) setVietQr(config.vietQr)
+    if (config.payOs) setPayOs(config.payOs)
     if (config.zaloOa) setZaloOa(config.zaloOa)
     if (config.bookMetadata) setBookMetadata(config.bookMetadata)
     if (config.smtp) setSmtp(config.smtp)
@@ -87,7 +86,7 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
     notify.success(`Kiểm tra kết nối ${serviceName}: Môi trường DEMO đáp ứng tiêu chuẩn kết nối.`)
   }
 
-  const handleSave = async (section: 'vietQr' | 'zaloOa' | 'bookMetadata' | 'smtp') => {
+  const handleSave = async (section: 'payOs' | 'zaloOa' | 'bookMetadata' | 'smtp') => {
     if (!canEdit) {
       notify.error('Chỉ Admin mới có quyền lưu cấu hình tích hợp.')
       return
@@ -100,10 +99,13 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
 
     try {
       const saved = await updateMutation.mutateAsync({
-        [section]: { vietQr, zaloOa, bookMetadata, smtp }[section],
+        [section]: { payOs, zaloOa, bookMetadata, smtp }[section],
         changeReason: changeReason.trim(),
       })
-      if (section === 'vietQr') setVietQr(saved.vietQr)
+      if (section === 'payOs') {
+        setPayOs(saved.payOs)
+        setVisiblePayOsSecrets({ clientId: false, apiKey: false, checksumKey: false })
+      }
       if (section === 'zaloOa') setZaloOa(saved.zaloOa)
       if (section === 'bookMetadata') setBookMetadata(saved.bookMetadata)
       if (section === 'smtp') setSmtp(saved.smtp)
@@ -132,165 +134,73 @@ export const ScrSys04Integrations: React.FC<ScrSys04IntegrationsProps> = ({ isAd
     )
   }
 
+  const payOsConfigured = Boolean(config?.payOs?.clientId && config.payOs.apiKey && config.payOs.checksumKey)
+  const payOsFieldsDisabled = !canEdit || updateMutation.isPending
+
   return (
     <div className="flex flex-col gap-6">
       {/* Demo Notice Banner */}
       <div className="bg-amber-50 text-amber-800 text-xs p-3.5 rounded-xl flex items-start gap-2 border border-amber-100">
         <span className="font-bold shrink-0">ⓘ</span>
         <span>
-          Môi trường DEMO · Tất cả tài khoản, khóa và trạng thái kết nối dưới đây là minh họa. Không chứa thông tin xác thực thật, không gọi ngân hàng, Zalo hay dịch vụ email.
+          Zalo OA, dữ liệu sách và SMTP hiển thị cấu hình minh họa khi chưa được thiết lập. PayOS dùng thông tin xác thực đã lưu để tạo link thanh toán.
         </span>
       </div>
 
-      {/* 1. VietQR Gateway */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">VietQR Gateway</h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
-              {vietQr.status}
-            </span>
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-              Chưa kết nối thật
-            </span>
-          </div>
+      <section aria-labelledby="payos-gateway-title" className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="payos-gateway-title" className="text-base font-semibold text-slate-900">PayOS Gateway</h2>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${payOsConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+            {payOsConfigured ? 'Đã cấu hình' : 'Chưa cấu hình'}
+          </span>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="border border-slate-200 rounded-xl p-3 bg-white">
-            <label htmlFor="vietqr-bank" className="text-[11px] font-semibold text-slate-500 block mb-1">Ngân hàng thụ hưởng *</label>
-            <input
-              id="vietqr-bank"
-              type="text"
-              disabled={!isAdmin || updateMutation.isPending}
-              value={vietQr.bankName}
-              onChange={(e) => setVietQr({ ...vietQr, bankName: e.target.value })}
-              className="w-full text-xs font-semibold text-slate-900 focus:outline-none"
-            />
-          </div>
-          <div className="border border-slate-200 rounded-xl p-3 bg-white">
-            <label htmlFor="vietqr-accno" className="text-[11px] font-semibold text-slate-500 block mb-1">Số tài khoản *</label>
-            <input
-              id="vietqr-accno"
-              type="text"
-              disabled={!isAdmin || updateMutation.isPending}
-              value={vietQr.accountNo}
-              onChange={(e) => setVietQr({ ...vietQr, accountNo: e.target.value })}
-              className="w-full text-xs font-semibold text-slate-900 focus:outline-none"
-            />
-          </div>
-          <div className="border border-slate-200 rounded-xl p-3 bg-white">
-            <label htmlFor="vietqr-holder" className="text-[11px] font-semibold text-slate-500 block mb-1">Tên chủ tài khoản *</label>
-            <input
-              id="vietqr-holder"
-              type="text"
-              disabled={!isAdmin || updateMutation.isPending}
-              value={vietQr.accountHolder}
-              onChange={(e) => setVietQr({ ...vietQr, accountHolder: e.target.value })}
-              className="w-full text-xs font-semibold text-slate-900 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="border border-slate-200 rounded-xl p-3 bg-white flex items-center justify-between">
-            <div className="flex-1 min-w-0 mr-2">
-              <label htmlFor="vietqr-apikey" className="text-[11px] font-semibold text-slate-500 block mb-1">API Key *</label>
-              <input
-                id="vietqr-apikey"
-                type={showVietQrKey ? 'text' : 'password'}
-                disabled={!isAdmin || updateMutation.isPending}
-                value={vietQr.apiKey}
-                placeholder="••••••••"
-                onChange={(e) => setVietQr({ ...vietQr, apiKey: e.target.value })}
-                className="w-full text-xs font-semibold text-slate-900 focus:outline-none"
-              />
+        <p className="text-xs text-slate-600">Để trống thông tin xác thực nếu muốn giữ giá trị hiện tại.</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {([
+            { field: 'clientId', id: "payos-client-id", label: 'Client ID' },
+            { field: 'apiKey', id: "payos-api-key", label: 'API Key' },
+            { field: 'checksumKey', id: "payos-checksum-key", label: 'Checksum Key' },
+          ] as const).map(({ field, id, label }) => (
+            <div key={field} className="min-w-0 rounded-xl border border-slate-200 p-3">
+              <label htmlFor={id} className="block text-xs font-semibold text-slate-600">{label}</label>
+              <div className="flex items-center gap-2">
+                <input id={id} type={visiblePayOsSecrets[field] ? 'text' : 'password'} disabled={payOsFieldsDisabled}
+                  autoComplete="off" value={payOs[field]} onChange={(event) => setPayOs({ ...payOs, [field]: event.target.value })}
+                  className="min-h-11 w-full min-w-0 text-sm text-slate-900" />
+                <button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50"
+                  aria-label={`${visiblePayOsSecrets[field] ? 'Ẩn' : 'Hiện'} ${label}`} aria-controls={id}
+                  onClick={() => setVisiblePayOsSecrets((current) => ({ ...current, [field]: !current[field] }))}>
+                  {visiblePayOsSecrets[field] ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowVietQrKey(!showVietQrKey)}
-              className="text-slate-400 hover:text-slate-600 p-1"
-              aria-label={showVietQrKey ? 'Ẩn API Key' : 'Hiện API Key'}
-            >
-              {showVietQrKey ? <Eye size={15} /> : <EyeOff size={15} />}
-            </button>
+          ))}
+          <div className="rounded-xl border border-slate-200 p-3">
+            <label htmlFor="payos-expire" className="block text-xs font-semibold text-slate-600">Thời hạn link (phút)</label>
+            <input id="payos-expire" type="number" min="5" max="60" disabled={payOsFieldsDisabled} value={payOs.expireMinutes}
+              onChange={(event) => setPayOs({ ...payOs, expireMinutes: Number(event.target.value) })}
+              className="min-h-11 w-full text-sm text-slate-900" />
           </div>
-
-          <div className="border border-slate-200 rounded-xl p-3 bg-white flex items-center justify-between">
-            <div className="flex-1 min-w-0 mr-2">
-              <label htmlFor="vietqr-secret" className="text-[11px] font-semibold text-slate-500 block mb-1">Checksum Secret *</label>
-              <input
-                id="vietqr-secret"
-                type={showVietQrSecret ? 'text' : 'password'}
-                disabled={!isAdmin || updateMutation.isPending}
-                value={vietQr.checksumSecret}
-                placeholder="••••••••"
-                onChange={(e) => setVietQr({ ...vietQr, checksumSecret: e.target.value })}
-                className="w-full text-xs font-semibold text-slate-900 focus:outline-none"
-              />
+          {([
+            { field: 'webhookUrl', id: "payos-webhook", label: 'Webhook URL' },
+            { field: 'returnUrl', id: "payos-return-url", label: 'Return URL' },
+            { field: 'cancelUrl', id: "payos-cancel-url", label: 'Cancel URL' },
+          ] as const).map(({ field, id, label }) => (
+            <div key={field} className="min-w-0 rounded-xl border border-slate-200 p-3">
+              <label htmlFor={id} className="block text-xs font-semibold text-slate-600">{label}</label>
+              <input id={id} type="url" disabled={payOsFieldsDisabled} value={payOs[field]}
+                onChange={(event) => setPayOs({ ...payOs, [field]: event.target.value })}
+                className="min-h-11 w-full min-w-0 text-sm text-slate-900" />
             </div>
-            <button
-              type="button"
-              onClick={() => setShowVietQrSecret(!showVietQrSecret)}
-              className="text-slate-400 hover:text-slate-600 p-1"
-              aria-label={showVietQrSecret ? 'Ẩn Checksum Secret' : 'Hiện Checksum Secret'}
-            >
-              {showVietQrSecret ? <Eye size={15} /> : <EyeOff size={15} />}
-            </button>
-          </div>
-
-          <div className="border border-slate-200 rounded-xl p-3 bg-white">
-            <label htmlFor="vietqr-expire" className="text-[11px] font-semibold text-slate-500 block mb-1">Thời gian hết hạn QR</label>
-            <div className="flex items-center gap-2">
-              <input
-                id="vietqr-expire"
-                type="number"
-                min="5"
-                max="60"
-                disabled={!isAdmin || updateMutation.isPending}
-                value={vietQr.expireMinutes}
-                onChange={(e) => setVietQr({ ...vietQr, expireMinutes: Number(e.target.value) })}
-                className="w-16 text-xs font-semibold text-slate-900 border border-slate-200 rounded px-2 py-0.5"
-              />
-              <span className="text-xs text-slate-500">phút</span>
-            </div>
-          </div>
+          ))}
         </div>
-
-        <div className="border border-slate-200 rounded-xl p-3 bg-white sm:max-w-xl">
-          <label htmlFor="vietqr-webhook" className="text-[11px] font-semibold text-slate-500 block mb-1">Webhook URL</label>
-          <input
-            id="vietqr-webhook"
-            type="text"
-            disabled={!isAdmin || updateMutation.isPending}
-            value={vietQr.webhookUrl}
-            onChange={(e) => setVietQr({ ...vietQr, webhookUrl: e.target.value })}
-            className="w-full text-xs text-slate-900 focus:outline-none"
-          />
+        <div className="flex justify-end">
+          <button type="button" disabled={payOsFieldsDisabled} onClick={() => handleSave('payOs')}
+            className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50">
+            Lưu PayOS
+          </button>
         </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => handleTestConnection('VietQR Gateway')}
-              className="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
-            >
-              Kiểm tra kết nối dịch vụ
-            </button>
-            <button
-              type="button"
-              disabled={!isAdmin || updateMutation.isPending}
-              onClick={() => handleSave('vietQr')}
-              className="px-3.5 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-xs"
-            >
-              Lưu VietQR
-            </button>
-          </div>
-        </div>
-      </div>
+      </section>
 
     {/* 2. Zalo OA · ZNS */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col gap-5 shadow-xs">

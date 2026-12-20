@@ -155,7 +155,7 @@ test('OOXML .xlsx exporters produce valid ZIP workbooks and sanitize formula inj
           documentCount: 10,
           revenueAmount: 70000000,
           expenseAmount: null,
-          paymentChannelLabel: 'Tiền mặt / VietQR',
+          paymentChannelLabel: 'Tiền mặt / PayOS',
           statusLabel: 'Đã hoàn tất',
         },
       ],

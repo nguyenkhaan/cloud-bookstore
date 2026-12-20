@@ -25,10 +25,14 @@ public sealed class PaymentsController(PaymentService payments) : ControllerBase
     public async Task<ActionResult<PaymentDetailResponse>> GetPayment(Guid id, CancellationToken ct)
         => Ok(await payments.GetPaymentByIdAsync(id, ct));
 
-    [HttpPost("{id:guid}/vietqr")]
+    [HttpPost("{id:guid}/payos-link")]
     [Permission("ADMIN,CASHIER")]
-    public async Task<ActionResult<VietQrResponse>> GenerateVietQr(Guid id, GenerateVietQrRequest? request, CancellationToken ct)
-        => Ok(await payments.GenerateVietQrAsync(id, request ?? new(), ct));
+    [ProducesResponseType<PayOsLinkResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PayOsLinkResponse>> CreatePayOsLink(Guid id, CreatePayOsLinkRequest? request, CancellationToken ct)
+        => Ok(await payments.CreatePayOsLinkAsync(id, request ?? new(), ct));
 
     [HttpGet("reconciliations")]
     [Authorize(Roles = "ADMIN")]

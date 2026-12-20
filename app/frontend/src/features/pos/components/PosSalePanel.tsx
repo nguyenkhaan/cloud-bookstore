@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { CheckCircle2, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
 import { Badge, Button, Card, ConfirmationDialog, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
@@ -16,8 +16,9 @@ import {
   useSaleDetailQuery,
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
-import { useCreatePaymentMutation, useGenerateVietQrMutation, usePaymentDetailQuery } from '../pos-payment.hook'
-import { publishPaymentSelection } from '../pos-display-channel'
+import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery } from '../pos-payment.hook'
+import { getPayOsDisplay, parsePayOsReturnState } from '../pos-payment-display'
+import { publishDraftChange, publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
 import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
@@ -75,13 +76,17 @@ function toErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSignal = 0 }: PosSalePanelProps) {
-  const [activeSaleId, setActiveSaleId] = useState<string | null>(() => readStoredSaleId())
+  const { search } = useLocation()
+  const returnState = parsePayOsReturnState(search)
+  const returnedPaymentId = returnState ? new URLSearchParams(search).get('paymentId') : null
+  const [selectedSaleId, setActiveSaleId] = useState<string | null>(() => readStoredSaleId())
   const [pendingCustomer, setPendingCustomer] = useState<Customer | null>(null)
   const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false)
   const [customerSearch, setCustomerSearch] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => returnedPaymentId ? 'payos' : 'cash')
   const [cashReceived, setCashReceived] = useState<number>(0)
-  const [activePaymentId, setActivePaymentId] = useState<string | null>(null)
+  const [activePaymentId, setActivePaymentId] = useState<string | null>(returnedPaymentId)
+  const [staleLinkNotice, setStaleLinkNotice] = useState<string | null>(null)
   const [panelError, setPanelError] = useState<string | null>(null)
   const [needsOpenShift, setNeedsOpenShift] = useState(false)
   const [quotePreview, setQuotePreview] = useState<SaleQuote | null>(null)
@@ -92,7 +97,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const idempotencyKeyRef = useRef<string>(createIdempotencyKey())
   const prevResetSignalRef = useRef<number>(resetSignal)
 
-  const saleQuery = useSaleDetailQuery(activeSaleId)
   const customerSearchQuery = usePosCustomerSearchQuery(customerSearch, isCustomerPickerOpen)
 
   const createSaleMutation = useCreateSaleMutation()
@@ -103,8 +107,11 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const quoteSaleMutation = useQuoteSaleMutation()
   const completeSaleMutation = useCompleteSaleMutation()
   const createPaymentMutation = useCreatePaymentMutation()
-  const generateVietQrMutation = useGenerateVietQrMutation()
+  const createPayOsLinkMutation = useCreatePayOsLinkMutation()
   const paymentQuery = usePaymentDetailQuery(activePaymentId)
+  const resumedPayment = returnedPaymentId && returnedPaymentId === activePaymentId
+  const activeSaleId = resumedPayment ? paymentQuery.data?.saleInvoiceId ?? null : selectedSaleId
+  const saleQuery = useSaleDetailQuery(activeSaleId)
   const queryClient = useQueryClient()
 
   const saleNotFound =
@@ -131,6 +138,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setCustomerSearch('')
     setCashReceived(0)
     setActivePaymentId(null)
+    setStaleLinkNotice(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -145,6 +153,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setPaymentMethod('cash')
     setCashReceived(0)
     setActivePaymentId(null)
+    setStaleLinkNotice(null)
     setPanelError(null)
     setNeedsOpenShift(false)
     setQuotePreview(null)
@@ -160,7 +169,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     quoteSaleMutation.isPending ||
     completeSaleMutation.isPending
     || createPaymentMutation.isPending
-    || generateVietQrMutation.isPending
+    || createPayOsLinkMutation.isPending
 
   const activeLines = useMemo(
     () => (invoice?.lines ?? []).filter((line) => line.status === 'ACTIVE'),
@@ -169,6 +178,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const subtotal = invoice?.subtotal ?? 0
   const discount = invoice?.discountTotal ?? 0
   const total = invoice?.totalPayable ?? 0
+  const currentSale = invoice ? { sourceStatus: invoice.status, totalPayable: total, customerId: invoice.customerId, lines: activeLines } : undefined
   const invoiceStatus = invoice?.status ?? 'DRAFT'
   const isDraftEditable = !invoice || invoiceStatus === 'DRAFT'
 
@@ -215,6 +225,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         customerId: customerId ?? pendingCustomer?.id ?? null,
       })
       setActiveSaleId(created.id)
+      setStaleLinkNotice(null)
       setQuotePreview(null)
       idempotencyKeyRef.current = createIdempotencyKey()
       return created
@@ -228,6 +239,19 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     }
   }
 
+  const resetDraftPayment = (invoiceId: string) => {
+    idempotencyKeyRef.current = createIdempotencyKey()
+    publishDraftChange(invoiceId, activePaymentId)
+    if (!activePaymentId) return
+    if (paymentQuery.data?.saleInvoiceId === invoiceId &&
+      (paymentQuery.data.status === 'PENDING' || paymentQuery.data.status === 'EXPIRED')) {
+      setStaleLinkNotice(invoiceId)
+    }
+    retireCachedDraftPayment(queryClient, activePaymentId)
+    setActiveSaleId(invoiceId)
+    setActivePaymentId(null)
+  }
+
   const handleScanCopy = async (barcode: string): Promise<string | undefined> => {
     setPanelError(null)
     setNeedsOpenShift(false)
@@ -239,7 +263,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       }
       const updated = await addLineMutation.mutateAsync({ id: targetSaleId, copyBarcode: barcode })
       setQuotePreview(null)
-      idempotencyKeyRef.current = createIdempotencyKey()
+      resetDraftPayment(updated.id)
       if (cashReceived === 0 || cashReceived < updated.totalPayable) {
         setCashReceived(updated.totalPayable)
       }
@@ -269,7 +293,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       setPendingCustomer(selected)
       setQuotePreview(null)
       setIsCustomerPickerOpen(false)
-      idempotencyKeyRef.current = createIdempotencyKey()
+      resetDraftPayment(updated.id)
       if (cashReceived < updated.totalPayable) {
         setCashReceived(updated.totalPayable)
       }
@@ -291,7 +315,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     try {
       const updated = await removeLineMutation.mutateAsync({ id: invoice.id, lineId })
       setQuotePreview(null)
-      idempotencyKeyRef.current = createIdempotencyKey()
+      resetDraftPayment(updated.id)
       if (updated.totalPayable === 0) setCashReceived(0)
     } catch (error) {
       const message = toErrorMessage(error, 'Không thể xóa dòng hóa đơn.')
@@ -310,7 +334,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       })
       setQuotePreview(applyToDraft ? null : result)
       if (applyToDraft) {
-        idempotencyKeyRef.current = createIdempotencyKey()
+        resetDraftPayment(invoice.id)
         if (cashReceived < result.totalPayable) {
           setCashReceived(result.totalPayable)
         }
@@ -330,6 +354,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     setCancelError(undefined)
     try {
       await cancelSaleMutation.mutateAsync({ id: invoice.id, reason: cancelReason })
+      setStaleLinkNotice(null)
       setIsCancelDialogOpen(false)
       setCancelReason('')
       setQuotePreview(null)
@@ -352,6 +377,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
           cashReceived,
         },
       })
+      setStaleLinkNotice(null)
       setQuotePreview(null)
       notify.success(`Đã hoàn tất hóa đơn ${completed.invoiceNo ?? ''}.`)
     } catch (error) {
@@ -361,15 +387,19 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     }
   }
 
-  const handleCreateVietQr = async (forceRegenerate = false) => {
+  const handleCreatePayOsLink = async (forceRegenerate = false) => {
     if (!invoice || invoice.status !== 'DRAFT' || activeLines.length === 0) return
     setPanelError(null)
     try {
       let paymentId = activePaymentId
-      if (paymentQuery.data && paymentQuery.data.amount !== total) paymentId = null
+      if (paymentQuery.data && (paymentQuery.data.status === 'CANCELLED' || paymentQuery.data.saleInvoiceId !== invoice.id ||
+        getPayOsDisplay(paymentQuery.data, Date.now(), currentSale).sourceMismatch)) {
+        paymentId = null
+        idempotencyKeyRef.current = createIdempotencyKey()
+      }
       if (!paymentId) {
         const payment = await createPaymentMutation.mutateAsync({
-          idempotencyKey: `vietqr-${idempotencyKeyRef.current}`,
+          idempotencyKey: `payos-${idempotencyKeyRef.current}`,
           direction: 'IN',
           paymentType: 'SALE',
           method: 'BANK_TRANSFER',
@@ -380,10 +410,11 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
         paymentId = payment.id
         setActivePaymentId(paymentId)
       }
-      const qr = await generateVietQrMutation.mutateAsync({ id: paymentId, forceRegenerate })
-      publishPaymentSelection(qr.paymentId)
+      const link = await createPayOsLinkMutation.mutateAsync({ id: paymentId, forceRegenerate })
+      setStaleLinkNotice(null)
+      publishPaymentSelection(link.paymentId)
     } catch (error) {
-      const message = toErrorMessage(error, 'Không thể tạo mã VietQR.')
+      const message = toErrorMessage(error, 'Không thể tạo link PayOS.')
       setPanelError(message)
       notify.error(message)
     }
@@ -392,7 +423,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const paymentDisabledReason = useMemo(() => {
     if (invoice?.status === 'CANCELLED') return 'Hóa đơn đã hủy. Hãy tạo giao dịch mới.'
     if (!invoice || activeLines.length === 0) return 'Quét ít nhất 1 bản sách hợp lệ để thanh toán.'
-    if (paymentMethod === 'vietqr') return undefined
+    if (paymentMethod === 'payos') return undefined
     if (cashReceived < total) {
       return `Tiền khách đưa (${formatVnd(cashReceived)}) chưa đủ tổng thanh toán (${formatVnd(total)}).`
     }
@@ -750,15 +781,17 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             method={paymentMethod}
             status={paymentStatus}
             payment={paymentQuery.data}
-            currentSale={invoice ? { sourceStatus: invoice.status, totalPayable: total, lines: activeLines } : undefined}
+            currentSale={currentSale}
+            staleLinkNotice={invoice?.status === 'DRAFT' && staleLinkNotice === invoice.id}
             cashReceived={displayedCashReceived}
             onCashReceivedChange={isDraftEditable ? setCashReceived : undefined}
-            loading={completeSaleMutation.isPending || createPaymentMutation.isPending || generateVietQrMutation.isPending}
+            loading={completeSaleMutation.isPending || createPaymentMutation.isPending || createPayOsLinkMutation.isPending}
             disabled={Boolean(paymentDisabledReason)}
             disabledReason={paymentDisabledReason}
             onMethodChange={(method) => setPaymentMethod(method)}
             onComplete={() => void handleCompleteCashSale()}
-            onGenerateVietQr={(forceRegenerate) => void handleCreateVietQr(forceRegenerate)}
+            onCreatePayOsLink={(forceRegenerate) => void handleCreatePayOsLink(forceRegenerate)}
+            returnState={returnedPaymentId === activePaymentId ? returnState : null}
             actionLabel="Thanh toán & In hóa đơn"
           />
         </Card>

@@ -4,7 +4,13 @@ Implements [ADR-006](../decisions/ADR-006-integration-secret-protection.md) for 
 
 `SystemSettingsService` encrypts the entire `integrations.config_json` Description using native ASP.NET Core Data Protection. Stored values have the `dp:v1:` prefix and use purpose `CloudBookstore.SystemSettings.Integrations.v1`. DI registers Data Protection with application name `CloudBookstore`; the service requires an injected provider and has no ephemeral fallback.
 
-GET and PUT responses mask configured VietQR ApiKey/ChecksumSecret, Zalo SecretKey/AccessToken, GoogleBooksApiKey, and SMTP Password as `********`. Unset credentials return empty strings. Null, blank, whitespace, or values made solely of bullets (`•`), stars (`*`), and whitespace preserve the existing secret. Demo mask placeholders represent unset credentials and never become stored credentials. A new non-placeholder value replaces the secret. This interface does not clear an existing secret using a blank value. Null/omitted request sections preserve the stored section; null legacy sections use the existing demo section with empty credentials. Non-secret demo defaults still persist on the first save if not replaced.
+GET and PUT responses mask PayOS `ClientId`, `ApiKey`, and `ChecksumKey`, Zalo `SecretKey` and `AccessToken`, `GoogleBooksApiKey`, and SMTP `Password` as `********`.
+Unset credentials return empty strings.
+Null, blank, whitespace, or values made solely of bullets (`•`), stars (`*`), and whitespace preserve the existing secret.
+Demo placeholders never become stored credentials.
+A new non-placeholder value replaces the secret; this interface cannot clear an existing secret with a blank value.
+Null or omitted request sections preserve the stored section.
+Legacy VietQR credentials do not seed PayOS credentials; an Admin must provision PayOS separately per [ADR-011](../decisions/ADR-011-payos-payment-gateway-and-hosted-checkout.md).
 
 Updates merge against a private unmasked read, encrypt before making database changes, and save the config and change reason with one `SaveChangesAsync`. Only a missing configuration row uses defaults. Invalid JSON, empty stored values, damaged ciphertext, unavailable keys, or protection failures propagate an error; existing data is not overwritten with demo settings. GET never rewrites the row.
 

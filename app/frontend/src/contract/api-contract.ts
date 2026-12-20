@@ -7813,7 +7813,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payments/{id}/vietqr": {
+    "/api/payments/{id}/payos-link": {
         parameters: {
             query?: never;
             header?: never;
@@ -7833,9 +7833,9 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": null | components["schemas"]["GenerateVietQrRequest"];
-                    "text/json": null | components["schemas"]["GenerateVietQrRequest"];
-                    "application/*+json": null | components["schemas"]["GenerateVietQrRequest"];
+                    "application/json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                    "text/json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                    "application/*+json": null | components["schemas"]["CreatePayOsLinkRequest"];
                 };
             };
             responses: {
@@ -7845,10 +7845,39 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["VietQrResponse"];
-                        "application/json": components["schemas"]["VietQrResponse"];
-                        "text/json": components["schemas"]["VietQrResponse"];
+                        "text/plain": components["schemas"]["PayOsLinkResponse"];
+                        "application/json": components["schemas"]["PayOsLinkResponse"];
+                        "text/json": components["schemas"]["PayOsLinkResponse"];
                     };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -7944,7 +7973,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/payment-webhooks/{provider}": {
+    "/api/payment-webhooks/payos": {
         parameters: {
             query?: never;
             header?: never;
@@ -7957,23 +7986,50 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: never;
-                path: {
-                    provider: string;
-                };
+                path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Bad Request */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PaymentWebhookAckResponse"];
-                        "application/json": components["schemas"]["PaymentWebhookAckResponse"];
-                        "text/json": components["schemas"]["PaymentWebhookAckResponse"];
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
                     };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -11187,6 +11243,12 @@ export interface components {
             workRecordId?: null | string;
             note?: null | string;
         };
+        CreatePayOsLinkRequest: {
+            /** @default false */
+            forceRegenerate: boolean;
+            returnUrl?: null | string;
+            cancelUrl?: null | string;
+        };
         CreatePayrollAdjustmentRequest: {
             /** Format: uuid */
             employeeId: string;
@@ -11942,10 +12004,6 @@ export interface components {
         ForgotPasswordRequest: {
             email: string;
         };
-        GenerateVietQrRequest: {
-            /** @default false */
-            forceRegenerate: boolean;
-        };
         HrRequestDto: {
             /** Format: uuid */
             id: string;
@@ -12017,7 +12075,7 @@ export interface components {
         /** @enum {unknown} */
         HrRequestType: "SHIFT_SWAP" | "LEAVE" | "ATTENDANCE_EXPLANATION";
         IntegrationsConfigDto: {
-            vietQr: components["schemas"]["VietQrIntegrationDto"];
+            payOs: components["schemas"]["PayOsIntegrationDto"];
             zaloOa: components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata: components["schemas"]["BookMetadataIntegrationDto"];
             smtp: components["schemas"]["SmtpIntegrationDto"];
@@ -12242,9 +12300,9 @@ export interface components {
             /** Format: int32 */
             pendingReceiptCopyCount: number;
             /** Format: int32 */
-            vietQrPendingOrFailedCount: number;
+            payOsPendingOrFailedCount: number;
             /** Format: double */
-            vietQrTargetPct: number;
+            payOsTargetPct: number;
         };
         OverviewReportResponse: {
             /** Format: date */
@@ -12271,11 +12329,11 @@ export interface components {
             /** Format: int32 */
             overdueRentalSlipCount: number;
             /** Format: double */
-            vietQrSuccessRatePct: number;
+            payOsSuccessRatePct: number;
             /** Format: int32 */
-            vietQrSucceededCount: number;
+            payOsSucceededCount: number;
             /** Format: int32 */
-            vietQrTotalCount: number;
+            payOsTotalCount: number;
             /** Format: int64 */
             trendTotalAmount: number;
             trendPoints: components["schemas"]["OverviewTrendPointDto"][];
@@ -12664,15 +12722,12 @@ export interface components {
             stockReceiptId: null | string;
             /** Format: uuid */
             workRecordId: null | string;
-            qrReference: null | string;
-            qrPayload: null | string;
-            qrImageUrl: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
+            checkoutUrl: null | string;
             /** Format: date-time */
-            qrExpiresAt: null | string;
-            bankName: null | string;
-            bankBin: null | string;
-            accountNo: null | string;
-            accountHolder: null | string;
+            payOsExpiresAt: null | string;
             bankReference: null | string;
             /** Format: date-time */
             createdAt: string;
@@ -12701,7 +12756,9 @@ export interface components {
             accountNo: null | string;
             bankReference: null | string;
             transferContent: null | string;
-            extractedQrReference: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
             /** Format: uuid */
             paymentId: null | string;
             paymentNo: null | string;
@@ -12753,22 +12810,39 @@ export interface components {
             /** Format: int64 */
             totalPayable: number;
             lines: components["schemas"]["PaymentSourceLineDto"][];
+            /** Format: uuid */
+            customerId?: null | string;
         };
         /** @enum {unknown} */
         PaymentStatus: "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED";
         /** @enum {unknown} */
         PaymentType: "SALE" | "RENTAL_DEPOSIT" | "RETURN_CHARGE" | "DEPOSIT_REFUND" | "BUYBACK" | "PAYROLL";
-        PaymentWebhookAckResponse: {
+        PayOsIntegrationDto: {
+            clientId: string;
+            apiKey: string;
+            checksumKey: string;
+            /** Format: int16 */
+            expireMinutes: number;
+            webhookUrl: string;
+            returnUrl: string;
+            cancelUrl: string;
+            status: string;
+        };
+        PayOsLinkResponse: {
             /** Format: uuid */
-            eventId: string;
-            provider: string;
-            externalEventId: string;
-            outcome: string;
-            mismatchReason: null | string;
-            duplicate: boolean;
-            /** Format: uuid */
-            paymentId: null | string;
-            paymentStatus: null | string;
+            paymentId: string;
+            paymentNo: string;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            payOsOrderCode: number;
+            payOsPaymentLinkId: string;
+            checkoutUrl: string;
+            /** Format: date-time */
+            payOsExpiresAt: string;
+            /** Format: int16 */
+            expireMinutes: number;
         };
         PayrollAdjustmentDto: {
             /** Format: uuid */
@@ -13338,7 +13412,9 @@ export interface components {
             cashReceived: null | number;
             /** Format: int64 */
             changeAmount: number;
-            qrReference: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
             bankReference: null | string;
             /** Format: date-time */
             createdAt: string;
@@ -13845,7 +13921,7 @@ export interface components {
             bankAccountNumber?: null | string;
         };
         UpdateIntegrationsRequest: {
-            vietQr?: null | components["schemas"]["VietQrIntegrationDto"];
+            payOs?: null | components["schemas"]["PayOsIntegrationDto"];
             zaloOa?: null | components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata?: null | components["schemas"]["BookMetadataIntegrationDto"];
             smtp?: null | components["schemas"]["SmtpIntegrationDto"];
@@ -13938,36 +14014,6 @@ export interface components {
         };
         VerifyRequest: {
             token: string;
-        };
-        VietQrIntegrationDto: {
-            bankName: string;
-            accountNo: string;
-            accountHolder: string;
-            apiKey: string;
-            checksumSecret: string;
-            /** Format: int16 */
-            expireMinutes: number;
-            webhookUrl: string;
-            status: string;
-        };
-        VietQrResponse: {
-            /** Format: uuid */
-            paymentId: string;
-            paymentNo: string;
-            status: components["schemas"]["PaymentStatus"];
-            /** Format: int64 */
-            amount: number;
-            qrReference: string;
-            qrPayload: string;
-            qrImageUrl: string;
-            bankName: string;
-            bankBin: string;
-            accountNo: string;
-            accountHolder: string;
-            /** Format: date-time */
-            qrExpiresAt: string;
-            /** Format: int16 */
-            expireMinutes: number;
         };
         /** @enum {unknown} */
         WorkRecordPaymentStatus: "UNPAID" | "PAID";

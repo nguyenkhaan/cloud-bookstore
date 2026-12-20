@@ -1,20 +1,28 @@
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
+using System.Diagnostics.CodeAnalysis;
+using backend.src.Configurations;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.PaymentDto;
 using backend.src.Dto.Settings;
 using backend.src.Exceptions;
 using backend.src.Helpers;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Models;
 using backend.src.Models.Enums;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.src.Services;
 
 public sealed class PaymentService(AppDbContext db, SystemSettingsService settings, TimeProvider clock,
-    IHttpContextAccessor httpContext, SaleService sales, AuditLogService auditLogs)
+    IHttpContextAccessor httpContext, SaleService sales, AuditLogService auditLogs, IPayOsClient payOsClient,
+    IConfiguration configuration)
 {
+    private const string PayOsProvider = "payos";
+    private const long MaxSafeOrderCode = 9_007_199_254_740_991;
+
     public async Task<(PaymentDetailResponse Payment, bool Created)> CreatePaymentAsync(CreatePaymentRequest request, CancellationToken ct)
     {
         if (!Enum.IsDefined(request.Method) || !Enum.IsDefined(request.Direction) || !Enum.IsDefined(request.PaymentType))
@@ -68,18 +76,20 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         if (request.Method == PaymentMethod.CASH)
         {
             if (request.Direction != PaymentDirection.IN) throw new BadRequestException("Thanh toán tiền mặt cho hóa đơn chỉ hỗ trợ thu tiền.");
+            var retiredLinks = new List<string>();
             await sales.FinalizeSaleWithPaymentInCurrentContextAsync(invoice.Id, new()
             {
                 IdempotencyKey = key,
                 Method = PaymentMethod.CASH,
                 CashReceived = request.CashReceived
-            }, new AuditLogContext(actorId, httpContext.HttpContext?.Connection.RemoteIpAddress), ct);
+            }, new AuditLogContext(actorId, httpContext.HttpContext?.Connection.RemoteIpAddress), ct, retiredLinks);
             var cashPayment = await db.Payments.SingleAsync(payment => payment.IdempotencyKey == key, ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
+            await sales.TryCancelRetiredPayOsLinksAsync(retiredLinks);
             return (await BuildDetailAsync(cashPayment, ct), true);
         }
 
-        if (request.Direction != PaymentDirection.IN) throw new BadRequestException("VietQR chỉ hỗ trợ thanh toán tiền vào.");
+        if (request.Direction != PaymentDirection.IN) throw new BadRequestException("Chuyển khoản chỉ hỗ trợ thanh toán tiền vào.");
         var amount = request.Amount ?? invoice.TotalPayable;
         if (amount <= 0 || amount != invoice.TotalPayable) throw new BadRequestException("Số tiền thanh toán phải bằng tổng hóa đơn.");
         var payment = new PaymentModel
@@ -136,102 +146,181 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
     {
         await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
         var payment = await LockPaymentAsync(id, ct);
-        if (payment.Status == PaymentStatus.PENDING && (payment.QrExpiresAt <= clock.GetUtcNow().UtcDateTime
-            || payment.QrReference is not null && !HasBeneficiarySnapshot(payment)))
+        if (payment.Status == PaymentStatus.PENDING && payment.PayOsExpiresAt <= clock.GetUtcNow().UtcDateTime)
         {
             payment.Status = PaymentStatus.EXPIRED;
             await db.SaveChangesAsync(ct);
         }
+        var detail = await BuildDetailAsync(payment, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
-        return await BuildDetailAsync(payment, ct);
+        return detail;
     }
 
-    public async Task<VietQrResponse> GenerateVietQrAsync(Guid id, GenerateVietQrRequest request, CancellationToken ct)
+    public async Task<PayOsLinkResponse> CreatePayOsLinkAsync(Guid id, CreatePayOsLinkRequest request, CancellationToken ct = default)
     {
-        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
-        var source = await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct)
-            ?? throw new NotFoundException($"Không tìm thấy giao dịch '{id}'.");
-        if (source.SaleInvoiceId is Guid invoiceId)
+        if (!db.Database.IsRelational()) return await CreatePayOsLinkLockedAsync(id, request, ct);
+
+        // Keep competing link requests out until recovery has committed in its fresh transaction.
+        var lockKey = $"payos-rotation:{id:N}";
+        await db.Database.OpenConnectionAsync(ct);
+        try
         {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({lockKey}, 0))", ct);
+            return await CreatePayOsLinkLockedAsync(id, request, ct);
+        }
+        finally
+        {
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({lockKey}, 0))", CancellationToken.None);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }
+    }
+
+    private async Task<PayOsLinkResponse> CreatePayOsLinkLockedAsync(Guid id, CreatePayOsLinkRequest request, CancellationToken ct)
+    {
+        Guid invoiceId = default;
+        PayOsCredentials? credentials = null;
+        string? cancelledOldLinkId = null;
+        string? createdReplacementLinkId = null;
+        try
+        {
+            await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
+            var source = await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct)
+                ?? throw new NotFoundException($"Không tìm thấy giao dịch '{id}'.");
+            if (source.SaleInvoiceId is not Guid saleInvoiceId || source.PaymentType != PaymentType.SALE)
+                throw new BadRequestException("PayOS chỉ hỗ trợ hóa đơn bán.");
+            invoiceId = saleInvoiceId;
             var invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, ct);
             if (invoice?.Status != SaleInvoiceStatus.DRAFT) throw new ConflictException("Chứng từ không còn ở trạng thái có thể thanh toán.");
-            if (source.Method == PaymentMethod.BANK_TRANSFER && source.Amount != invoice.TotalPayable)
+            var payment = await LockPaymentAsync(id, ct);
+            if (payment.Amount != invoice.TotalPayable)
                 throw new ConflictException("Tổng hóa đơn đã thay đổi, vui lòng tạo giao dịch thanh toán mới.");
+            if (payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN)
+                throw new BadRequestException("PayOS chỉ dùng cho giao dịch chuyển khoản tiền vào.");
+            if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED))
+                throw new ConflictException("Không thể tạo link cho giao dịch đã hoàn tất hoặc đã hủy.");
+            if (payment.Amount <= 0) throw new BadRequestException("Số tiền PayOS phải lớn hơn không.");
+
+            var config = await settings.GetPayOsConfigInternalAsync(ct);
+            credentials = GetPayOsCredentials(config) ?? throw PayOsUnavailable("Cấu hình PayOS chưa sẵn sàng.");
+            var returnUrl = BuildPayOsRedirectUrl(request.ReturnUrl, config.ReturnUrl, id, "return");
+            var cancelUrl = BuildPayOsRedirectUrl(request.CancelUrl, config.CancelUrl, id, "cancel");
+            var now = clock.GetUtcNow();
+            if (!request.ForceRegenerate && payment.Status == PaymentStatus.PENDING && payment.PayOsExpiresAt > now.UtcDateTime &&
+                payment.PayOsOrderCode.HasValue && payment.PayOsPaymentLinkId is not null && payment.CheckoutUrl is not null)
+                return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
+
+            long orderCode;
+            do
+            {
+                orderCode = Random.Shared.NextInt64(1, MaxSafeOrderCode + 1);
+                await LockEventKeyAsync($"payos-order:{orderCode}", ct);
+            } while (await db.Payments.AnyAsync(item => item.PayOsOrderCode == orderCode, ct));
+
+            var expiry = now.AddMinutes(config.ExpireMinutes).ToUnixTimeSeconds();
+            var description = FormattableString.Invariant($"CB{orderCode % 10_000_000:D7}");
+            if (payment.PayOsPaymentLinkId is { } previousLinkId &&
+                await TryCancelPayOsLinkAsync(payOsClient, credentials, previousLinkId, "Thay thế link thanh toán", ct))
+                cancelledOldLinkId = previousLinkId;
+
+            var link = await payOsClient.CreatePaymentLinkAsync(credentials,
+                new(orderCode, payment.Amount, description, returnUrl, cancelUrl, expiry), ct);
+            if (link.OrderCode != orderCode || string.IsNullOrWhiteSpace(link.PaymentLinkId) || link.PaymentLinkId.Length > 120 ||
+                !IsHttpUrl(link.CheckoutUrl, out _) || link.CheckoutUrl.Length > 2048)
+                throw PayOsUnavailable("PayOS trả về link thanh toán không hợp lệ.");
+            createdReplacementLinkId = link.PaymentLinkId;
+
+            payment.PayOsOrderCode = orderCode;
+            payment.PayOsPaymentLinkId = link.PaymentLinkId;
+            payment.CheckoutUrl = link.CheckoutUrl;
+            payment.PayOsExpiresAt = DateTimeOffset.FromUnixTimeSeconds(expiry).UtcDateTime;
+            payment.Status = PaymentStatus.PENDING;
+            await db.SaveChangesAsync(ct);
+            await AddAuditAsync("PAYMENT_PAYOS_LINK_CREATED", payment.Id,
+                new { payment.PaymentNo, payment.Amount, payment.PayOsOrderCode, payment.PayOsPaymentLinkId }, "Tạo link PayOS", ResolveActorId(), ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+            return BuildPayOsLinkResponse(payment, config.ExpireMinutes);
         }
-        var payment = await LockPaymentAsync(id, ct);
-        if (payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN)
-            throw new BadRequestException("VietQR chỉ dùng cho giao dịch chuyển khoản tiền vào.");
-        if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED))
-            throw new ConflictException("Không thể tạo mã QR cho giao dịch đã hoàn tất hoặc đã hủy.");
-        var config = await settings.GetVietQrConfigInternalAsync(ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-        if (!request.ForceRegenerate && payment.Status == PaymentStatus.PENDING && payment.QrExpiresAt > now && BuildIssuedQr(payment) is { } issued)
-            return BuildQrResponse(payment, config, issued);
-        EnsureConfigured(config);
-        var reference = $"CB{now:yyMMdd}{Guid.NewGuid():N}"[..16].ToUpperInvariant();
-        var details = VietQrPayloadBuilder.Build(config.BankName, config.AccountNo, config.AccountHolder, payment.Amount, reference);
-        payment.QrReference = reference;
-        payment.QrBankName = details.BankName;
-        payment.QrBankBin = details.BankBin;
-        payment.QrAccountNo = details.AccountNo;
-        payment.QrAccountHolder = details.AccountHolder;
-        var expiresAt = now.AddMinutes(Math.Clamp(config.ExpireMinutes, (short)5, (short)60));
-        payment.QrExpiresAt = new DateTime(expiresAt.Ticks - expiresAt.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
-        payment.Status = PaymentStatus.PENDING;
-        await db.SaveChangesAsync(ct);
-        await AddAuditAsync("PAYMENT_VIETQR_GENERATED", payment.Id, new { payment.PaymentNo, payment.Amount, reference }, "Tạo mã VietQR", ResolveActorId(), ct);
-        if (transaction is not null) await transaction.CommitAsync(ct);
-        return BuildQrResponse(payment, config, details);
+        catch when (credentials is not null && (cancelledOldLinkId is not null || createdReplacementLinkId is not null))
+        {
+            if (createdReplacementLinkId is not null)
+                await TryCancelPayOsLinkAsync(payOsClient, credentials, createdReplacementLinkId, "Không thể lưu link thanh toán", CancellationToken.None);
+            await RetireFailedPayOsRotationAsync(invoiceId, id, cancelledOldLinkId, createdReplacementLinkId);
+            throw;
+        }
     }
 
-    public async Task<PaymentWebhookAckResponse> ProcessWebhookAsync(string provider, PaymentWebhookRequest request, CancellationToken ct)
+    private async Task RetireFailedPayOsRotationAsync(Guid invoiceId, Guid paymentId, string? cancelledOldLinkId, string? replacementLinkId)
     {
-        provider = provider.ToLowerInvariant();
-        if (provider is not ("sepay" or "casso" or "generic")) throw new BadRequestException("Nhà cung cấp webhook không được hỗ trợ.");
-        if (string.IsNullOrWhiteSpace(request.ExternalEventId) || request.ExternalEventId.Length > 120 || request.AccountNo?.Length > 80 || request.BankReference?.Length > 80)
-            throw new BadRequestException("Thông tin định danh webhook không hợp lệ.");
         db.ChangeTracker.Clear();
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, CancellationToken.None);
+        await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, CancellationToken.None);
+        var payment = await LockPaymentAsync(paymentId, CancellationToken.None);
+        if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED) ||
+            payment.PayOsPaymentLinkId is not { } linkId || (linkId != cancelledOldLinkId && linkId != replacementLinkId))
+            return;
+
+        payment.Status = PaymentStatus.EXPIRED;
+        payment.PayOsOrderCode = null;
+        payment.PayOsPaymentLinkId = null;
+        payment.CheckoutUrl = null;
+        payment.PayOsExpiresAt = null;
+        await db.SaveChangesAsync(CancellationToken.None);
+        if (transaction is not null) await transaction.CommitAsync(CancellationToken.None);
+    }
+
+    public async Task<PaymentWebhookAckResponse> ProcessPayOsWebhookAsync(PayOsWebhookDataInput input, CancellationToken ct = default)
+    {
+        db.ChangeTracker.Clear();
+        const string provider = PayOsProvider;
+        if (string.IsNullOrWhiteSpace(input.ExternalEventId) || input.ExternalEventId.Length > 120 ||
+            input.AccountNumber?.Length > 80 || input.Reference?.Length > 80 || input.PaymentLinkId?.Length > 120)
+            throw new BadRequestException("Thông tin định danh webhook không hợp lệ.");
         await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
-        await LockEventKeyAsync($"webhook:{provider}:{request.ExternalEventId}", ct);
-        var duplicate = await db.PaymentWebhookEvents.FirstOrDefaultAsync(item => item.Provider == provider && item.ExternalEventId == request.ExternalEventId, ct);
+        await LockEventKeyAsync($"webhook:{provider}:{input.ExternalEventId}", ct);
+        var duplicate = await db.PaymentWebhookEvents.FirstOrDefaultAsync(item => item.Provider == provider && item.ExternalEventId == input.ExternalEventId, ct);
         if (duplicate is not null) return new(duplicate.Id, provider, duplicate.ExternalEventId, "DUPLICATE", duplicate.MismatchReason?.ToString(), true, duplicate.PaymentId, null);
-        var inbound = string.Equals(request.TransferType, "in", StringComparison.OrdinalIgnoreCase);
-        var reference = ExtractReference(request.Reference);
         PaymentModel? payment = null;
         PaymentWebhookMismatchReason? mismatch = null;
         var outcome = PaymentWebhookOutcome.MATCHED;
-        if (!inbound || request.Amount <= 0) outcome = PaymentWebhookOutcome.IGNORED_OUTBOUND;
+        if (!input.Success || input.Code != "00" || input.Amount <= 0) outcome = PaymentWebhookOutcome.IGNORED_OUTBOUND;
         else
         {
-            var candidate = reference is null ? null : await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.QrReference == reference, ct);
+            var candidate = await db.Payments.AsNoTracking().Where(item => item.PayOsOrderCode == input.OrderCode)
+                .Select(item => new { item.Id, item.SaleInvoiceId }).FirstOrDefaultAsync(ct);
             SaleInvoiceModel? invoice = null;
             if (candidate?.SaleInvoiceId is Guid sourceId) invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, sourceId, ct);
             if (candidate is not null) payment = await LockPaymentAsync(candidate.Id, ct);
-            if (payment is null || payment.QrReference != reference) mismatch = PaymentWebhookMismatchReason.REFERENCE_NOT_FOUND;
-            else if (payment.Status == PaymentStatus.CANCELLED || !HasBeneficiarySnapshot(payment)) mismatch = PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
-            else if (request.AccountNo is null || VietQrPayloadBuilder.AccountDigits(request.AccountNo) != payment.QrAccountNo) mismatch = PaymentWebhookMismatchReason.ACCOUNT_MISMATCH;
+            if (payment is null || payment.PayOsOrderCode != input.OrderCode) mismatch = PaymentWebhookMismatchReason.REFERENCE_NOT_FOUND;
+            else if (string.IsNullOrEmpty(input.PaymentLinkId) || payment.PayOsPaymentLinkId != input.PaymentLinkId) mismatch = PaymentWebhookMismatchReason.PAYMENT_LINK_MISMATCH;
             else if (payment.Status == PaymentStatus.SUCCEEDED) mismatch = PaymentWebhookMismatchReason.ALREADY_SETTLED;
-            else if (payment.Status == PaymentStatus.EXPIRED || payment.QrExpiresAt <= clock.GetUtcNow().UtcDateTime) mismatch = PaymentWebhookMismatchReason.EXPIRED_LATE;
+            else if (payment.Status == PaymentStatus.CANCELLED || !payment.PayOsExpiresAt.HasValue) mismatch = PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
+            else if (payment.Status == PaymentStatus.EXPIRED || payment.PayOsExpiresAt <= clock.GetUtcNow().UtcDateTime) mismatch = PaymentWebhookMismatchReason.EXPIRED_LATE;
             else if (payment.Status != PaymentStatus.PENDING || payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN
                 || payment.PaymentType != PaymentType.SALE || invoice?.Status != SaleInvoiceStatus.DRAFT) mismatch = PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
-            else if (request.Amount < payment.Amount) mismatch = PaymentWebhookMismatchReason.UNDERPAID;
-            else if (request.Amount > payment.Amount) mismatch = PaymentWebhookMismatchReason.OVERPAID;
+            else if (input.Amount < payment.Amount) mismatch = PaymentWebhookMismatchReason.UNDERPAID;
+            else if (input.Amount > payment.Amount) mismatch = PaymentWebhookMismatchReason.OVERPAID;
             else mismatch = await ValidateSettlementSourceAsync(invoice, payment.Amount, ct);
             if (mismatch.HasValue) outcome = PaymentWebhookOutcome.RECONCILIATION_REQUIRED;
         }
         var evt = new PaymentWebhookEventModel
         {
-            Provider = provider, ExternalEventId = request.ExternalEventId, ProcessingOutcome = outcome,
+            Provider = provider, ExternalEventId = input.ExternalEventId, ProcessingOutcome = outcome,
             MismatchReason = mismatch, ReconciliationStatus = outcome == PaymentWebhookOutcome.RECONCILIATION_REQUIRED ? PaymentReconciliationStatus.PENDING : null,
-            PaymentId = payment?.Id, Amount = request.Amount, AccountNo = request.AccountNo, BankReference = request.BankReference,
-            TransferContent = BoundTransferContent(request.Reference), ExtractedQrReference = reference,
+            PaymentId = payment?.Id, Amount = input.Amount, AccountNo = input.AccountNumber, BankReference = input.Reference,
+            TransferContent = BoundTransferContent(input.Description), PayOsOrderCode = input.OrderCode, PayOsPaymentLinkId = input.PaymentLinkId,
             ReceivedAt = clock.GetUtcNow().UtcDateTime
         };
         db.PaymentWebhookEvents.Add(evt);
         if (outcome == PaymentWebhookOutcome.MATCHED && payment is not null)
         {
             payment.Status = PaymentStatus.SUCCEEDED;
-            payment.BankReference = request.BankReference;
+            payment.BankReference = input.Reference;
             payment.PaidAt = clock.GetUtcNow().UtcDateTime;
         }
         await db.SaveChangesAsync(ct);
@@ -287,7 +376,8 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         var totalCount = status == "PENDING" ? pendingCount : await query.CountAsync(ct);
         var items = await query.OrderByDescending(item => item.ReceivedAt).ThenByDescending(item => item.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).Select(item => new PaymentReconciliationItemResponse(
-            item.Id, item.Provider, item.ExternalEventId, item.ReceivedAt, item.Amount, item.AccountNo, item.BankReference, item.TransferContent, item.ExtractedQrReference,
+            item.Id, item.Provider, item.ExternalEventId, item.ReceivedAt, item.Amount, item.AccountNo, item.BankReference, item.TransferContent,
+            item.PayOsOrderCode, item.PayOsPaymentLinkId,
             item.PaymentId, item.PaymentId == null ? null : db.Payments.Where(payment => payment.Id == item.PaymentId).Select(payment => payment.PaymentNo).FirstOrDefault(),
             item.MismatchReason == null ? null : item.MismatchReason.ToString(), item.ReconciliationStatus == null ? null : item.ReconciliationStatus.ToString(),
             item.ResolvedBy, item.ResolvedAt, item.ResolutionNote)).ToArrayAsync(ct);
@@ -338,7 +428,8 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         await db.SaveChangesAsync(ct);
         await AddAuditAsync("PAYMENT_RECONCILIATION_RESOLVED", evt.Id, new { Action = request.Action.ToString(), evt.ResolutionNote, evt.PaymentId }, request.Reason.Trim(), evt.ResolvedBy, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
-        return new(evt.Id, evt.Provider, evt.ExternalEventId, evt.ReceivedAt, evt.Amount, evt.AccountNo, evt.BankReference, evt.TransferContent, evt.ExtractedQrReference,
+        return new(evt.Id, evt.Provider, evt.ExternalEventId, evt.ReceivedAt, evt.Amount, evt.AccountNo, evt.BankReference, evt.TransferContent,
+            evt.PayOsOrderCode, evt.PayOsPaymentLinkId,
             evt.PaymentId, await db.Payments.Where(item => item.Id == evt.PaymentId).Select(item => item.PaymentNo).FirstOrDefaultAsync(ct),
             evt.MismatchReason?.ToString(), evt.ReconciliationStatus?.ToString(), evt.ResolvedBy, evt.ResolvedAt, evt.ResolutionNote);
     }
@@ -357,7 +448,6 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
 
     private async Task<PaymentDetailResponse> BuildDetailAsync(PaymentModel payment, CancellationToken ct)
     {
-        var qr = BuildIssuedQr(payment);
         PaymentSourceSummaryDto? summary = null;
         if (payment.SaleInvoiceId is Guid invoiceId)
         {
@@ -372,7 +462,7 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
                                    select new PaymentSourceLineDto(line.Id, copy.CopyBarcode, title.Name, line.ListPrice, line.DiscountPct, line.DiscountAmount, line.FinalPrice)).ToListAsync(ct);
                 var customer = invoice.CustomerId.HasValue ? await db.Customers.AsNoTracking().Where(item => item.Id == invoice.CustomerId).Select(item => new { item.FullName, Tier = item.MembershipTier.Name.ToString() }).FirstOrDefaultAsync(ct) : null;
                 summary = new(PaymentType.SALE, invoice.Id, invoice.InvoiceNo, invoice.Status.ToString(), customer?.FullName, customer?.Tier,
-                    invoice.Subtotal, invoice.DiscountTotal, invoice.TotalPayable, lines);
+                    invoice.Subtotal, invoice.DiscountTotal, invoice.TotalPayable, lines, invoice.CustomerId);
             }
         }
         else summary = await BuildNonSaleSummaryAsync(payment, ct);
@@ -381,9 +471,9 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         return new(payment.Id, payment.PaymentNo, payment.IdempotencyKey, payment.Direction, payment.PaymentType, payment.Method,
             payment.Status, payment.Amount, payment.CashReceived, Math.Max(0, (payment.CashReceived ?? payment.Amount) - payment.Amount),
             payment.CashSessionId, payment.SaleInvoiceId, payment.RentalSlipId, payment.ReturnId, payment.StockReceiptId,
-            payment.WorkRecordId, payment.QrReference, qr?.Payload, qr?.QuickLink, payment.QrExpiresAt,
-            qr?.BankName, qr?.BankBin, qr?.AccountNo, qr?.AccountHolder,
-            payment.BankReference, payment.CreatedAt, payment.PaidAt, payment.Status == PaymentStatus.EXPIRED || payment.QrExpiresAt <= clock.GetUtcNow().UtcDateTime,
+            payment.WorkRecordId, payment.PayOsOrderCode, payment.PayOsPaymentLinkId, payment.CheckoutUrl, payment.PayOsExpiresAt,
+            payment.BankReference, payment.CreatedAt, payment.PaidAt, payment.Status == PaymentStatus.EXPIRED ||
+                payment.Status == PaymentStatus.PENDING && payment.PayOsExpiresAt <= clock.GetUtcNow().UtcDateTime,
             issue is not null, issue, summary);
     }
 
@@ -412,40 +502,66 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
 
     private sealed record SourceHeader(Guid Id, string? Code, string Status, string? CustomerName = null, string? CustomerTier = null);
 
-    private static VietQrResponse BuildQrResponse(PaymentModel payment, VietQrIntegrationDto config, VietQrDetails details)
+    private static PayOsLinkResponse BuildPayOsLinkResponse(PaymentModel payment, short expireMinutes)
+        => new(payment.Id, payment.PaymentNo, payment.Status, payment.Amount, payment.PayOsOrderCode!.Value,
+            payment.PayOsPaymentLinkId!, payment.CheckoutUrl!, payment.PayOsExpiresAt!.Value, expireMinutes);
+
+    internal static PayOsCredentials? GetPayOsCredentials(PayOsIntegrationDto config)
+        => IsConfiguredPayOsCredential(config.ClientId) && IsConfiguredPayOsCredential(config.ApiKey) && IsConfiguredPayOsCredential(config.ChecksumKey)
+            ? new(config.ClientId, config.ApiKey, config.ChecksumKey) : null;
+
+    private static bool IsConfiguredPayOsCredential(string? value) =>
+        !SystemSettingsService.IsSecretPlaceholder(value) &&
+        value is not null && !value.TrimStart().StartsWith("DEMO", StringComparison.OrdinalIgnoreCase);
+
+    internal static async Task<bool> TryCancelPayOsLinkAsync(IPayOsClient client, PayOsCredentials credentials,
+        string linkId, string reason, CancellationToken ct)
     {
-        return new(payment.Id, payment.PaymentNo, payment.Status, payment.Amount, payment.QrReference!, details.Payload,
-            details.QuickLink, details.BankName, details.BankBin, details.AccountNo, details.AccountHolder,
-            payment.QrExpiresAt!.Value, (short)Math.Clamp(config.ExpireMinutes, (short)5, (short)60));
+        try
+        {
+            return await client.CancelPaymentLinkAsync(credentials, linkId, reason, ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
-    private static bool HasBeneficiarySnapshot(PaymentModel payment)
-        => payment.QrBankName is not null && payment.QrBankBin is not null && payment.QrAccountNo is not null && payment.QrAccountHolder is not null;
-
-    private static VietQrDetails? BuildIssuedQr(PaymentModel payment)
-        => payment.QrReference is not null && HasBeneficiarySnapshot(payment)
-            ? VietQrPayloadBuilder.BuildForBeneficiary(payment.QrBankName!, payment.QrBankBin!, payment.QrAccountNo!, payment.QrAccountHolder!, payment.Amount, payment.QrReference)
-            : null;
-
-    private static string? ExtractReference(string? text)
+    private string BuildPayOsRedirectUrl(string? requested, string? configured, Guid paymentId, string result)
     {
-        var match = System.Text.RegularExpressions.Regex.Match(text ?? string.Empty, "CB[0-9]{6}[A-Z0-9]{8}",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-        return match.Success ? match.Value.ToUpperInvariant() : null;
+        var cookieSettings = configuration.GetSection(AuthCookieSettings.SectionName).Get<AuthCookieSettings>() ?? new();
+        var emailFrontend = configuration["Email:FrontendBaseUrl"];
+        var origin = httpContext.HttpContext?.Request.Headers.Origin.ToString();
+        bool IsAllowed(Uri uri) => cookieSettings.IsAllowedOrigin(uri.GetLeftPart(UriPartial.Authority)) ||
+            IsHttpUrl(emailFrontend, out var frontend) && Uri.Compare(uri, frontend,
+                UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
+        Uri? destination;
+        if (requested is not null && (!IsHttpUrl(requested, out _) || !IsAllowed(new Uri(requested))))
+            throw new BadRequestException("Địa chỉ quay về từ PayOS không được phép.");
+        if (requested is not null) destination = new Uri(requested);
+        else if (IsHttpUrl(configured, out var stored) && IsAllowed(stored)) destination = stored;
+        else if (IsHttpUrl(origin, out var caller) && IsAllowed(caller)) destination = new Uri(caller, "/pos");
+        else if (IsHttpUrl(emailFrontend, out var frontend)) destination = new Uri(frontend, "/pos");
+        else if (IsHttpUrl(cookieSettings.AllowedOrigins.FirstOrDefault(), out var fallback)) destination = new Uri(fallback, "/pos");
+        else throw PayOsUnavailable("Chưa cấu hình địa chỉ quay về từ PayOS.");
+
+        var query = QueryHelpers.ParseQuery(destination.Query);
+        query["paymentId"] = paymentId.ToString();
+        query["payosResult"] = result;
+        return new UriBuilder(destination) { Query = QueryString.Create(query).Value }.Uri.AbsoluteUri;
     }
+
+    private static bool IsHttpUrl(string? value, [NotNullWhen(true)] out Uri? uri)
+        => Uri.TryCreate(value, UriKind.Absolute, out uri) && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0;
+
+    private static ServiceUnavailableException PayOsUnavailable(string message) => new(message, new InvalidOperationException());
 
     private static string? BoundTransferContent(string? text)
     {
         var trimmed = text?.Trim();
         if (string.IsNullOrEmpty(trimmed)) return null;
         return trimmed.Length <= 500 ? trimmed : trimmed[..(char.IsHighSurrogate(trimmed[499]) ? 499 : 500)];
-    }
-    private static void EnsureConfigured(VietQrIntegrationDto config)
-    {
-        if (config.Status.Contains("DEMO", StringComparison.OrdinalIgnoreCase) || config.BankName.Length > 120
-            || config.BankName.Contains("DEMO", StringComparison.OrdinalIgnoreCase) || config.AccountNo.Contains("DEMO", StringComparison.OrdinalIgnoreCase))
-            throw new ServiceUnavailableException("Cấu hình VietQR chưa sẵn sàng.", new InvalidOperationException());
-        _ = VietQrPayloadBuilder.ResolveBankBin(config.BankName); _ = VietQrPayloadBuilder.NormalizeAccountNo(config.AccountNo);
     }
     private Guid ResolveActorId() => Guid.TryParse(
         httpContext.HttpContext?.User.FindFirstValue(JwtRegisteredClaimNames.Sub)

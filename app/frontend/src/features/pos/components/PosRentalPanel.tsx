@@ -48,7 +48,7 @@ export function PosRentalPanel() {
           <TextField label="Địa chỉ thường trú" value={rentalFixture.customer.address} readOnly variant="outlined" />
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle aria-hidden="true" className="mr-1 inline size-4" />Vui lòng kiểm tra CCCD và địa chỉ trước khi xác nhận phiếu thuê.</div>
         </Card>
-        <PosPaymentPanel total={totalDeposit} method={paymentMethod} status={paymentStatus} disabled={Boolean(rentalWarning)} disabledReason={rentalWarning} onMethodChange={(method) => { setPaymentMethod(method); setPaymentStatus('idle') }} onComplete={() => { setPaymentStatus(paymentMethod === 'vietqr' ? 'pending' : 'success') }} title="Thu tiền cọc · Hạng Bạc" subtitle={`Phí thuê dự kiến khi trả: ${formatVnd(rentalFeePreview)}`} actionLabel={paymentMethod === 'vietqr' ? 'In phiếu thuê' : 'Xác nhận & In phiếu thuê'} />
+        <PosPaymentPanel total={totalDeposit} method={paymentMethod} status={paymentStatus} disabled={Boolean(rentalWarning)} disabledReason={rentalWarning} onMethodChange={(method) => { setPaymentMethod(method); setPaymentStatus('idle') }} onComplete={() => { setPaymentStatus(paymentMethod === 'payos' ? 'pending' : 'success') }} title="Thu tiền cọc · Hạng Bạc" subtitle={`Phí thuê dự kiến khi trả: ${formatVnd(rentalFeePreview)}`} actionLabel={paymentMethod === 'payos' ? 'In phiếu thuê' : 'Xác nhận & In phiếu thuê'} />
       </div>
     </div>
   )
