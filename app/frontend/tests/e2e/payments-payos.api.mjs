@@ -249,6 +249,7 @@ for (const fault of ['http', 'network', 'non-success', 'unsafe-url']) {
   test(`create link handles only the ${fault} upstream failure`, async (context) => {
     const cashier = await configured(context)
     const { path } = await pending(context, cashier)
+    context.after(() => resetMock())
     await resetMock({ create: fault })
     const error = await (await createLink(cashier, path, {}, 503)).text()
     for (const key of ['clientId', 'apiKey', 'checksumKey']) assert.ok(!error.includes(payOs[key]))

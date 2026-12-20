@@ -118,7 +118,7 @@ public sealed class PayOsPaymentServiceTests
             {
                 ["vietQr"] = new { bankName = "Old bank" },
                 ["zaloOa"] = WithField(defaults.GetProperty("zaloOa"), "appId", "legacy-app"),
-                ["bookMetadata"] = WithField(defaults.GetProperty("bookMetadata"), "baseUrl", "https://legacy.example/catalog"),
+                ["bookMetadata"] = WithField(defaults.GetProperty("bookMetadata"), "openLibraryEndpoint", "https://legacy.example/catalog"),
                 ["smtp"] = WithField(defaults.GetProperty("smtp"), "host", "legacy.example")
             };
             var raw = JsonSerializer.Serialize(old, JsonOptions);
@@ -128,7 +128,7 @@ public sealed class PayOsPaymentServiceTests
             var result = AsJson(await service.GetIntegrationsAsync());
             AssertSecrets(result.GetProperty("payOs"), ["", "", ""]);
             Assert.Equal("legacy-app", result.GetProperty("zaloOa").GetProperty("appId").GetString());
-            Assert.Equal("https://legacy.example/catalog", result.GetProperty("bookMetadata").GetProperty("baseUrl").GetString());
+            Assert.Equal("https://legacy.example/catalog", result.GetProperty("bookMetadata").GetProperty("openLibraryEndpoint").GetString());
             Assert.Equal("legacy.example", result.GetProperty("smtp").GetProperty("host").GetString());
             Assert.Equal(raw, (await db.SystemSettings.SingleAsync(setting => setting.Key == Setting)).Description);
         });
