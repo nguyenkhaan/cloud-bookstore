@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { History, Plus, Printer, Search, Trash2 } from 'lucide-react'
@@ -72,8 +72,11 @@ const STAGE_BADGE_MAP: Record<ReceiptStage, { label: string; className: string }
 export default function StockReceiptsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const supplierFilterId = searchParams.get('supplierId')?.trim() || ''
+  const restockEditionId = searchParams.get('editionId')?.trim() || ''
+  const restockQuantity = Math.max(1, Number.parseInt(searchParams.get('quantity') ?? '1', 10) || 1)
   const { canUpdate } = useScreenAccess('stockReceipts')
   const lineSeqRef = useRef(1)
+  const prefilledRestockKeyRef = useRef('')
 
   const suppliersQuery = useSuppliersQuery({ isActive: true })
   const filteredSupplierQuery = useSupplierDetailQuery(supplierFilterId)
@@ -104,7 +107,9 @@ export default function StockReceiptsPage() {
   const [batchUnitCost, setBatchUnitCost] = useState('25000')
 
   const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false)
-  const [isRecentReceiptsOpen, setIsRecentReceiptsOpen] = useState(() => Boolean(supplierFilterId))
+  const [isRecentReceiptsOpen, setIsRecentReceiptsOpen] = useState(
+    () => Boolean(supplierFilterId && !restockEditionId),
+  )
   const [showAllSuppliersInModal, setShowAllSuppliersInModal] = useState(false)
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
@@ -144,6 +149,42 @@ export default function StockReceiptsPage() {
     }
     return map
   }, [titles])
+
+  useEffect(() => {
+    if (!restockEditionId || editions.length === 0 || titlesQuery.isLoading) return
+    const key = `${restockEditionId}:${restockQuantity}`
+    if (prefilledRestockKeyRef.current === key) return
+
+    const targetEdition = editions.find((ed) => ed.id === restockEditionId)
+    if (!targetEdition) return
+
+    prefilledRestockKeyRef.current = key
+    const built = buildLineFromEdition(
+      targetEdition,
+      titlesById.get(targetEdition.titleId),
+      `line-${lineSeqRef.current++}`,
+      restockQuantity,
+    )
+    setLines((prev) => mergeReceiptLines(prev, [built]))
+    setSelectedEditionId(restockEditionId)
+    if (supplierFilterId) {
+      setSupplierId(supplierFilterId)
+    }
+
+    const next = new URLSearchParams(searchParams)
+    next.delete('editionId')
+    next.delete('quantity')
+    setSearchParams(next, { replace: true })
+  }, [
+    editions,
+    restockEditionId,
+    restockQuantity,
+    searchParams,
+    setSearchParams,
+    supplierFilterId,
+    titlesById,
+    titlesQuery.isLoading,
+  ])
 
   const supplierOptions = useMemo<SelectOption<string>[]>(() => {
     return suppliers.map((s) => ({

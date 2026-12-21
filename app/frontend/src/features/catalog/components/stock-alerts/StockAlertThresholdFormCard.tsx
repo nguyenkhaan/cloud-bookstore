@@ -1,38 +1,37 @@
 import type { FormEvent } from 'react'
-import { Button, Card, SelectBox, TextField } from '@/components/common'
-import type { SelectOption } from '@/components/common'
+import { Button, Card, TextField } from '@/components/common'
 import type { EditionStockAlertItem } from '../../catalog.type'
 import {
   blockNonDigitKeys,
   formatEditionDisplay,
+  formatPreferredSupplierDisplay,
   sanitizeDigitsOnly,
 } from './stock-alerts.utils'
 
 type StockAlertThresholdFormCardProps = {
   displayMinRental: string
   displayMinSale: string
-  displayPreferredSupplier: string
   isPending: boolean
   onChangeMinRental: (value: string) => void
   onChangeMinSale: (value: string) => void
-  onChangePreferredSupplier: (value: string) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  preferredSupplierOptions: SelectOption<string>[]
   selectedEdition: EditionStockAlertItem
 }
 
 export function StockAlertThresholdFormCard({
   displayMinRental,
   displayMinSale,
-  displayPreferredSupplier,
   isPending,
   onChangeMinRental,
   onChangeMinSale,
-  onChangePreferredSupplier,
   onSubmit,
-  preferredSupplierOptions,
   selectedEdition,
 }: StockAlertThresholdFormCardProps) {
+  const preferredSupplierDisplay = formatPreferredSupplierDisplay(
+    selectedEdition.preferredSupplierCode,
+    selectedEdition.preferredSupplierName,
+  )
+
   return (
     <Card bodyClassName="space-y-5" padding="lg">
       <div>
@@ -71,13 +70,10 @@ export function StockAlertThresholdFormCard({
           />
         </div>
 
-        <SelectBox
-          label="Nhà cung cấp ưu tiên"
-          onChange={(val) => onChangePreferredSupplier(val)}
-          options={preferredSupplierOptions}
-          searchable={false}
-          value={displayPreferredSupplier}
-        />
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+          <span className="block text-[11px] font-semibold text-slate-500">Nhà cung cấp nhập gần nhất</span>
+          <span className="mt-0.5 block font-semibold text-slate-800">{preferredSupplierDisplay}</span>
+        </div>
 
         <div className="pt-1">
           <Button disabled={isPending} type="submit" variant="primary">
