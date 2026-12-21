@@ -10,7 +10,6 @@ import {
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useActivateStockReceiptCopiesMutation,
   useAllEditionsQuery,
@@ -34,12 +33,16 @@ import {
   type BatchSeriesImportParams,
 } from '../components/stock-receipts/BatchSeriesImportModal'
 import { QuickSupplierModal } from '../components/stock-receipts/QuickSupplierModal'
-import { RecentStockReceiptsModal } from '../components/stock-receipts/RecentStockReceiptsModal'
+import {
+  RecentStockReceiptsModal,
+  type RecentReceiptsFilterMode,
+} from '../components/stock-receipts/RecentStockReceiptsModal'
 import { StockReceiptCatalogCard } from '../components/stock-receipts/StockReceiptCatalogCard'
 import { StockReceiptPricingCard } from '../components/stock-receipts/StockReceiptPricingCard'
 import { StockReceiptSummarySidebar } from '../components/stock-receipts/StockReceiptSummarySidebar'
 import { StockReceiptSupplierCard } from '../components/stock-receipts/StockReceiptSupplierCard'
 import {
+  applyPricingSuggestion,
   buildLineFromEdition,
   canEditReceiptDraft,
   canEditReceiptPricing,
@@ -50,6 +53,7 @@ import {
   resolveReceiptStage,
   selectSeriesEditionsForRange,
   type DraftReceiptLine,
+  type PricingSuggestionOptions,
   type ReceiptStage,
 } from '../components/stock-receipts/stock-receipts.utils'
 
@@ -60,7 +64,10 @@ export default function StockReceiptsPage() {
   const restockQuantity = Math.max(1, Number.parseInt(searchParams.get('quantity') ?? '1', 10) || 1)
   const { can } = usePermissions()
   const canCreateTitle = can('BookTitles.CreateTitle')
-  const { canUpdate } = useScreenAccess('stockReceipts')
+  const canSaveDraft = can('StockReceipts.CreateStockReceipt') || can('StockReceipts.UpdateStockReceipt')
+  const canCompleteReceipt = can('StockReceipts.CompleteStockReceipt')
+  const canCancelReceipt = can('StockReceipts.CancelStockReceipt')
+  const canActivateCopies = can('StockReceipts.ActivateReceiptCopies')
   const lineSeqRef = useRef(1)
   const prefilledRestockKeyRef = useRef('')
 
@@ -78,6 +85,8 @@ export default function StockReceiptsPage() {
 
   const [activeReceiptId, setActiveReceiptId] = useState<string | null>(null)
   const [activeReceiptCode, setActiveReceiptCode] = useState<string>('PN-NHAP-MOI')
+  const [activeSourceType, setActiveSourceType] = useState<'SUPPLIER' | 'CUSTOMER_BUYBACK'>('SUPPLIER')
+  const [activePartnerLabel, setActivePartnerLabel] = useState<string>('')
   const [supplierId, setSupplierId] = useState('')
   const [receiptNote, setReceiptNote] = useState('')
   const [lines, setLines] = useState<DraftReceiptLine[]>([])
@@ -90,7 +99,7 @@ export default function StockReceiptsPage() {
   const [isRecentReceiptsOpen, setIsRecentReceiptsOpen] = useState(
     () => Boolean(supplierFilterId && !restockEditionId),
   )
-  const [showAllSuppliersInModal, setShowAllSuppliersInModal] = useState(false)
+  const [recentFilterMode, setRecentFilterMode] = useState<RecentReceiptsFilterMode>('supplier')
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
   const [isIsbnModalOpen, setIsIsbnModalOpen] = useState(false)
@@ -106,12 +115,12 @@ export default function StockReceiptsPage() {
     (suppliers[0]?.id ?? '')
 
   const selectedModalSupplierId = supplierId || supplierFilterId || effectiveSupplierId
-  const activeReceiptsSupplierId = showAllSuppliersInModal
-    ? undefined
-    : (selectedModalSupplierId || undefined)
+  const activeReceiptsSupplierId =
+    recentFilterMode === 'supplier' ? (selectedModalSupplierId || undefined) : undefined
 
   const receiptsQuery = useStockReceiptsQuery({
     supplierId: activeReceiptsSupplierId,
+    sourceType: recentFilterMode === 'buyback' ? 'CUSTOMER_BUYBACK' : 'SUPPLIER',
     pageSize: 20,
   })
   const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
@@ -201,10 +210,10 @@ export default function StockReceiptsPage() {
     [lines],
   )
 
-  const canEditDraft = canEditReceiptDraft(receiptStage, canUpdate)
-  const canEditPricing = canEditReceiptPricing(receiptStage, canUpdate)
+  const canEditDraft = canEditReceiptDraft(receiptStage, canSaveDraft)
+  const canEditPricing = canEditReceiptPricing(receiptStage, canCompleteReceipt)
   const canPrintBarcodes = canPrintReceiptBarcodes(receiptStage, lines)
-  const canCancelDraft = canUpdate && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
+  const canCancelDraft = canCancelReceipt && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
 
   const isBusy =
     createReceiptMutation.isPending ||
@@ -219,14 +228,16 @@ export default function StockReceiptsPage() {
     setSearchParams(next, { replace: true })
   }
 
-  const handleToggleShowAllReceipts = (showAll: boolean) => {
-    setShowAllSuppliersInModal(showAll)
-    if (showAll && supplierFilterId) handleClearSupplierFilter()
+  const handleChangeRecentFilterMode = (mode: RecentReceiptsFilterMode) => {
+    setRecentFilterMode(mode)
+    if (mode !== 'supplier' && supplierFilterId) handleClearSupplierFilter()
   }
 
   const applyReceiptDetailToState = (detail: StockReceiptDetail) => {
     setActiveReceiptId(detail.id)
     setActiveReceiptCode(detail.code)
+    setActiveSourceType(detail.sourceType)
+    setActivePartnerLabel(detail.supplierName ?? '')
     setSupplierId(detail.supplierId ?? '')
     setReceiptNote(detail.note ?? '')
     setReceiptStage(resolveReceiptStage(detail))
@@ -247,6 +258,8 @@ export default function StockReceiptsPage() {
   const handleResetNewDraft = () => {
     setActiveReceiptId(null)
     setActiveReceiptCode('PN-NHAP-MOI')
+    setActiveSourceType('SUPPLIER')
+    setActivePartnerLabel('')
     setReceiptStage('DRAFT')
     setReceiptNote('')
     setLines([])
@@ -382,10 +395,21 @@ export default function StockReceiptsPage() {
     return true
   }
 
+  const handleApplyPricingSuggestion = (options: PricingSuggestionOptions) => {
+    setLines((prev) => applyPricingSuggestion(prev, options))
+    notify.success('Đã điền giá gợi ý cho các dòng chưa nhập giá. Vui lòng rà soát trước khi xác nhận.')
+  }
+
   const validateSellingPrices = (): boolean => {
     for (const line of lines) {
       if (line.sellingPrice <= 0) {
-        notify.error(`Vui lòng nhập Giá bán niêm yết hợp lệ cho "${line.titleName}".`)
+        notify.error(`Vui lòng nhập Giá bán niêm yết (> 0đ) cho "${line.titleName}".`)
+        return false
+      }
+      if (line.availability !== 'SALE_ONLY' && line.rentalRate <= 0) {
+        notify.error(
+          `Vui lòng nhập Đơn giá thuê/ngày (> 0đ) cho "${line.titleName}" hoặc chuyển kênh sang Chỉ bán (PDR-010).`,
+        )
         return false
       }
     }
@@ -453,7 +477,7 @@ export default function StockReceiptsPage() {
             lineId: saved.lines[idx]?.id ?? uiLine.lineId,
             editionId: uiLine.editionId,
             sellingPrice: uiLine.sellingPrice,
-            rentalRate: uiLine.rentalRate,
+            rentalRate: uiLine.availability === 'SALE_ONLY' ? null : uiLine.rentalRate,
             availability: uiLine.availability,
           })),
         },
@@ -469,7 +493,7 @@ export default function StockReceiptsPage() {
   }
 
   const handleActivateAvailable = async () => {
-    if (!canUpdate || !activeReceiptId || receiptStage !== 'BARCODE_READY') return
+    if (!canActivateCopies || !activeReceiptId || receiptStage !== 'BARCODE_READY') return
     if (!validateSellingPrices()) return
 
     try {
@@ -480,7 +504,7 @@ export default function StockReceiptsPage() {
             lineId: line.lineId,
             editionId: line.editionId,
             sellingPrice: line.sellingPrice,
-            rentalRate: line.rentalRate,
+            rentalRate: line.availability === 'SALE_ONLY' ? null : line.rentalRate,
             availability: line.availability,
           })),
         },
@@ -544,6 +568,16 @@ export default function StockReceiptsPage() {
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
         <div className="min-w-0 space-y-6">
+          {activeSourceType === 'CUSTOMER_BUYBACK' && (
+            <div
+              className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 text-xs text-indigo-950"
+              role="status"
+            >
+              Đang định giá phiếu thu mua từ khách ({activeReceiptCode}
+              {activePartnerLabel ? ` — ${activePartnerLabel}` : ''}). Nhập giá bán, đơn giá thuê ở Bước 2 rồi nhấn &ldquo;Xác nhận giá bán → Chuyển Khả dụng&rdquo;.
+            </div>
+          )}
+
           <StockReceiptSupplierCard
             activeSupplierLabel={activeSupplierLabel}
             canEditDraft={canEditDraft}
@@ -551,10 +585,10 @@ export default function StockReceiptsPage() {
             onChangeNote={setReceiptNote}
             onChangeSupplier={(val) => {
               setSupplierId(val)
-              setShowAllSuppliersInModal(false)
+              setRecentFilterMode('supplier')
               if (supplierFilterId) handleClearSupplierFilter()
             }}
-            onClearSupplierFilter={() => handleToggleShowAllReceipts(true)}
+            onClearSupplierFilter={() => handleChangeRecentFilterMode('all_suppliers')}
             onOpenQuickSupplier={() => setIsQuickSupplierOpen(true)}
             onOpenRecentReceipts={() => setIsRecentReceiptsOpen(true)}
             receiptNote={receiptNote}
@@ -589,12 +623,13 @@ export default function StockReceiptsPage() {
             canEditDraft={canEditDraft}
             canEditPricing={canEditPricing}
             canPrintBarcodes={canPrintBarcodes}
-            canUpdate={canUpdate}
+            canActivate={canActivateCopies}
             isActivating={activateCopiesMutation.isPending}
             isBusy={isBusy}
             isCompleting={completeReceiptMutation.isPending}
             lines={lines}
             onActivateAvailable={() => void handleActivateAvailable()}
+            onApplyPricingSuggestion={handleApplyPricingSuggestion}
             onConfirmGenerateBarcodes={() => void handleConfirmGenerateBarcodes()}
             onOpenPrintModal={() => setIsPrintModalOpen(true)}
             onUpdateLine={handleUpdateLine}
@@ -643,11 +678,11 @@ export default function StockReceiptsPage() {
         <RecentStockReceiptsModal
           activeReceiptId={activeReceiptId}
           activeSupplierLabel={activeSupplierLabel}
-          isFilteringBySupplier={!showAllSuppliersInModal && Boolean(selectedModalSupplierId)}
+          filterMode={recentFilterMode}
           isLoading={receiptsQuery.isLoading}
+          onChangeFilterMode={handleChangeRecentFilterMode}
           onClose={() => setIsRecentReceiptsOpen(false)}
           onSelectReceipt={(receiptId) => void handleLoadReceipt(receiptId)}
-          onToggleShowAll={handleToggleShowAllReceipts}
           receipts={recentReceipts}
         />
       )}

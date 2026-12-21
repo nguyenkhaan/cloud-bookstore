@@ -3,27 +3,32 @@ import type { StockReceiptSummary } from '../../catalog.type'
 import { CatalogDialog } from '../CatalogDialog'
 import { formatDateVi, formatVnd, receiptStatusBadgeMeta } from './stock-receipts.utils'
 
+export type RecentReceiptsFilterMode = 'supplier' | 'all_suppliers' | 'buyback'
+
 type RecentStockReceiptsModalProps = {
   activeReceiptId: string | null
   activeSupplierLabel: string
-  isFilteringBySupplier: boolean
+  filterMode: RecentReceiptsFilterMode
   isLoading: boolean
+  onChangeFilterMode: (mode: RecentReceiptsFilterMode) => void
   onClose: () => void
   onSelectReceipt: (receiptId: string) => void
-  onToggleShowAll: (showAll: boolean) => void
   receipts: readonly StockReceiptSummary[]
 }
 
 export function RecentStockReceiptsModal({
   activeReceiptId,
   activeSupplierLabel,
-  isFilteringBySupplier,
+  filterMode,
   isLoading,
+  onChangeFilterMode,
   onClose,
   onSelectReceipt,
-  onToggleShowAll,
   receipts,
 }: RecentStockReceiptsModalProps) {
+  const isFilteringBySupplier = filterMode === 'supplier'
+  const isBuybackMode = filterMode === 'buyback'
+
   return (
     <CatalogDialog
       onClose={onClose}
@@ -34,7 +39,9 @@ export function RecentStockReceiptsModal({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-xs text-slate-500">
-              Nhấn vào một phiếu bất kỳ để nạp chi tiết và mã vạch đã sinh vào biểu mẫu.
+              {isBuybackMode
+                ? 'Chọn phiếu thu mua từ khách để kho định giá bán, giá thuê, in tem và mở bán (AVAILABLE).'
+                : 'Nhấn vào một phiếu bất kỳ để nạp chi tiết và mã vạch đã sinh vào biểu mẫu.'}
             </p>
             {isFilteringBySupplier && activeSupplierLabel && (
               <p className="text-xs font-semibold text-indigo-700">
@@ -56,22 +63,34 @@ export function RecentStockReceiptsModal({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
               disabled={!activeSupplierLabel}
-              onClick={() => onToggleShowAll(false)}
+              onClick={() => onChangeFilterMode('supplier')}
               type="button"
             >
               Chỉ NCC đang chọn
             </button>
             <button
-              aria-pressed={!isFilteringBySupplier}
+              aria-pressed={filterMode === 'all_suppliers'}
               className={`rounded-md px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
-                !isFilteringBySupplier
+                filterMode === 'all_suppliers'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
-              onClick={() => onToggleShowAll(true)}
+              onClick={() => onChangeFilterMode('all_suppliers')}
               type="button"
             >
               Tất cả NCC
+            </button>
+            <button
+              aria-pressed={isBuybackMode}
+              className={`rounded-md px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                isBuybackMode
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => onChangeFilterMode('buyback')}
+              type="button"
+            >
+              Thu mua từ khách
             </button>
           </div>
         </div>
@@ -97,9 +116,11 @@ export function RecentStockReceiptsModal({
               ) : receipts.length === 0 ? (
                 <tr>
                   <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
-                    {isFilteringBySupplier
-                      ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
-                      : 'Chưa có phiếu nhập kho nào.'}
+                    {isBuybackMode
+                      ? 'Chưa có phiếu thu mua từ khách hàng nào.'
+                      : isFilteringBySupplier
+                        ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
+                        : 'Chưa có phiếu nhập kho nào.'}
                   </td>
                 </tr>
               ) : (

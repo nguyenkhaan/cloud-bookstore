@@ -163,13 +163,14 @@ export function StockReceiptCatalogCard({
                       onChange={(e) =>
                         onUpdateLine(line.id, { unitCost: Math.max(0, Number(e.target.value) || 0) })
                       }
+                      placeholder="Nhập giá vốn"
                       step={1000}
                       type="number"
-                      value={line.unitCost}
+                      value={line.unitCost > 0 ? line.unitCost : ''}
                     />
                   </td>
                   <td className="px-3 py-3.5 text-slate-700 font-medium align-top">
-                    {formatVnd(line.coverPrice)}
+                    {line.coverPrice > 0 ? formatVnd(line.coverPrice) : '—'}
                   </td>
                   <td className="px-2 py-3.5 text-center align-top">
                     <button

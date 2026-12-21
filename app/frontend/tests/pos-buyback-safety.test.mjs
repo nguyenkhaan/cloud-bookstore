@@ -21,4 +21,8 @@ test('POS buyback removes ManagerPin bypass and editions[0] fallback (B1, B2)', 
   assert.doesNotMatch(panel, /editions\[0\]/)
   assert.match(panel, /if \(!selectedEditionId\)/)
   assert.match(panel, /lines\.some\(\(l\) => !l\.editionId\)/)
+
+  // B4: no 80000 fallback cover price or * 1.4 auto expected selling price fabrication
+  assert.doesNotMatch(panel, /:\s*80000\b/)
+  assert.doesNotMatch(panel, /\*\s*1\.4\b/)
 })

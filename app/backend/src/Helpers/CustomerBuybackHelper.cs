@@ -124,6 +124,11 @@ public static class CustomerBuybackHelper
                 throw new BadRequestException("Giá mua thỏa thuận thực tế của mỗi cuốn phải lớn hơn 0.");
             }
 
+            if (line.ExpectedSellingPrice < 0)
+            {
+                throw new BadRequestException("Giá bán dự kiến không được âm.");
+            }
+
             if (line.Quantity is <= 0 or > 100)
             {
                 throw new BadRequestException("Số lượng mỗi dòng thu mua phải từ 1 đến 100 cuốn.");
@@ -151,11 +156,7 @@ public static class CustomerBuybackHelper
                     $"Không tìm thấy ấn bản hoạt động với mã '{line.EditionId}'. Vui lòng chọn hoặc đăng ký ấn bản trước khi thu mua.");
             }
 
-            var expectedSelling = line.ExpectedSellingPrice > 0
-                ? line.ExpectedSellingPrice
-                : Math.Max(matched.Edition.CoverPrice, Math.Round((decimal)line.AgreedBuyPrice * 1.4m / 1000m) * 1000m > 0
-                    ? (long)(Math.Round((decimal)line.AgreedBuyPrice * 1.4m / 1000m) * 1000m)
-                    : line.AgreedBuyPrice + 20000L);
+            var expectedSelling = line.ExpectedSellingPrice > 0 ? line.ExpectedSellingPrice : 0L;
 
             var displayTitle = !string.IsNullOrWhiteSpace(line.TitleName)
                 ? line.TitleName.Trim()
@@ -206,7 +207,7 @@ public static class CustomerBuybackHelper
             throw new NotFoundException($"Không tìm thấy ấn bản nào khớp với '{rawQuery}'.");
         }
 
-        var cover = matched.Edition.CoverPrice > 0 ? matched.Edition.CoverPrice : 65000L;
+        var cover = matched.Edition.CoverPrice > 0 ? matched.Edition.CoverPrice : 0L;
         var fullTitle = string.IsNullOrWhiteSpace(matched.Title.VolumeLabel)
             ? matched.Title.Name
             : $"{matched.Title.Name} - {matched.Title.VolumeLabel}";
@@ -356,7 +357,7 @@ public static class CustomerBuybackHelper
 
             var expectedSelling = sampleCopy?.SellingPrice
                 ?? encodedSelling
-                ?? Math.Max(edInfo?.Edition.CoverPrice ?? 0L, l.UnitCost + 20000L);
+                ?? 0L;
 
             return new CustomerBuybackLineResponse(
                 l.Id,
@@ -401,7 +402,9 @@ public static class CustomerBuybackHelper
 
     public static string BuildEncodedConditionNote(string titleName, long expectedSellingPrice, string? userNote)
     {
-        var basePart = $"TITLE:{titleName}|SELL:{expectedSellingPrice}";
+        var basePart = expectedSellingPrice > 0
+            ? $"TITLE:{titleName}|SELL:{expectedSellingPrice}"
+            : $"TITLE:{titleName}";
         return string.IsNullOrWhiteSpace(userNote) ? basePart : $"{basePart}|NOTE:{userNote.Trim()}";
     }
 

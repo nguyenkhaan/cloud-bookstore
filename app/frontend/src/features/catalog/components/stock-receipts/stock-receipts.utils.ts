@@ -60,9 +60,10 @@ export type ReceiptStatusBadgeMeta = {
   className: string
 }
 
-const DEFAULT_COVER_PRICE = 60000
-const DEFAULT_COST_RATIO = 0.65
-const MIN_RENTAL_RATE = 2000
+export type PricingSuggestionOptions = {
+  sellingPctOfCover?: number | null
+  rentalPctOfSelling?: number | null
+}
 
 export function formatVnd(amount: number): string {
   return `${amount.toLocaleString('vi-VN')}đ`
@@ -80,8 +81,34 @@ export function computeDiscountPct(coverPrice: number, unitCost: number): number
   return Math.max(0, Math.round(((coverPrice - unitCost) / coverPrice) * 10000) / 100)
 }
 
-export function suggestRentalRate(sellingPrice: number): number {
-  return Math.max(MIN_RENTAL_RATE, Math.round(sellingPrice / 15 / 500) * 500)
+export function applyPricingSuggestion(
+  lines: readonly DraftReceiptLine[],
+  options: PricingSuggestionOptions,
+): DraftReceiptLine[] {
+  const sellingPct = options.sellingPctOfCover && options.sellingPctOfCover > 0 ? options.sellingPctOfCover : 0
+  const rentalPct = options.rentalPctOfSelling && options.rentalPctOfSelling > 0 ? options.rentalPctOfSelling : 0
+
+  return lines.map((line) => {
+    let nextSelling = line.sellingPrice
+    if (nextSelling <= 0 && sellingPct > 0 && line.coverPrice > 0) {
+      nextSelling = Math.max(1000, Math.round((line.coverPrice * sellingPct) / 100 / 1000) * 1000)
+    }
+
+    let nextRental = line.rentalRate
+    if (line.availability !== 'SALE_ONLY' && nextRental <= 0 && rentalPct > 0 && nextSelling > 0) {
+      nextRental = Math.max(500, Math.round((nextSelling * rentalPct) / 100 / 500) * 500)
+    }
+
+    if (nextSelling === line.sellingPrice && nextRental === line.rentalRate) {
+      return line
+    }
+
+    return {
+      ...line,
+      sellingPrice: nextSelling,
+      rentalRate: nextRental,
+    }
+  })
 }
 
 export function resolveReceiptStage(
@@ -243,9 +270,8 @@ export function buildLineFromEdition(
   quantity = 1,
   customCost?: number,
 ): DraftReceiptLine {
-  const coverPrice = edition.coverPrice > 0 ? edition.coverPrice : DEFAULT_COVER_PRICE
-  const unitCost = customCost ?? Math.round(coverPrice * DEFAULT_COST_RATIO)
-  const sellingPrice = coverPrice
+  const coverPrice = edition.coverPrice > 0 ? edition.coverPrice : 0
+  const unitCost = customCost !== undefined && customCost >= 0 ? customCost : 0
 
   return {
     id: lineKey,
@@ -260,8 +286,8 @@ export function buildLineFromEdition(
     quantity,
     unitCost,
     coverPrice,
-    sellingPrice,
-    rentalRate: suggestRentalRate(sellingPrice),
+    sellingPrice: 0,
+    rentalRate: 0,
     availability: 'BOTH',
     barcodes: [],
     status: 'PENDING_BARCODE',
@@ -284,13 +310,9 @@ export function canEditReceiptDraft(stage: ReceiptStage, canUpdate: boolean): bo
 
 export function mapReceiptDetailToDraftLines(detail: StockReceiptDetail): DraftReceiptLine[] {
   return detail.lines.map((line) => {
-    const coverPrice = line.coverPrice > 0 ? line.coverPrice : Math.max(line.unitCost, 50000)
-    const sellingPrice =
-      line.sellingPrice && line.sellingPrice > 0 ? line.sellingPrice : coverPrice
-    const rentalRate =
-      line.rentalRate && line.rentalRate > 0
-        ? line.rentalRate
-        : suggestRentalRate(sellingPrice)
+    const coverPrice = line.coverPrice > 0 ? line.coverPrice : 0
+    const sellingPrice = line.sellingPrice && line.sellingPrice > 0 ? line.sellingPrice : 0
+    const rentalRate = line.rentalRate && line.rentalRate > 0 ? line.rentalRate : 0
     const lineStatus: DraftReceiptLine['status'] =
       line.copyStatus === 'AVAILABLE'
         ? 'AVAILABLE'

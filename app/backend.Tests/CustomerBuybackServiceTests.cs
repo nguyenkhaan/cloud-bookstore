@@ -120,6 +120,105 @@ public class CustomerBuybackServiceTests
         Assert.Equal(1, completed.GeneratedCopyCount);
         Assert.Single(completed.Lines[0].Barcodes);
         Assert.NotNull(completed.PaymentNo);
+        // B4: Buyback copies must enter PENDING_RECEIPT (awaiting warehouse pricing) with null RentalRate
+        Assert.Equal(BookCopyStatus.PENDING_RECEIPT, completed.Lines[0].CopyStatus);
+        var generatedCopy = await dbContext.BookCopies.SingleAsync(c => c.CopyBarcode == completed.Lines[0].Barcodes[0]);
+        Assert.Equal(BookCopyStatus.PENDING_RECEIPT, generatedCopy.Status);
+        Assert.Equal(300000L, generatedCopy.SellingPrice);
+        Assert.Null(generatedCopy.RentalRate);
+
+        // P2: Warehouse can list CUSTOMER_BUYBACK receipt via StockReceiptService and activate after pricing
+        var receiptService = new StockReceiptService(dbContext, auditService);
+        var buybackList = await receiptService.GetStockReceiptsAsync(new backend.src.Dto.StockReceiptDto.StockReceiptQuery(
+            SourceType: StockReceiptSourceType.CUSTOMER_BUYBACK));
+        var listed = Assert.Single(buybackList.Items);
+        Assert.Equal(completed.Id, listed.Id);
+        Assert.Contains("Lê Hoàng Nam", listed.SupplierName);
+
+        var activated = await receiptService.ActivateReceiptCopiesAsync(
+            completed.Id,
+            new backend.src.Dto.StockReceiptDto.ActivateStockReceiptCopiesRequest(
+            [
+                new backend.src.Dto.StockReceiptDto.CompleteStockReceiptLinePricingRequest(
+                    LineId: completed.Lines[0].Id,
+                    SellingPrice: 310000,
+                    RentalRate: 15000,
+                    Availability: BookChannelAvailability.BOTH)
+            ]),
+            auditCtx);
+        Assert.Equal(BookCopyStatus.AVAILABLE, activated.Lines[0].CopyStatus);
+        Assert.Equal(310000L, activated.Lines[0].SellingPrice);
+        Assert.Equal(15000L, activated.Lines[0].RentalRate);
+    }
+
+    [Fact]
+    public async Task CreateAndCompleteBuyback_WithoutExpectedSellingPrice_DoesNotFabricateSellingOrRentalPrices()
+    {
+        await using var dbContext = CreateDbContext();
+        var roleId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var titleId = Guid.NewGuid();
+        var editionId = Guid.NewGuid();
+
+        dbContext.Roles.Add(new RoleModel { Id = roleId, RoleName = RoleName.CASHIER, IsActive = true });
+        dbContext.Employees.Add(new EmployeeModel
+        {
+            Id = employeeId,
+            Email = "cashier-b4@cloud.io",
+            FullName = "Cashier B4",
+            Password = "hash",
+            Phone = "0900000005",
+            RoleId = roleId,
+            Status = EmployeeStatus.ACTIVE
+        });
+        dbContext.Titles.Add(new TitleModel { Id = titleId, Name = "Doraemon", IsActive = true });
+        dbContext.Editions.Add(new EditionModel
+        {
+            Id = editionId,
+            TitleId = titleId,
+            Isbn = "9786042227999",
+            CoverPrice = 0,
+            IsActive = true
+        });
+        dbContext.CashSessions.Add(new CashSessionModel
+        {
+            Id = Guid.NewGuid(),
+            OpenedBy = employeeId,
+            OpeningBalance = 500_000,
+            Status = CashSessionStatus.OPEN
+        });
+        await dbContext.SaveChangesAsync();
+
+        var service = new CustomerBuybackService(dbContext, new AuditLogService(dbContext));
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        var completed = await service.CreateBuybackAsync(
+            new CreateCustomerBuybackRequest(
+                SellerName: "Trần Minh",
+                SellerPhone: "0911112222",
+                CompleteImmediately: true,
+                Lines:
+                [
+                    new CreateCustomerBuybackLineRequest(
+                        editionId,
+                        "9786042227999",
+                        "Doraemon",
+                        ConditionGrade.B,
+                        AgreedBuyPrice: 40000,
+                        ExpectedSellingPrice: 0,
+                        Quantity: 1)
+                ]),
+            isAdmin: false,
+            auditCtx);
+
+        Assert.Equal(ApprovalStatus.COMPLETED, completed.Status);
+        Assert.Equal(0L, completed.Lines[0].ExpectedSellingPrice);
+        Assert.Equal(BookCopyStatus.PENDING_RECEIPT, completed.Lines[0].CopyStatus);
+
+        var copy = await dbContext.BookCopies.SingleAsync();
+        Assert.Equal(BookCopyStatus.PENDING_RECEIPT, copy.Status);
+        Assert.Null(copy.SellingPrice);
+        Assert.Null(copy.RentalRate);
     }
 
     [Fact]

@@ -117,8 +117,72 @@ test('StockReceiptsPage removes fake debt/default lines and wires cancel, quick 
   assert.match(page, /activeReceiptsSupplierId/)
   assert.match(recentModal, /Chỉ NCC đang chọn/)
   assert.match(recentModal, /Tất cả NCC/)
+  assert.match(recentModal, /Thu mua từ khách/)
   assert.match(page, /ConfirmationDialog/)
   assert.match(page, /Hủy phiếu nháp/)
   assert.match(pricingCard, /disabled=\{!canEditPricing\}/)
   assert.match(pricingCard, /disabled=\{!canPrintBarcodes\}/)
+})
+
+test('stock receipt utils never fabricate 50k/60k cover prices or default selling/rental prices (M2, B3, P3)', () => {
+  const fromMissingCover = utils.buildLineFromEdition(
+    { id: 'ed-1', titleId: 't-1', isbn: '9781234567890', coverPrice: 0 },
+    { id: 't-1', name: 'Sách cũ không giá bìa' },
+    'line-1',
+    2,
+  )
+  assert.equal(fromMissingCover.coverPrice, 0)
+  assert.equal(fromMissingCover.unitCost, 0)
+  assert.equal(fromMissingCover.sellingPrice, 0)
+  assert.equal(fromMissingCover.rentalRate, 0)
+
+  const mappedDraft = utils.mapReceiptDetailToDraftLines({
+    id: 'rec-1',
+    code: 'PN-000001',
+    sourceType: 'SUPPLIER',
+    status: 'DRAFT',
+    totalAmount: 0,
+    lineCount: 1,
+    totalCopies: 1,
+    generatedCopyCount: 0,
+    createdBy: 'u-1',
+    createdAt: '2026-12-22T00:00:00Z',
+    lines: [
+      {
+        id: 'l-1',
+        editionId: 'ed-1',
+        titleId: 't-1',
+        titleName: 'Sách cũ',
+        coverPrice: 0,
+        quantity: 1,
+        unitCost: 20000,
+        conditionGrade: 'A',
+        availability: 'BOTH',
+        sellingPrice: null,
+        rentalRate: null,
+        generatedCopyCount: 0,
+        barcodes: [],
+        copyStatus: null,
+      },
+    ],
+  })
+  assert.equal(mappedDraft[0].coverPrice, 0)
+  assert.equal(mappedDraft[0].sellingPrice, 0)
+  assert.equal(mappedDraft[0].rentalRate, 0)
+
+  // P3: explicit suggestion only fills empty lines and never overrides entered values or SALE_ONLY rental rates
+  const suggested = utils.applyPricingSuggestion(
+    [
+      { ...mappedDraft[0], id: 'a', coverPrice: 100000, sellingPrice: 0, rentalRate: 0, availability: 'BOTH' },
+      { ...mappedDraft[0], id: 'b', coverPrice: 100000, sellingPrice: 85000, rentalRate: 0, availability: 'SALE_ONLY' },
+      { ...mappedDraft[0], id: 'c', coverPrice: 0, sellingPrice: 0, rentalRate: 0, availability: 'BOTH' },
+    ],
+    { sellingPctOfCover: 80, rentalPctOfSelling: 5 },
+  )
+  assert.equal(suggested[0].sellingPrice, 80000)
+  assert.equal(suggested[0].rentalRate, 4000)
+  assert.equal(suggested[1].sellingPrice, 85000)
+  assert.equal(suggested[1].rentalRate, 0)
+  assert.equal(suggested[2].sellingPrice, 0)
+  assert.equal(suggested[2].rentalRate, 0)
 })

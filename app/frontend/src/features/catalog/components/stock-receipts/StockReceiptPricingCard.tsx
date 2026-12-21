@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { Printer } from 'lucide-react'
 import { Button, Card, SelectBox } from '@/components/common'
 import {
   AVAILABILITY_OPTIONS,
   type DraftReceiptLine,
+  type PricingSuggestionOptions,
   type ReceiptStage,
 } from './stock-receipts.utils'
 
@@ -11,12 +13,13 @@ type StockReceiptPricingCardProps = {
   canEditDraft: boolean
   canEditPricing: boolean
   canPrintBarcodes: boolean
-  canUpdate: boolean
+  canActivate: boolean
   isActivating: boolean
   isBusy: boolean
   isCompleting: boolean
   lines: readonly DraftReceiptLine[]
   onActivateAvailable: () => void
+  onApplyPricingSuggestion?: (options: PricingSuggestionOptions) => void
   onConfirmGenerateBarcodes: () => void
   onOpenPrintModal: () => void
   onUpdateLine: (lineId: string, patch: Partial<DraftReceiptLine>) => void
@@ -29,27 +32,79 @@ export function StockReceiptPricingCard({
   canEditDraft,
   canEditPricing,
   canPrintBarcodes,
-  canUpdate,
+  canActivate,
   isActivating,
   isBusy,
   isCompleting,
   lines,
   onActivateAvailable,
+  onApplyPricingSuggestion,
   onConfirmGenerateBarcodes,
   onOpenPrintModal,
   onUpdateLine,
   receiptStage,
   totalCopies,
 }: StockReceiptPricingCardProps) {
+  const [sellingPctInput, setSellingPctInput] = useState('')
+  const [rentalPctInput, setRentalPctInput] = useState('')
+
+  const handleApplySuggestion = () => {
+    if (!onApplyPricingSuggestion) return
+    const sellingPct = Number(sellingPctInput)
+    const rentalPct = Number(rentalPctInput)
+    onApplyPricingSuggestion({
+      sellingPctOfCover: Number.isFinite(sellingPct) && sellingPct > 0 ? sellingPct : null,
+      rentalPctOfSelling: Number.isFinite(rentalPct) && rentalPct > 0 ? rentalPct : null,
+    })
+  }
+
   return (
     <>
       <Card bodyClassName="space-y-5" padding="lg">
         <div>
           <h2 className="text-sm font-bold text-slate-900">Bước 2 - Thiết lập giá bán & Sinh Barcode</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Giá bán thực tế là căn cứ thu cọc 100% trong giao dịch thuê sau này.
+            Giá bán thực tế là căn cứ thu cọc 100% trong giao dịch thuê; bản sách cho phép thuê bắt buộc có đơn giá thuê/ngày lớn hơn 0 (PDR-010).
           </p>
         </div>
+
+        {canEditPricing && lines.length > 0 && onApplyPricingSuggestion && (
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+            <label className="space-y-1">
+              <span className="block font-medium text-slate-700">Gợi ý giá bán (% giá bìa)</span>
+              <input
+                aria-label="Tỷ lệ phần trăm giá bìa để gợi ý giá bán"
+                className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-hidden"
+                min={1}
+                onChange={(e) => setSellingPctInput(e.target.value)}
+                placeholder="VD: 100"
+                type="number"
+                value={sellingPctInput}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block font-medium text-slate-700">Gợi ý thuê/ngày (% giá bán)</span>
+              <input
+                aria-label="Tỷ lệ phần trăm giá bán để gợi ý đơn giá thuê mỗi ngày"
+                className="w-32 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-hidden"
+                min={1}
+                onChange={(e) => setRentalPctInput(e.target.value)}
+                placeholder="VD: 5"
+                step="0.5"
+                type="number"
+                value={rentalPctInput}
+              />
+            </label>
+            <Button
+              disabled={(!sellingPctInput.trim() && !rentalPctInput.trim()) || isBusy}
+              onClick={handleApplySuggestion}
+              type="button"
+              variant="outline"
+            >
+              Áp dụng gợi ý cho dòng trống
+            </Button>
+          </div>
+        )}
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="min-w-full divide-y divide-slate-200 text-xs">
@@ -57,7 +112,7 @@ export function StockReceiptPricingCard({
               <tr>
                 <th className="px-4 py-3 text-left" scope="col">Đầu sách</th>
                 <th className="px-3 py-3 text-left" scope="col">Giá bán niêm yết *</th>
-                <th className="px-3 py-3 text-left" scope="col">Thuê/ngày</th>
+                <th className="px-3 py-3 text-left" scope="col">Thuê/ngày *</th>
                 <th className="px-3 py-3 text-left" scope="col">Kênh sử dụng</th>
                 <th className="px-3 py-3 text-left" scope="col">Dải Barcode</th>
                 <th className="px-4 py-3 text-left" scope="col">Trạng thái</th>
@@ -88,23 +143,25 @@ export function StockReceiptPricingCard({
                           onChange={(e) =>
                             onUpdateLine(line.id, { sellingPrice: Math.max(0, Number(e.target.value) || 0) })
                           }
+                          placeholder="Nhập giá bán"
                           step={1000}
                           type="number"
-                          value={line.sellingPrice}
+                          value={line.sellingPrice > 0 ? line.sellingPrice : ''}
                         />
                       </td>
                       <td className="px-3 py-3.5">
                         <input
                           aria-label={`Đơn giá thuê mỗi ngày ${line.titleName}`}
-                          className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
-                          disabled={!canEditPricing}
+                          className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                          disabled={!canEditPricing || line.availability === 'SALE_ONLY'}
                           min={0}
                           onChange={(e) =>
                             onUpdateLine(line.id, { rentalRate: Math.max(0, Number(e.target.value) || 0) })
                           }
+                          placeholder={line.availability === 'SALE_ONLY' ? 'Không áp dụng' : 'Nhập giá thuê'}
                           step={500}
                           type="number"
-                          value={line.rentalRate}
+                          value={line.availability === 'SALE_ONLY' ? '' : line.rentalRate > 0 ? line.rentalRate : ''}
                         />
                       </td>
                       <td className="px-3 py-3.5 min-w-38">
@@ -170,7 +227,7 @@ export function StockReceiptPricingCard({
         <h2 className="text-sm font-bold text-slate-900">Hoàn tất giá bán niêm yết</h2>
         <div className="flex flex-wrap items-center gap-4">
           <Button
-            disabled={!canUpdate || isBusy || receiptStage !== 'BARCODE_READY'}
+            disabled={!canActivate || isBusy || receiptStage !== 'BARCODE_READY'}
             onClick={onActivateAvailable}
             type="button"
             variant="secondary"

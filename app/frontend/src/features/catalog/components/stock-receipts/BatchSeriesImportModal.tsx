@@ -27,7 +27,7 @@ export function BatchSeriesImportModal({
   const [fromVol, setFromVol] = useState('1')
   const [toVol, setToVol] = useState('5')
   const [quantityEach, setQuantityEach] = useState('5')
-  const [unitCost, setUnitCost] = useState('25000')
+  const [unitCost, setUnitCost] = useState('')
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -90,6 +90,7 @@ export function BatchSeriesImportModal({
           label="Giá vốn / cuốn (VNĐ)"
           min={0}
           onChange={(e) => setUnitCost(e.target.value)}
+          placeholder="Nhập giá vốn thực tế..."
           required
           type="number"
           value={unitCost}

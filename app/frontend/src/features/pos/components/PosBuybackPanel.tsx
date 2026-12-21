@@ -253,9 +253,9 @@ export function PosBuybackPanel({
 
   const populateFromLocalEdition = (ed: BookEdition, titleOverride?: BookTitle | null) => {
     const t = titleOverride ?? titlesById.get(ed.titleId)
-    const cover = ed.coverPrice > 0 ? ed.coverPrice : 80000
+    const cover = ed.coverPrice > 0 ? ed.coverPrice : 0
     const meta = GRADE_META[selectedGrade]
-    const suggested = Math.round((cover * meta.defaultPct) / 1000) * 1000
+    const suggested = cover > 0 ? Math.round((cover * meta.defaultPct) / 1000) * 1000 : 0
 
     setSelectedEditionId(ed.id)
     setCurrentTitle(
@@ -265,7 +265,7 @@ export function PosBuybackPanel({
     setCurrentCoverPrice(cover)
     setIsbnQuery(ed.isbn ?? '')
     setAgreedBuyPrice(suggested)
-    setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
+    setExpectedSalePrice(0)
     setExternalSourceBadge(ed.metadataSource ?? null)
   }
 
@@ -296,7 +296,7 @@ export function PosBuybackPanel({
     )
     setCurrentCoverPrice(cover)
     setAgreedBuyPrice(suggested)
-    setExpectedSalePrice(suggested > 0 ? Math.round((suggested * 1.4) / 1000) * 1000 : 0)
+    setExpectedSalePrice(0)
     setExternalSourceBadge(candidate.source)
 
     if (cover === 0) {
@@ -310,9 +310,8 @@ export function PosBuybackPanel({
   const handleSelectGrade = (grade: BuybackGrade) => {
     setSelectedGrade(grade)
     const meta = GRADE_META[grade]
-    const suggested = Math.round((currentCoverPrice * meta.defaultPct) / 1000) * 1000
+    const suggested = currentCoverPrice > 0 ? Math.round((currentCoverPrice * meta.defaultPct) / 1000) * 1000 : 0
     setAgreedBuyPrice(suggested)
-    setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
   }
 
   const handleIsbnLookup = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -375,9 +374,9 @@ export function PosBuybackPanel({
       )
       setCurrentCoverPrice(found.coverPrice)
       const meta = GRADE_META[selectedGrade]
-      const suggested = Math.round((found.coverPrice * meta.defaultPct) / 1000) * 1000
+      const suggested = found.coverPrice > 0 ? Math.round((found.coverPrice * meta.defaultPct) / 1000) * 1000 : 0
       setAgreedBuyPrice(suggested)
-      setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
+      setExpectedSalePrice(0)
       notify.success(`Đã tra cứu từ DB: "${found.titleName}" (Giá bìa ${formatVnd(found.coverPrice)}).`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không tìm thấy ISBN trong danh mục.')
@@ -408,7 +407,7 @@ export function PosBuybackPanel({
       titleName: currentTitle.trim(),
       grade: selectedGrade,
       buyPrice: agreedBuyPrice,
-      expectedSellingPrice: expectedSalePrice > 0 ? expectedSalePrice : Math.round((agreedBuyPrice * 1.4) / 1000) * 1000,
+      expectedSellingPrice: expectedSalePrice > 0 ? expectedSalePrice : 0,
       barcodePreview: overLimit ? 'Chờ duyệt → Sinh mã' : 'Chờ chi tiền → Sinh mã',
       needsApproval: overLimit,
     }
@@ -547,7 +546,7 @@ export function PosBuybackPanel({
       applyBuybackDetail(detail)
       await refreshRecentList()
       notify.success(
-        `Đã hoàn tất phiếu ${detail.code}, chi ${formatVnd(detail.totalAmount)} (${detail.paymentNo ?? payoutMethod}) và sinh ${detail.generatedCopyCount} mã CopyBarcode độc bản!`,
+        `Đã hoàn tất phiếu ${detail.code}, chi ${formatVnd(detail.totalAmount)} (${detail.paymentNo ?? payoutMethod}) và sinh ${detail.generatedCopyCount} mã CopyBarcode ở trạng thái chờ kho định giá.`,
       )
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể hoàn tất phiếu thu mua.')

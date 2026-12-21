@@ -133,7 +133,7 @@ export function PosBuybackSummarySidebar({
           </span>
           <span className="leading-relaxed">
             {approvalStatus === 'COMPLETED'
-              ? `Đã hoàn tất chi tiền và sinh ${totalCopies} mã CopyBarcode độc bản.`
+              ? `Đã hoàn tất chi tiền và sinh ${totalCopies} mã CopyBarcode (trạng thái chờ kho định giá & kích hoạt tại màn hình Nhập kho).`
               : approvalStatus === 'APPROVED'
                 ? 'Đã được Admin duyệt giá. Nhấn "Lập phiếu thu mua & Chi tiền" để hoàn tất.'
                 : !hasBooks

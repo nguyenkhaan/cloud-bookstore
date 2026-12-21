@@ -23,15 +23,15 @@
 | 🔴 | R4 | Hai hệ phân quyền frontend/backend không đồng bộ → "hiện nhưng bấm 403" | |
 | 🔴 | R5 | POS "Chọn nhanh bộ sách" dùng dữ liệu giả | |
 | 🔴 | M1 | Ma trận tập Bộ sách tự bịa số bản sách | |
-| 🔴 | M2 | Frontend gán giá bìa 50.000đ khi mở lại phiếu nhập | |
+| 🔴 | M2 | Frontend gán giá bìa 50.000đ khi mở lại phiếu nhập | ✅ Đã xử lý |
 | 🔴 | A1 | Duyệt đảo giao dịch chỉ ghi audit log, không đảo thật | |
 | 🔴 | A2 | Phiếu xuất kho / yêu cầu xuất hủy lưu trong `AuditLogs` | |
 | 🔴 | A3 | Chưa có phiếu kiểm kê theo phạm vi, không khóa bản sách | |
 | 🔴 | A4 | Gửi Zalo giả, outbox không có worker | |
 | 🔴 | B1 | "PIN quản lý" thu mua: gõ 4 ký tự bất kỳ là vượt duyệt Admin | ✅ Đã xử lý |
 | 🔴 | B2 | Thu mua không khớp ấn bản → tự gán vào ấn bản đầu tiên trong DB | ✅ Đã xử lý |
-| 🔴 | B3 | Backend tự đặt giá bán 50.000đ và giá thuê = giá bán/15 (trái PDR-010) | |
-| 🔴 | B4 | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá | |
+| 🔴 | B3 | Backend tự đặt giá bán 50.000đ và giá thuê = giá bán/15 (trái PDR-010) | ✅ Đã xử lý |
+| 🔴 | B4 | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá | ✅ Đã xử lý |
 | 🔴 | U1 | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang | |
 | 🟠 | O1 | Tiền két 6.065.000đ và hạn mức thu mua viết cứng (cả frontend lẫn backend, xem B5) | |
 | 🟠 | O2 | Thu ngân không sửa được khách hàng dù backend cho phép | |
@@ -289,7 +289,9 @@ Quét lại toàn bộ code đang chạy (sau khi xoá R1): tìm từ khoá `moc
 - Panel được render trên trang Bộ sách (`SeriesListPage.tsx:73`).
 - **Cần:** API backend trả số bản khả dụng theo từng tập/ấn bản của bộ (Bán/Thuê), hoặc bỏ panel này.
 
-### 🔴 M2. Mở lại phiếu nhập nháp: giá bìa thiếu bị thay bằng 50.000đ
+### 🔴 M2. Mở lại phiếu nhập nháp: giá bìa thiếu bị thay bằng 50.000đ — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Xóa `DEFAULT_COVER_PRICE` (60.000đ), `DEFAULT_COST_RATIO` (0,65), fallback `Math.max(line.unitCost, 50000)` và `suggestRentalRate` trong `stock-receipts.utils.ts`; bỏ giá vốn mặc định `25000` ở `BatchSeriesImportModal.tsx`; bổ sung thanh áp dụng gợi ý giá thủ công (P3) trên `StockReceiptPricingCard.tsx`.
 
 - `app/frontend/src/features/catalog/components/stock-receipts/stock-receipts.utils.ts:287-289`: nếu dòng chưa có `coverPrice` thì gán `Math.max(unitCost, 50000)`; nếu chưa có giá bán thì giá bán = giá bìa này.
 - Nếu lưu lại phiếu, bản sách vật lý có thể mang giá bán 50.000đ không có thật, ảnh hưởng trực tiếp tới giá bán tại POS và tiền cọc thuê (cọc = 100% giá bán thực tế, PDR-003).
@@ -439,7 +441,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Trái PDR-005, BR-BUY-005 và WF-05 bước 3 ("nhân viên xác nhận/tạo ấn bản… không suy diễn").
 - **Sửa:** bắt buộc `EditionId` hợp lệ cho từng dòng; không khớp thì trả 400 để nhân viên chọn/tạo ấn bản (luồng `IsbnEditionRegisterModal` đã có ở frontend).
 
-### 🔴 B3. Backend tự đặt giá bán và giá thuê khi nhập kho
+### 🔴 B3. Backend tự đặt giá bán và giá thuê khi nhập kho — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** `StockReceiptValidator.ResolveLinePricing` bỏ toàn bộ giá mặc định (`CoverPrice`/`UnitCost`/`50000L` và `sellingPrice/15`), bắt buộc `SellingPrice > 0` và `RentalRate > 0` (với kênh không phải `SALE_ONLY`). `StockReceiptWorkflowHelper.ApplyActivationAndPricingToCopies` gọi `BookCopyValidator.EnsureAvailableRequirements(copy)` trước khi chuyển `PENDING_RECEIPT` → `AVAILABLE`.
 
 - `app/backend/src/Helpers/StockReceiptValidator.cs:137-140`: giá bán mặc định = giá bìa → nếu không có thì giá vốn → nếu không có thì **50.000đ**.
 - `StockReceiptValidator.cs:147-150`: giá thuê/ngày mặc định = `max(2.000, giá bán / 15)` làm tròn 500đ.
@@ -447,7 +451,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Kết hợp với M2 (frontend cũng gán 50.000đ), một phiếu nhập không ai nhập giá vẫn hoàn tất được và sinh bản sách Khả dụng với giá tự bịa. Giá này quyết định tiền bán, **tiền cọc thuê (100% giá bán)** và giá thuê.
 - **Sửa:** bỏ mọi giá mặc định; `CompleteStockReceipt` từ chối khi dòng chưa có giá bán (và giá thuê nếu cho phép Thuê). Nếu muốn gợi ý nhanh, xem đề xuất P3.
 
-### 🔴 B4. Sách thu mua vào thẳng Khả dụng, bỏ bước định giá
+### 🔴 B4. Sách thu mua vào thẳng Khả dụng, bỏ bước định giá — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý (+ P2):** `CustomerBuybackService.CompleteBuybackAsync` tạo `BookCopy` ở `PENDING_RECEIPT` với `RentalRate = null` và không tự cộng `+25000L`/`+20000L`/`×1,4`/`65000L`/`80000đ` ở cả backend (`CustomerBuybackHelper`) và frontend (`PosBuybackPanel`). `StockReceiptQueryHelper` và `StockReceiptsPage`/`RecentStockReceiptsModal` hỗ trợ lọc nguồn **Thu mua từ khách (`CUSTOMER_BUYBACK`)** để Quản lý kho định giá, in tem và kích hoạt sang `AVAILABLE` trên cùng một màn hình Nhập kho.
 
 - `app/backend/src/Services/CustomerBuybackService.cs:200`: bản sách tạo từ phiếu thu mua có `Status = AVAILABLE` ngay khi chi tiền.
 - `CustomerBuybackHelper.cs:159-163`: nếu không nhập giá bán dự kiến → giá bán = `max(giá bìa, giá mua × 1,4)` hoặc `giá mua + 20.000đ`.
@@ -565,7 +571,7 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
   - [ ] **R4** — Frontend: toàn bộ màn hình và nút lấy quyền từ API (`my-permissions`), bỏ bảng quyền tĩnh lệch backend.
   - [x] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
 - [x] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
-- [ ] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
+- [x] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
 - [ ] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
 - [ ] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
 - [ ] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.

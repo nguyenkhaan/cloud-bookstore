@@ -36,11 +36,18 @@ public static class StockReceiptQueryHelper
                 .Where(s => s.Name.ToLower().Contains(term))
                 .Select(s => s.Id)
                 .ToListAsync(cancellationToken);
+            var matchingSellerIds = sourceFilter == StockReceiptSourceType.CUSTOMER_BUYBACK
+                ? await dbContext.Customers.AsNoTracking()
+                    .Where(c => c.FullName.ToLower().Contains(term) || c.Phone.Contains(term))
+                    .Select(c => c.Id)
+                    .ToListAsync(cancellationToken)
+                : [];
 
             baseQuery = baseQuery.Where(r =>
                 r.Code.ToLower().Contains(term) ||
                 (r.Note != null && r.Note.ToLower().Contains(term)) ||
-                (r.SupplierId != null && matchingSupplierIds.Contains(r.SupplierId.Value)));
+                (r.SupplierId != null && matchingSupplierIds.Contains(r.SupplierId.Value)) ||
+                (r.SellerId != null && matchingSellerIds.Contains(r.SellerId.Value)));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
@@ -62,6 +69,11 @@ public static class StockReceiptQueryHelper
             .Select(r => r.SupplierId!.Value)
             .Distinct()
             .ToList();
+        var sellerIds = receipts
+            .Where(r => r.SellerId.HasValue)
+            .Select(r => r.SellerId!.Value)
+            .Distinct()
+            .ToList();
         var creatorIds = receipts.Select(r => r.CreatedBy).Distinct().ToList();
 
         var suppliers = supplierIds.Count == 0
@@ -69,6 +81,12 @@ public static class StockReceiptQueryHelper
             : await dbContext.Suppliers.AsNoTracking()
                 .Where(s => supplierIds.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, cancellationToken);
+
+        var sellers = sellerIds.Count == 0
+            ? new Dictionary<Guid, CustomerModel>()
+            : await dbContext.Customers.AsNoTracking()
+                .Where(c => sellerIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, cancellationToken);
 
         var creators = creatorIds.Count == 0
             ? new Dictionary<Guid, string>()
@@ -97,19 +115,25 @@ public static class StockReceiptQueryHelper
         var items = receipts.Select(r =>
         {
             suppliers.TryGetValue(r.SupplierId ?? Guid.Empty, out var supplier);
+            sellers.TryGetValue(r.SellerId ?? Guid.Empty, out var seller);
             creators.TryGetValue(r.CreatedBy, out var creatorName);
             var rLines = linesByReceipt.GetValueOrDefault(r.Id);
             var lineCount = rLines?.Count ?? 0;
             var totalCopies = rLines?.Sum(l => l.Quantity) ?? 0;
             var generatedCopies = rLines?.Sum(l => copyCountsByLine.GetValueOrDefault(l.Id)) ?? 0;
+            var partnerCode = supplier is not null
+                ? SupplierService.FormatSupplierCode(supplier.Id)
+                : seller?.Phone;
+            var partnerName = supplier?.Name
+                ?? (seller is not null ? $"Khách thu mua: {seller.FullName}" : null);
 
             return new StockReceiptSummaryResponse(
                 r.Id,
                 r.Code,
                 r.SourceType,
                 r.SupplierId,
-                supplier is not null ? SupplierService.FormatSupplierCode(supplier.Id) : null,
-                supplier?.Name,
+                partnerCode,
+                partnerName,
                 r.Status,
                 r.TotalAmount,
                 lineCount,
@@ -135,6 +159,13 @@ public static class StockReceiptQueryHelper
         {
             supplier = await dbContext.Suppliers.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == receipt.SupplierId.Value, cancellationToken);
+        }
+
+        CustomerModel? seller = null;
+        if (receipt.SellerId.HasValue)
+        {
+            seller = await dbContext.Customers.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == receipt.SellerId.Value, cancellationToken);
         }
 
         var creator = await dbContext.Employees.AsNoTracking()
@@ -200,13 +231,19 @@ public static class StockReceiptQueryHelper
                 sampleCopy?.Status);
         }).ToList();
 
+        var partnerCode = supplier is not null
+            ? SupplierService.FormatSupplierCode(supplier.Id)
+            : seller?.Phone;
+        var partnerName = supplier?.Name
+            ?? (seller is not null ? $"Khách thu mua: {seller.FullName}" : null);
+
         return new StockReceiptDetailResponse(
             receipt.Id,
             receipt.Code,
             receipt.SourceType,
             receipt.SupplierId,
-            supplier is not null ? SupplierService.FormatSupplierCode(supplier.Id) : null,
-            supplier?.Name,
+            partnerCode,
+            partnerName,
             receipt.Status,
             receipt.TotalAmount,
             lineResponses.Count,

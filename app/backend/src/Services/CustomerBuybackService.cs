@@ -183,8 +183,7 @@ public class CustomerBuybackService(
         foreach (var line in lines)
         {
             var (_, encodedSelling) = CustomerBuybackHelper.ParseEncodedConditionNote(line.ConditionNote);
-            var sellingPrice = encodedSelling is > 0 ? encodedSelling.Value : line.UnitCost + 25000L;
-            var rentalRate = Math.Max(2000L, (sellingPrice / 15 / 500) * 500);
+            long? sellingPrice = encodedSelling is > 0 ? encodedSelling.Value : null;
 
             for (var i = 0; i < line.Quantity; i++)
             {
@@ -195,12 +194,12 @@ public class CustomerBuybackService(
                     EditionId = line.EditionId,
                     ReceiptLineId = line.Id,
                     Availability = line.Availability,
-                    Status = BookCopyStatus.AVAILABLE,
+                    Status = BookCopyStatus.PENDING_RECEIPT,
                     ConditionGrade = line.ConditionGrade,
                     ConditionNote = line.ConditionNote,
                     CostPrice = line.UnitCost,
                     SellingPrice = sellingPrice,
-                    RentalRate = rentalRate,
+                    RentalRate = null,
                     CreatedAt = now
                 });
             }
@@ -268,7 +267,7 @@ public class CustomerBuybackService(
                     FirstBarcode = newCopies.FirstOrDefault()?.CopyBarcode,
                     LastBarcode = newCopies.LastOrDefault()?.CopyBarcode
                 },
-                $"Hoàn tất thu mua {receipt.Code}, chi {receipt.TotalAmount:N0}đ và sinh {newCopies.Count} mã CopyBarcode",
+                $"Hoàn tất thu mua {receipt.Code}, chi {receipt.TotalAmount:N0}đ và sinh {newCopies.Count} mã CopyBarcode (chờ kho định giá và kích hoạt)",
                 effectiveAuditCtx),
             cancellationToken);
 
