@@ -319,89 +319,62 @@ public sealed class AuthServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public void AuthController_does_not_expose_self_registration_endpoints_per_PDR_009()
+    {
+        var methodNames = typeof(AuthController)
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .Select(method => method.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Assert.DoesNotContain("Register", methodNames);
+        Assert.DoesNotContain("Verify", methodNames);
+        Assert.DoesNotContain("ResendVerification", methodNames);
+    }
+
+    [Fact]
     public async Task Email_throttle_shares_normalized_address_and_uses_a_fixed_window()
     {
-        await SeedEmployeeAsync(EmployeeStatus.PENDING_OTP);
+        await SeedEmployeeAsync();
         await using var db = new AppDbContext(options);
         var controller = CreateController(db, IPAddress.Loopback);
         var windowStart = redis.UtcNow;
 
-        Assert.IsType<CreatedResult>(await controller.Register(RegisterEmail($" {Email.ToUpperInvariant()} ")));
+        Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest($" {Email.ToUpperInvariant()} ")));
         redis.UtcNow = windowStart.AddMinutes(5);
-        Assert.IsType<NoContentResult>(await controller.ResendVerification(new ResendVerificationRequest { Email = Email }));
-        Assert.Equal(2, email.VerificationAttempts);
-
-        var employee = await db.Employees.SingleAsync();
-        employee.Status = EmployeeStatus.ACTIVE;
-        await db.SaveChangesAsync();
         Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest()));
+        Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest()));
+        Assert.Equal(3, email.ResetAttempts);
         var previousHash = await GetResetHashAsync();
         Assert.NotNull(previousHash);
 
         redis.UtcNow = windowStart.AddMinutes(15).AddMilliseconds(-1);
         Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest(Email.ToUpperInvariant())));
-        Assert.Equal(1, email.ResetAttempts);
+        Assert.Equal(3, email.ResetAttempts);
         Assert.Equal(previousHash, await GetResetHashAsync());
         Assert.Equal(4, redis.CounterValues[RedisKeyManager.ForEmailThrottleByAddress(Email)].Count);
 
         redis.UtcNow = windowStart.AddMinutes(15);
         Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest()));
-        Assert.Equal(2, email.ResetAttempts);
+        Assert.Equal(4, email.ResetAttempts);
         Assert.NotEqual(previousHash, await GetResetHashAsync());
     }
 
-    [Theory]
-    [InlineData("register")]
-    [InlineData("verification-resends")]
-    public async Task Email_throttle_suppresses_each_pending_verification_entrypoint(string entrypoint)
-    {
-        await SeedEmployeeAsync(EmployeeStatus.PENDING_OTP);
-        await using var db = new AppDbContext(options);
-        var controller = CreateController(db, IPAddress.Loopback);
-        Assert.IsType<CreatedResult>(await controller.Register(RegisterEmail($" {Email.ToUpperInvariant()} ")));
-        for (var count = 0; count < 2; count++)
-            Assert.IsType<NoContentResult>(await controller.ResendVerification(new ResendVerificationRequest { Email = Email }));
-        Assert.Equal(3, email.VerificationAttempts);
-        var priorTokens = redis.Values.ToArray();
-
-        if (entrypoint == "register")
-        {
-            var result = Assert.IsType<CreatedResult>(await controller.Register(RegisterEmail(Email)));
-            Assert.Equal(new RegisterResponse(Email, "New Employee"), result.Value);
-        }
-        else
-        {
-            Assert.IsType<NoContentResult>(await controller.ResendVerification(new ResendVerificationRequest { Email = Email }));
-        }
-
-        Assert.Equal(3, email.VerificationAttempts);
-        Assert.Equal(priorTokens, redis.Values.ToArray());
-        Assert.Equal(EmployeeStatus.PENDING_OTP, (await db.Employees.SingleAsync()).Status);
-    }
-
     [Fact]
-    public async Task Email_throttle_checks_actual_ip_and_suppresses_all_three_endpoints_without_mutation()
+    public async Task Email_throttle_checks_actual_ip_and_suppresses_password_reset_without_mutation()
     {
         configuration["AuthSecurity:EmailThrottleMaxPerIp"] = "2";
-        await SeedEmployeeAsync(EmployeeStatus.PENDING_OTP, "pending@example.test");
-        await SeedEmployeeAsync(addRole: false);
+        await SeedEmployeeAsync();
         await using var db = new AppDbContext(options);
         var controller = CreateController(db, IPAddress.Loopback);
 
         Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest("missing@example.test")));
-        Assert.IsType<NoContentResult>(await controller.ResendVerification(new ResendVerificationRequest { Email = "other@example.test" }));
+        Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest("other@example.test")));
         controller.Request.Headers["X-Forwarded-For"] = "203.0.113.50";
 
-        var register = Assert.IsType<CreatedResult>(await controller.Register(RegisterEmail(" NEW@EXAMPLE.TEST ")));
-        Assert.Equal(new RegisterResponse("new@example.test", "New Employee"), register.Value);
-        Assert.IsType<NoContentResult>(await controller.ResendVerification(new ResendVerificationRequest { Email = "pending@example.test" }));
         Assert.IsType<NoContentResult>(await controller.RequestPasswordReset(ResetRequest()));
-        Assert.Equal(0, email.VerificationAttempts);
         Assert.Equal(0, email.ResetAttempts);
         Assert.Null(await GetResetHashAsync());
-        Assert.Equal(2, await db.Employees.CountAsync());
-        Assert.Empty(redis.Values);
-        Assert.Equal(5, redis.CounterValues[RedisKeyManager.ForEmailThrottleByIp(IPAddress.Loopback.ToString())].Count);
+        Assert.Equal(3, redis.CounterValues[RedisKeyManager.ForEmailThrottleByIp(IPAddress.Loopback.ToString())].Count);
         Assert.All(redis.CounterValues.Keys, key =>
         {
             Assert.DoesNotContain("@", key);
@@ -413,35 +386,6 @@ public sealed class AuthServiceTests : IAsyncLifetime
         Assert.Equal(1, email.ResetAttempts);
     }
 
-    [Theory]
-    [InlineData("bad address@example.test", NewPassword, "Invalid email address")]
-    [InlineData("user@blocked.test", NewPassword, "Email domain is not allowed")]
-    [InlineData("new@example.test", "Replacement1234", "Password must be 12 to 128 characters and include an uppercase letter, a digit, and a special character.")]
-    public async Task Email_throttle_preserves_register_400_for_each_single_validation_fault(string address,
-        string password, string expectedMessage)
-    {
-        await using var db = new AppDbContext(options);
-        var controller = CreateController(db, IPAddress.Loopback);
-        redis.IncrementFailure = new TimeoutException();
-
-        var error = await Assert.ThrowsAsync<BadRequestException>(() => controller.Register(RegisterEmail(address, password)));
-
-        Assert.Equal(expectedMessage, error.Message);
-        Assert.Equal(0, redis.IncrementAttempts);
-    }
-
-    [Fact]
-    public async Task Email_throttle_preserves_register_409_for_valid_active_duplicate()
-    {
-        await SeedEmployeeAsync();
-        await using var db = new AppDbContext(options);
-        var controller = CreateController(db, IPAddress.Loopback);
-        redis.IncrementFailure = new TimeoutException();
-
-        await Assert.ThrowsAsync<ConflictException>(() => controller.Register(RegisterEmail($" {Email.ToUpperInvariant()} ")));
-        Assert.Equal(0, redis.IncrementAttempts);
-    }
-
     [Fact]
     public async Task Email_throttle_redis_failure_is_retryable_without_sending_or_mutating()
     {
@@ -450,38 +394,10 @@ public sealed class AuthServiceTests : IAsyncLifetime
         var controller = CreateController(db, IPAddress.Loopback);
         redis.IncrementFailure = new HttpRequestException("Simulated Redis failure");
 
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => controller.Register(RegisterEmail("new@example.test")));
         await Assert.ThrowsAsync<ServiceUnavailableException>(() => controller.RequestPasswordReset(ResetRequest()));
         Assert.Equal(1, await db.Employees.CountAsync());
-        Assert.Equal(0, email.VerificationAttempts);
         Assert.Equal(0, email.ResetAttempts);
         Assert.Null(await GetResetHashAsync());
-    }
-
-    [Fact]
-    public async Task Pending_verification_resend_preserves_token_during_Redis_outage_and_can_retry()
-    {
-        var employeeId = await SeedEmployeeAsync(EmployeeStatus.PENDING_OTP);
-        await using var db = new AppDbContext(options);
-        var controller = CreateController(db, IPAddress.Loopback);
-        var request = new ResendVerificationRequest { Email = Email };
-        Assert.IsType<NoContentResult>(await controller.ResendVerification(request));
-        Assert.Equal(1, email.VerificationAttempts);
-        var tokenKey = RedisKeyManager.ForCurrentRegistrationVerification(employeeId);
-        var previousToken = redis.Values[tokenKey];
-        var outage = new HttpRequestException("Simulated Redis failure");
-        redis.IncrementFailure = outage;
-
-        var error = await Assert.ThrowsAsync<ServiceUnavailableException>(() => controller.ResendVerification(request));
-
-        Assert.Same(outage, error.InnerException);
-        Assert.Equal(1, email.VerificationAttempts);
-        Assert.Equal(previousToken, redis.Values[tokenKey]);
-
-        redis.IncrementFailure = null;
-        Assert.IsType<NoContentResult>(await controller.ResendVerification(request));
-        Assert.Equal(2, email.VerificationAttempts);
-        Assert.NotEqual(previousToken, redis.Values[tokenKey]);
     }
 
     [Fact]

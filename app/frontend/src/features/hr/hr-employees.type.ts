@@ -41,6 +41,9 @@ export interface HrEmployee {
   createdAt: string
   username: string
   isRootAdmin: boolean
+  isLockedOut?: boolean
+  lockoutEndUtc?: string | null
+  failedLoginAttempts?: number
   recentShifts: HrEmployeeShiftRecord[]
 }
 

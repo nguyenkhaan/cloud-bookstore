@@ -103,10 +103,14 @@ public sealed class RolePermissionService(AppDbContext db)
                 var http = method.GetCustomAttributes<HttpMethodAttribute>().FirstOrDefault();
                 if (http == null) continue;
                 var attributes = controller.GetCustomAttributes<AuthorizeAttribute>().Concat(method.GetCustomAttributes<AuthorizeAttribute>()).ToArray();
+                var hasPermissionAttribute = attributes.Any(a => a is PermissionAttribute);
                 var roles = attributes.Select(a => a is PermissionAttribute p ? p.DefaultRoles : a.Roles)
                     .Where(r => r != null).Select(r => r!.Split(',').ToHashSet()).ToArray();
                 if (roles.Length == 0) continue;
                 bool Has(string role) => roles.All(r => r.Contains(role));
+                var isAdminOnlyByRoles = Has("ADMIN") && !Has("CASHIER") && !Has("INVENTORY_MANAGER");
+                // O4: Only actions enforced by [Permission] (or immutable Admin-only endpoints) belong in the RBAC matrix.
+                if (!hasPermissionAttribute && !isAdminOnlyByRoles) continue;
                 var verb = http.HttpMethods.First();
                 var operation = verb switch { "GET" => "Xem", "POST" => "Tạo", "DELETE" => "Xóa", _ => "Cập nhật" };
                 var detail = method.Name switch

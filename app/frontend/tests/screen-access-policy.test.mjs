@@ -21,14 +21,12 @@ after(async () => {
 
 const matrix = {
   login: ['N', 'N', 'N'],
-  register: ['N', 'N', 'N'],
-  verifyRegister: ['N', 'N', 'N'],
   forgotPassword: ['N', 'N', 'N'],
   resetPassword: ['N', 'N', 'N'],
   changePassword: ['R,U', 'R,U', 'R,U'],
   profile: ['R,U', 'R,U', 'R,U'],
   dashboard: ['R', 'R', 'R'],
-  pos: ['R,U', 'R,U', 'N'],
+  pos: ['R,U', 'R,U', 'R,U'],
   posSale: ['R,U', 'R,U', 'N'],
   posRental: ['R,U', 'R,U', 'N'],
   posRenewal: ['R,U', 'R,U', 'N'],

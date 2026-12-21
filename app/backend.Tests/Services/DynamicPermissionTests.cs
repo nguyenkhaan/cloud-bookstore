@@ -168,4 +168,25 @@ public sealed class DynamicPermissionTests
         Assert.All(await roleService.GetItemsAsync(), item => Assert.True(item.AdminAllowed));
         Assert.Contains(nonAdminOnly.PermissionCode, await service.GetGrantedPermissionCodesAsync("ADMIN"));
     }
+
+    [Fact]
+    public void Every_editable_permission_in_rbac_catalog_is_enforced_by_permission_attribute()
+    {
+        var controllerTypes = typeof(RolePermissionService).Assembly
+            .GetTypes()
+            .Where(t => typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
+            .ToDictionary(t => t.Name.Replace("Controller", ""));
+
+        foreach (var item in RolePermissionService.Defaults.Where(x => !x.AdminOnly))
+        {
+            var parts = item.PermissionCode.Split('.');
+            Assert.Equal(2, parts.Length);
+            Assert.True(controllerTypes.TryGetValue(parts[0], out var controller), $"Missing controller for {item.PermissionCode}");
+            var method = controller!.GetMethod(parts[1]);
+            Assert.NotNull(method);
+            var hasPermission = controller.GetCustomAttributes(typeof(PermissionAttribute), inherit: true).Length > 0
+                || method!.GetCustomAttributes(typeof(PermissionAttribute), inherit: true).Length > 0;
+            Assert.True(hasPermission, $"Editable RBAC row '{item.PermissionCode}' must be guarded by [Permission] so matrix changes take effect (O4).");
+        }
+    }
 }

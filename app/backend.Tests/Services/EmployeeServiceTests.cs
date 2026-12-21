@@ -356,6 +356,40 @@ public sealed class EmployeeServiceTests
         Assert.Null(clearedBank.BankAccountNumber);
     }
 
+    [Fact]
+    public async Task UnlockAsync_ClearsLoginLockoutAndManualLock_AndWritesAuditLog()
+    {
+        await using var db = CreateDbContext();
+        var roles = SeedRoles(db);
+        var admin = NewEmployee(roles[RoleName.ADMIN], "Admin Unlock", "admin-unlock@test.local", "NV-0001");
+        var lockedByFailures = NewEmployee(roles[RoleName.CASHIER], "Thu Ngan Khoa", "cashier-lock@test.local", "NV-0002", EmployeeStatus.ACTIVE);
+        lockedByFailures.FailedLoginAttempts = 5;
+        lockedByFailures.LockoutEndUtc = DateTime.UtcNow.AddMinutes(15);
+
+        var revoked = NewEmployee(roles[RoleName.CASHIER], "Nhan Vien Thu Hoi", "revoked@test.local", "NV-0003", EmployeeStatus.REVOKED);
+        db.Employees.AddRange(admin, lockedByFailures, revoked);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        var ctx = new AuditLogContext(admin.Id, System.Net.IPAddress.Loopback);
+
+        var unlocked = await service.UnlockAsync(admin.Id, lockedByFailures.Id, new UnlockEmployeeRequest("Nhân viên xác minh đã nhớ mật khẩu"), ctx);
+
+        Assert.Equal(EmployeeStatus.ACTIVE, unlocked.Status);
+        Assert.Null(unlocked.LockoutEndUtc);
+        Assert.Equal(0, unlocked.FailedLoginAttempts);
+
+        var persisted = await db.Employees.SingleAsync(e => e.Id == lockedByFailures.Id);
+        Assert.Null(persisted.LockoutEndUtc);
+        Assert.Equal(0, persisted.FailedLoginAttempts);
+
+        var audit = await db.AuditLogs.SingleAsync(a => a.Action == "UNLOCK_EMPLOYEE" && a.EntityId == lockedByFailures.Id);
+        Assert.Equal("Nhân viên xác minh đã nhớ mật khẩu", audit.Reason);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.UnlockAsync(admin.Id, revoked.Id, new UnlockEmployeeRequest("Không hợp lệ"), ctx));
+    }
+
     private static string NewDatabaseName() => Guid.NewGuid().ToString("N");
 
     private static AppDbContext CreateDbContext()

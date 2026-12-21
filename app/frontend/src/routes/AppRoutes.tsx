@@ -4,8 +4,6 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Banner } from '@/features/auth/components/Banner'
 import LoginPage from '@/features/auth/pages/LoginPage'
-import RegisterPage from '@/features/auth/pages/RegisterPage'
-import VerifyRegisterPage from '@/features/auth/pages/VerifyRegisterPage'
 import ForgotPasswordPage from '@/features/auth/pages/ForgotPasswordPage'
 import ResetPasswordPage from '@/features/auth/pages/ResetPasswordPage'
 import FirstChangePasswordPage from '@/features/auth/pages/FirstChangePasswordPage'
@@ -58,11 +56,6 @@ function LoginRoute() {
   return <LoginPage search={search} />
 }
 
-function VerifyRegisterRoute() {
-  const { search } = useLocation()
-  return <VerifyRegisterPage search={search} />
-}
-
 function ResetPasswordRoute() {
   const { search } = useLocation()
   return <ResetPasswordPage search={search} />
@@ -110,8 +103,6 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<Suspense fallback={null}><LandingPage /></Suspense>} />
       <Route path="/login" element={<GuestOnly><LoginRoute /></GuestOnly>} />
-      <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
-      <Route path="/verify-register" element={<GuestOnly><VerifyRegisterRoute /></GuestOnly>} />
       <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
       <Route path="/reset-password" element={<GuestOnly><ResetPasswordRoute /></GuestOnly>} />
       <Route path="/change-password" element={<RequireSession><RoleGuard screenId="changePassword"><FirstChangePasswordPage /></RoleGuard></RequireSession>} />

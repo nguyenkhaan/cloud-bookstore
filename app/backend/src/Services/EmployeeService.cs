@@ -145,6 +145,30 @@ public class EmployeeService(AppDbContext dbContext, AuditLogService auditLogSer
         return ToDto(employee);
     }
 
+    public async Task<EmployeeDto> UnlockAsync(Guid actorId, Guid employeeId, UnlockEmployeeRequest? request, AuditLogContext context, CancellationToken cancellationToken = default)
+    {
+        var employee = await dbContext.Employees.Include(item => item.Role)
+            .SingleOrDefaultAsync(item => item.Id == employeeId, cancellationToken)
+            ?? throw new NotFoundException("Employee was not found.");
+        if (employee.Status == EmployeeStatus.REVOKED)
+            throw new ConflictException("Revoked employee accounts cannot be unlocked.");
+
+        var before = new { employee.Status, employee.LockoutEndUtc, employee.FailedLoginAttempts };
+        employee.LockoutEndUtc = null;
+        employee.FailedLoginAttempts = 0;
+        if (employee.Status == EmployeeStatus.LOCKED)
+            employee.Status = EmployeeStatus.ACTIVE;
+
+        var reason = string.IsNullOrWhiteSpace(request?.Reason)
+            ? "Admin unlocked employee account."
+            : request.Reason.Trim();
+        AddAudit("UNLOCK_EMPLOYEE", employee, before,
+            new { employee.Status, employee.LockoutEndUtc, employee.FailedLoginAttempts },
+            reason, context);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ToDto(employee);
+    }
+
     public async Task ResendSetupEmailAsync(Guid employeeId, CancellationToken cancellationToken = default)
     {
         var employee = await dbContext.Employees.SingleOrDefaultAsync(item => item.Id == employeeId, cancellationToken)
@@ -172,7 +196,8 @@ public class EmployeeService(AppDbContext dbContext, AuditLogService auditLogSer
     private static EmployeeDto ToDto(EmployeeModel employee) => new(employee.Id, employee.EmployeeCode ?? string.Empty,
         employee.Email, employee.FullName, employee.Phone, employee.Role.RoleName, employee.Status, employee.JobTitle,
         employee.BranchName, employee.IsProtected, employee.AvatarUrl, employee.CreatedAt,
-        employee.HourlyRate ?? 0m, employee.BankName, employee.BankAccountNumber);
+        employee.HourlyRate ?? 0m, employee.BankName, employee.BankAccountNumber,
+        employee.LockoutEndUtc, employee.FailedLoginAttempts);
 
     public async Task<EmployeeRoleResponse> ChangeRoleAsync(
         Guid actorId,

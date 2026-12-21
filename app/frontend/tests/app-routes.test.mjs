@@ -12,7 +12,9 @@ const posPage = readFileSync(path.join(frontendRoot, 'src', 'features', 'pos', '
 const hrPage = readFileSync(path.join(frontendRoot, 'src', 'features', 'hr', 'pages', 'HumanResourcesPage.tsx'), 'utf8')
 
 test('application routes declare each authentication path once and guard catalog screens', () => {
-  assert.equal((routes.match(/path="\/verify-register"/g) ?? []).length, 1)
+  assert.equal((routes.match(/path="\/login"/g) ?? []).length, 1)
+  assert.equal((routes.match(/path="\/register"/g) ?? []).length, 0)
+  assert.equal((routes.match(/path="\/verify-register"/g) ?? []).length, 0)
   for (const path of ['/catalog/series', '/catalog/titles', '/catalog/titles/:titleId', '/catalog/editions/:editionId', '/catalog/copies/:copyId']) {
     const routeExpression = path === '/catalog/series' ? 'path=\\{workspacePaths.inventory\\}' : `path="${path}"`
     assert.match(routes, new RegExp(`${routeExpression} element=\\{<RequireSession>`))

@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | AUTH-001 | Required | Seed một tài khoản Admin gốc được bảo vệ khi triển khai. |
 | AUTH-002 | Required | Admin tạo trực tiếp tài khoản nhân viên ở trạng thái `INVITED`; nhân viên thiết lập mật khẩu qua liên kết dùng một lần gửi bằng email. Không dùng whitelist email hoặc tự đăng ký (PDR-009). |
-| AUTH-003 | Open policy | Nhân viên đăng ký bằng email được cho phép và xác thực OTP. |
+| AUTH-003 | Out of scope | Tự đăng ký bằng email và xác thực OTP đã bị loại bỏ theo PDR-009 (chỉ tạo tài khoản nội bộ theo AUTH-002). |
 | AUTH-004 | Open policy | Đăng nhập, đăng xuất, đổi mật khẩu và đặt lại mật khẩu. |
 | AUTH-005 | Required | Admin khóa, mở khóa hoặc vô hiệu hóa tài khoản không được bảo vệ. |
 | RBAC-001 | Required | Hệ thống có đúng ba vai trò nghiệp vụ: `ADMIN` (Admin/Quản trị viên), `CASHIER` (Cashier/Thu ngân) và `INVENTORY_MANAGER` (Inventory/Quản lý kho). |

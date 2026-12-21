@@ -517,7 +517,7 @@ export default function CustomerDetailPage() {
                     </div>
                 )}
 
-                {activeTab ? <CustomerHistoryPanel customerId={customer.id} key={activeTab} tab={activeTab} /> : <p className="text-sm text-slate-500">B?n ch?a ???c c?p quy?n xem l?ch s? giao d?ch.</p>}
+                {activeTab ? <CustomerHistoryPanel customerId={customer.id} key={activeTab} tab={activeTab} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem lịch sử giao dịch.</p>}
               </div>
 
               {/* Operational Status Banner */}

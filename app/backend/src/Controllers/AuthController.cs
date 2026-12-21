@@ -29,31 +29,6 @@ public class AuthController(
         authCookieService.AppendAuthenticationCookies(Response, session.AccessToken, session.RefreshToken);
         return Ok(new AuthenticationResponse(session.CsrfToken, session.User));
     }
-    [AllowAnonymous]
-    [HttpPost("register")]
-    public async Task<IActionResult> Register(
-        [FromBody] RegisterRequest request 
-    )
-    {
-        var response = await authService.Register(request, HttpContext.Connection.RemoteIpAddress?.ToString());
-        return Created(string.Empty , response);
-    }
-
-    // [AllowAnonymous]
-    [HttpPost("verify")]
-    public async Task<IActionResult> Verify([FromBody] VerifyRequest request)
-    {
-        await authService.Verify(request.Token);
-        return NoContent();
-    }
-
-    [HttpPost("verification-resends")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest request)
-    {
-        await authService.ResendVerificationAsync(request.Email, HttpContext.Connection.RemoteIpAddress?.ToString());
-        return NoContent();
-    }
 
     // [AllowAnonymous]
     [HttpPost("password-reset-requests")]

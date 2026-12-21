@@ -54,15 +54,13 @@ const apiPolicy = (
 
 export const SCREEN_POLICIES = {
   login: policy('/login', access('N', 'N', 'N')),
-  register: policy('/register', access('N', 'N', 'N')),
-  verifyRegister: policy('/verify-register', access('N', 'N', 'N')),
   forgotPassword: policy('/forgot-password', access('N', 'N', 'N')),
   resetPassword: policy('/reset-password', access('N', 'N', 'N')),
   changePassword: policy('/change-password', access('U', 'U', 'U')),
   profile: policy('/profile', access('U', 'U', 'U'), { dataScope: 'SELF' }),
   dashboard: apiPolicy('/dashboard', access('R', 'R', 'R'), ['Reports.GetOverview'], [], { navId: 'overview' }),
 
-  pos: policy('/pos', access('U', 'U', 'N'), {
+  pos: policy('/pos', access('U', 'U', 'U'), {
     navId: 'pos',
     children: ['posSale', 'posRental', 'posRenewal', 'posReturn', 'posBuyback'],
   }),
@@ -109,11 +107,12 @@ export const SCREEN_POLICIES = {
   hrEmployees: apiPolicy('/hr/employees', access('N', 'U', 'N'), ['Employees.List'], [
     'Employees.Create',
     'Employees.Update',
+    'Employees.Unlock',
     'Employees.ChangeRole',
     'Employees.ResendSetupEmail',
   ], { navId: 'hr.employees', protectedRoles: ['ADMIN'] }),
   hrEmployeeDetail: apiPolicy('/hr/employees/:id', access('N', 'U', 'N'), ['Employees.Get'], [
-    'Employees.Update', 'Employees.ChangeRole',
+    'Employees.Update', 'Employees.Unlock', 'Employees.ChangeRole',
   ], { navId: 'hr.employee-detail', protectedRoles: ['ADMIN'] }),
   hrShifts: apiPolicy('/hr/shifts', access('R', 'U', 'R'), ['HrShifts.List'], ['HrShifts.Create', 'HrShifts.Delete'], {
     navId: 'hr.shifts',

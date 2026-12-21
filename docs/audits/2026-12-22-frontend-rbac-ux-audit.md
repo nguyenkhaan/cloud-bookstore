@@ -34,13 +34,13 @@
 | 🔴   | B4     | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá              | ✅ Đã xử lý |
 | 🔴   | U1     | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang                | ✅ Đã xử lý |
 | 🟠   | O1     | Tiền két 6.065.000đ và hạn mức thu mua viết cứng (cả frontend lẫn backend, xem B5)             |                 |
-| 🟠   | O2     | Thu ngân không sửa được khách hàng dù backend cho phép                                         |                 |
-| 🟠   | O3     | Policy POS mâu thuẫn với Quản lý kho                                                                |                 |
-| 🟠   | O4     | Ma trận RBAC có dòng không có tác dụng                                                            |                 |
+| 🟠   | O2     | Thu ngân không sửa được khách hàng dù backend cho phép                                         | ✅ Đã xử lý |
+| 🟠   | O3     | Policy POS mâu thuẫn với Quản lý kho                                                                | ✅ Đã xử lý |
+| 🟠   | O4     | Ma trận RBAC có dòng không có tác dụng                                                            | ✅ Đã xử lý |
 | 🟠   | O5     | Nhập/Xuất kho: form trước, danh sách giấu trong modal                                              |                 |
 | 🟠   | O6     | Trang Bộ sách: KPI + card, không phân trang                                                          |                 |
-| 🟠   | O7     | Lỗi encoding "B?n ch?a ???c c?p quy?n…"                                                                |                 |
-| 🟠   | O8     | NuGet `Microsoft.Bcl.Cryptography` có lỗ hổng high                                                  |                 |
+| 🟠   | O7     | Lỗi encoding "B?n ch?a ???c c?p quy?n…"                                                                | ✅ Đã xử lý |
+| 🟠   | O8     | NuGet `Microsoft.Bcl.Cryptography` có lỗ hổng high                                                  | ✅ Đã xử lý |
 | 🟠   | M3     | Gợi ý giá thu mua dùng giá bìa giả 80.000đ                                                       |                 |
 | 🟠   | M4     | Nút "Combo Full Set", "Sao chép tập khuyết" không làm gì                                          |                 |
 | 🟠   | M5     | KPI tỷ lệ đủ bộ tự đặt mục tiêu 10 tập                                                        |                 |
@@ -48,8 +48,8 @@
 | 🟠   | A6     | Thiếu báo cáo REPORT-001..004                                                                         |                 |
 | 🟠   | A7     | Không có thông báo nội bộ, nhật ký gửi, gửi lại                                               |                 |
 | 🟠   | A8     | Thiếu cấu hình thu mua                                                                                |                 |
-| 🟠   | A9     | Còn luồng tự đăng ký, mâu thuẫn PDR-009                                                          |                 |
-| 🟠   | A10    | Admin không mở khóa được tài khoản bị khóa do đăng nhập sai                                 |                 |
+| 🟠   | A9     | Còn luồng tự đăng ký, mâu thuẫn PDR-009                                                          | ✅ Đã xử lý |
+| 🟠   | A10    | Admin không mở khóa được tài khoản bị khóa do đăng nhập sai                                 | ✅ Đã xử lý |
 | 🟠   | B5     | Backend trả "tiền két trước" = tiền đầu ca + 5.000.000 (số bịa)                                |                 |
 | 🟠   | B6     | Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ; không kiểm tra thứ tự ngưỡng | ✅ Đã xử lý |
 | 🟠   | B7     | Xuất kho: không có API từ chối, bản sách không bị khóa khi phiếu chờ duyệt                  | ✅ Đã xử lý |
@@ -158,17 +158,23 @@ Các mục đã kiểm tra và **không có lỗi**:
   - `CASH_DRAWER_BEFORE = 6065000` hiện trên sidebar Thu mua dưới dạng "tiền két trước".
   - `SINGLE_ITEM_APPROVAL_LIMIT = 200000`, `SLIP_TOTAL_APPROVAL_LIMIT = 1000000` viết cứng ở frontend, không lấy từ backend/cấu hình.
 
-### O2. UI ẩn thao tác mà backend cho phép
+### O2. UI ẩn thao tác mà backend cho phép — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** `customerDetail` trong `screen-access.policy.ts` mở mức `U` theo API `Customers.UpdateCustomer` và `CustomerDetailPage.tsx` kiểm tra quyền động `can('Customers.UpdateCustomer')`, khớp với `CustomersController.UpdateCustomer`.
 
 - `screen-access.policy.ts:44` (`customerDetailCeiling`): Thu ngân bị giới hạn ở mức **R** trên hồ sơ khách hàng.
 - Backend `CustomersController` cho CASHIER gọi `UpdateCustomer` → Thu ngân không sửa được khách hàng dù có quyền.
 
-### O3. Policy POS mâu thuẫn với Quản lý kho
+### O3. Policy POS mâu thuẫn với Quản lý kho — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Đồng bộ `SCREEN_POLICIES.pos` đặt `access('U', 'U', 'U')` nhất quán với `posBuyback`, `CustomerBuybacksController` và `docs/product/ROLES.md` (Quản lý kho vào `/pos` chỉ thấy tab Thu mua); cập nhật `screen-access-policy.test.mjs`.
 
 - `screen-access.policy.ts`: `pos` đặt Kho = **N**, nhưng `posBuyback` đặt Kho = **U**.
 - `getEffectiveAccess` lấy quyền từ màn hình con, nên Quản lý kho vẫn vào được `/pos`.
 
-### O4. Ma trận RBAC hiển thị các dòng không có tác dụng
+### O4. Ma trận RBAC hiển thị các dòng không có tác dụng — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** `RolePermissionService.BuildCatalog()` chỉ đưa vào ma trận các action được bảo vệ bằng `[Permission]` hoặc các action bất biến chỉ dành cho Admin (`AdminOnly = true`), chặn hoàn toàn việc xuất hiện dòng `[Authorize(Roles = ...)]` chỉnh sửa được nhưng vô tác dụng. Bổ sung unit test bảo vệ hồi quy `Every_editable_permission_in_rbac_catalog_is_enforced_by_permission_attribute` trong `DynamicPermissionTests.cs`.
 
 - `RolePermissionService.cs:89-92`: catalog gồm cả controller dùng `[Authorize(Roles = ...)]` (ví dụ `AuditLog`).
 - Chỉ `[Permission]` đọc ma trận, nên đổi tick ở các dòng này không thay đổi gì, dễ gây hiểu nhầm.
@@ -187,12 +193,16 @@ Các mục đã kiểm tra và **không có lỗi**:
   - Thêm `SeriesVolumeMatrixPanel`, rồi lưới card 3 cột.
   - Không phân trang, dù backend `GET /api/book-series` đã trả `PagedResult`.
 
-### O7. Lỗi encoding hiện ra giao diện
+### O7. Lỗi encoding hiện ra giao diện — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Sửa chuỗi bị hỏng encoding tại `CustomerDetailPage.tsx` thành `"Bạn chưa được cấp quyền xem lịch sử giao dịch."`.
 
 - `app/frontend/src/features/customers/pages/CustomerDetailPage.tsx:522`:
   `B?n ch?a ???c c?p quy?n xem l?ch s? giao d?ch.`
 
-### O8. Lỗ hổng gói NuGet
+### O8. Lỗ hổng gói NuGet — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Nâng trực tiếp `Microsoft.Bcl.Cryptography` lên bản vá `10.0.16` trong `app/backend/backend.csproj` (vá GHSA-jhxf-6qff-p2jg / NU1903); `dotnet restore` và `dotnet build` sạch hoàn toàn cảnh báo bảo mật NuGet.
 
 - `app/backend/backend.csproj`: `Microsoft.Bcl.Cryptography 10.0.2` có lỗ hổng mức high (NU1903, GHSA-jhxf-6qff-p2jg).
 
@@ -414,12 +424,16 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Không có cấu hình thu mua: hạn mức 1 cuốn/1 phiếu cần Admin duyệt, khung giá gợi ý theo Grade A/B/C/D. Frontend đang viết cứng các giá trị này (xem **O1**, `GRADE_META` trong `pos-buyback.utils.ts`).
 - **Cần thêm:** `GET/PUT /api/settings/buyback-policy` và backend tự kiểm tra hạn mức khi tạo/hoàn tất phiếu thu mua.
 
-### 🟠 A9. Vẫn còn luồng tự đăng ký tài khoản
+### 🟠 A9. Vẫn còn luồng tự đăng ký tài khoản — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý (+ P9):** Gỡ 3 endpoint tự đăng ký (`POST /api/auth/register`, `/verify`, `/verification-resends`) khỏi `AuthController.cs`; gỡ route `/register`, `/verify-register` khỏi `AppRoutes.tsx` & `screen-access.policy.ts` và link đăng ký khỏi `LoginPage.tsx`; chuyển `AUTH-003` sang `Out of scope` theo `PDR-009` trong `docs/FEATURE.md`. Cập nhật `AuthServiceTests`, `app-routes.test.mjs`, `auth-screens.test.mjs`, `screen-access-policy.test.mjs`.
 
 - Backend: `POST /api/auth/register`, `/verify`, `/verification-resends` (`AuthController.cs:33-57`). Frontend: route `/register`, `/verify-register` (`routes/AppRoutes.tsx:113-114`).
 - `FEATURE.md` AUTH-002 (PDR-009) ghi rõ "Không dùng whitelist email hoặc tự đăng ký", trong khi AUTH-003 vẫn để *Open policy*. Cần chốt, và nếu theo PDR-009 thì gỡ luồng này.
 
-### 🟠 A10. Admin không mở khóa được tài khoản bị khóa do đăng nhập sai (AUTH-005, ADR-004)
+### 🟠 A10. Admin không mở khóa được tài khoản bị khóa do đăng nhập sai (AUTH-005, ADR-004) — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Bổ sung `LockoutEndUtc`, `FailedLoginAttempts` vào `EmployeeDto`; thêm `POST /api/employees/{employeeId:guid}/unlock` (`EmployeesController.Unlock` → `EmployeeService.UnlockAsync`) xóa `LockoutEndUtc`, đặt `FailedLoginAttempts = 0`, mở lại `LOCKED → ACTIVE` (từ chối `REVOKED`) và ghi audit `UNLOCK_EMPLOYEE`. Bổ sung nút **Mở khóa tài khoản** và chỉ báo khóa tạm do đăng nhập sai trên `EmployeeDetailPage.tsx` (`unlockHrEmployee` + `useUnlockEmployeeMutation`). Đã thêm `UnlockAsync_ClearsLoginLockoutAndManualLock_AndWritesAuditLog` trong `EmployeeServiceTests.cs`.
 
 - `EmployeeModel.LockoutEndUtc` được đặt khi đăng nhập sai nhiều lần (`AuthService.cs:63-81`), nhưng `EmployeeService` không bao giờ xóa giá trị này và không có endpoint mở khóa. Admin chỉ đổi được `Status`, nhân viên vẫn phải chờ hết thời gian khóa.
 
@@ -603,5 +617,5 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
 - [ ] **O5, O6, U3, U5 (+ P6)** — Chuyển các trang danh sách sang `DataTable` có phân trang, bỏ KPI khỏi trang danh sách, đổi tên trang.
 - [ ] **A4, A7** — Zalo client thật, worker cho outbox, thông báo nội bộ và nhật ký gửi.
 - [ ] **A6** — Bổ sung các báo cáo REPORT-001..004.
-- [ ] **O2, O3, O4, O7, O8, A9, A10 (+ P9)** — Sửa các chỗ lệch quyền còn lại, lỗi encoding, nâng gói NuGet, chốt luồng đăng ký, thêm mở khóa tài khoản.
+- [x] **O2, O3, O4, O7, O8, A9, A10 (+ P9)** — Sửa các chỗ lệch quyền còn lại, lỗi encoding, nâng gói NuGet, chốt luồng đăng ký, thêm mở khóa tài khoản.
 - [ ] **Y1–Y5, Y7, Y9, M6–M8, U4, B8, A11 (+ P7)** — Dọn text, badge, code mock, nhãn sai, file trùng, hiệu ứng tuyết, fallback giả, thư mục `bookseries` chết; cache quyền; chốt số két/quầy và các open policy.
