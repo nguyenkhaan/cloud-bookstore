@@ -57,6 +57,10 @@ public record CompleteCustomerBuybackRequest(
     string? Note = null
 );
 
+public record RequestBuybackReversalRequest(
+    string Reason
+);
+
 public record CustomerBuybackLineResponse(
     Guid Id,
     Guid EditionId,

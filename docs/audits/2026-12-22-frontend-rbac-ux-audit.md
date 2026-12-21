@@ -24,7 +24,7 @@
 | 🔴   | R5     | POS "Chọn nhanh bộ sách" dùng dữ liệu giả                                                         |                 |
 | 🔴   | M1     | Ma trận tập Bộ sách tự bịa số bản sách                                                          |                 |
 | 🔴   | M2     | Frontend gán giá bìa 50.000đ khi mở lại phiếu nhập                                               | ✅ Đã xử lý |
-| 🔴   | A1     | Duyệt đảo giao dịch chỉ ghi audit log, không đảo thật                                           |                 |
+| 🔴   | A1     | Duyệt đảo giao dịch chỉ ghi audit log, không đảo thật                                           | ✅ Đã xử lý |
 | 🔴   | A2     | Phiếu xuất kho / yêu cầu xuất hủy lưu trong `AuditLogs`                                         | ✅ Đã xử lý |
 | 🔴   | A3     | Chưa có phiếu kiểm kê theo phạm vi, không khóa bản sách                                        | ✅ Đã xử lý |
 | 🔴   | A4     | Gửi Zalo giả, outbox không có worker                                                                 |                 |
@@ -44,7 +44,7 @@
 | 🟠   | M3     | Gợi ý giá thu mua dùng giá bìa giả 80.000đ                                                       |                 |
 | 🟠   | M4     | Nút "Combo Full Set", "Sao chép tập khuyết" không làm gì                                          |                 |
 | 🟠   | M5     | KPI tỷ lệ đủ bộ tự đặt mục tiêu 10 tập                                                        |                 |
-| 🟠   | A5     | Không có danh sách hóa đơn bán                                                                    |                 |
+| 🟠   | A5     | Không có danh sách hóa đơn bán                                                                    | ✅ Đã xử lý |
 | 🟠   | A6     | Thiếu báo cáo REPORT-001..004                                                                         |                 |
 | 🟠   | A7     | Không có thông báo nội bộ, nhật ký gửi, gửi lại                                               |                 |
 | 🟠   | A8     | Thiếu cấu hình thu mua                                                                                |                 |
@@ -347,7 +347,12 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 | AUTH-005                     | Admin không mở khóa được tài khoản bị khóa do đăng nhập sai | A10  |
 | CSR-001, OPS-002             | Open policy, chưa làm                                                  | A11  |
 
-### 🔴 A1. Đảo giao dịch (hủy hóa đơn đã thanh toán, đảo thu mua, xuất hủy) chưa được hiện thực
+### 🔴 A1. Đảo giao dịch (hủy hóa đơn đã thanh toán, đảo thu mua, xuất hủy) chưa được hiện thực — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Bổ sung luồng yêu cầu & thực thi đảo giao dịch thật qua hàng chờ `ApprovalRequests` (P1) trong `DisposalReversalApprovalService`:
+> - Hóa đơn bán (`POST /api/sales/{id}/reversal-requests` → `SaleService.ExecuteReversalAsync`): kiểm tra cửa sổ 24h (`BR-SALE-005`), đánh dấu dòng `REVERSED`, trả `BookCopy` về `AVAILABLE`, tạo giao dịch hoàn tiền `Direction = OUT` (kiểm tra ca két & số dư lý thuyết khi hoàn tiền mặt), trừ `EligibleSpend` và tính lại hạng khách hàng (`MembershipService.RecalculateCustomerTierAsync`).
+> - Phiếu thu mua (`POST /api/customer-buybacks/{id}/reversal-requests` → `CustomerBuybackService.ExecuteReversalAsync`): kiểm tra chưa có bản sách `SOLD`/`RENTED`, chuyển bản sách sang `DISCONTINUED`, tạo giao dịch thu hồi `Direction = IN`, đặt phiếu về `CANCELLED`.
+> - Thanh toán độc lập (`POST /api/payments/{id}/reversal-requests` → `PaymentService.ExecuteReversalAsync`): tạo bản ghi `PaymentModel` ngược chiều bất biến (`PAY-007`), kiểm tra ca két/số dư khi đảo chi tiền mặt. Đã thêm `SaleListAndReversalTests`.
 
 - `app/backend/src/Services/ApprovalServices/DisposalReversalApprovalService.cs:203-247`: khi Admin duyệt (`APPROVED`), service **chỉ ghi thêm một dòng audit log**. Không hủy hóa đơn, không tạo giao dịch hoàn tiền, không trả bản sách về trạng thái Khả dụng, không trừ tổng chi tiêu hợp lệ của khách.
 - `SaleService.cs`, `PaymentService.cs`, `CustomerBuybackService.cs`: không có hàm reverse/refund nào.
@@ -379,7 +384,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Không có thông báo nào cho khách (sắp đến hạn trả, quá hạn, hoàn tất quyết toán), dù cấu hình đã có `TemplateOverdue` (`app/backend/src/Dto/Settings/SystemSettingsDto.cs`).
 - **Cần thêm:** Zalo client thật (INTEGRATION-002), background worker xử lý outbox (retry, ghi lỗi), sự kiện thông báo cho phiếu thuê.
 
-### 🟠 A5. Không có danh sách hóa đơn bán
+### 🟠 A5. Không có danh sách hóa đơn bán — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Bổ sung `GET /api/sales` (`SaleService.GetSalesAsync`, lọc theo từ khóa `InvoiceNo`/khách/SĐT/`CopyBarcode`, trạng thái, khách hàng, thu ngân, khoảng thời gian, phân trang server) và `GET /api/payments` (`PaymentService.GetPaymentsAsync`, lọc và phân trang server). Bổ sung drawer **Tra cứu hóa đơn bán** (`PosSalesHistoryDrawer.tsx`) trên `PosWorkspacePage.tsx` cho phép tìm kiếm, phân trang, xem chi tiết hóa đơn và gửi yêu cầu đảo hóa đơn trực tiếp.
 
 - `app/backend/src/Controllers/SalesController.cs`: chỉ có `GET /api/sales/{id}`, **không có `GET /api/sales`** (danh sách, lọc theo ngày/nhân viên/khách/trạng thái).
 - Hệ quả: không có màn hình tra cứu hóa đơn, in lại hóa đơn, tìm hóa đơn để yêu cầu đảo (A1). Hiện chỉ xem được qua lịch sử của từng khách.
@@ -592,7 +599,7 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
 - [X] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
 - [X] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
 - [x] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua (đã tạo migration `AddStockOutInventoryCountApprovalAndBuybackColumns`, giữ nguyên migration cũ để bảo toàn tương thích `HrmWaveA/BContractTests`).
-- [ ] **A1, A5** — Thêm danh sách hóa đơn bán và luồng đảo giao dịch thật (bán, thu mua, thanh toán) qua hàng chờ P1.
+- [x] **A1, A5** — Thêm danh sách hóa đơn bán và luồng đảo giao dịch thật (bán, thu mua, thanh toán) qua hàng chờ P1.
 - [ ] **O5, O6, U3, U5 (+ P6)** — Chuyển các trang danh sách sang `DataTable` có phân trang, bỏ KPI khỏi trang danh sách, đổi tên trang.
 - [ ] **A4, A7** — Zalo client thật, worker cho outbox, thông báo nội bộ và nhật ký gửi.
 - [ ] **A6** — Bổ sung các báo cáo REPORT-001..004.

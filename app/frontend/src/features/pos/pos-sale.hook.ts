@@ -7,19 +7,46 @@ import {
   completeSale,
   createSale,
   getSaleById,
+  listSales,
   quoteSale,
   removeSaleLine,
+  requestSaleReversal,
   updateSaleCustomer,
   type CompleteSalePayload,
   type CreateSalePayload,
   type QuoteSalePayload,
+  type RequestSaleReversalPayload,
   type SaleInvoiceDetail,
+  type SaleInvoiceListQuery,
 } from './pos-sale.service'
 
 export const posSaleKeys = {
   all: ['pos-sales'] as const,
+  list: (query: SaleInvoiceListQuery) => ['pos-sales', 'list', query] as const,
   detail: (id: string) => ['pos-sales', 'detail', id] as const,
   customers: (search: string) => ['pos-sales', 'customers', search] as const,
+}
+
+export function useSalesListQuery(query: SaleInvoiceListQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: posSaleKeys.list(query),
+    queryFn: () => listSales(query),
+    enabled,
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useRequestSaleReversalMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: RequestSaleReversalPayload }) =>
+      requestSaleReversal(id, payload),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: posSaleKeys.all })
+      void queryClient.invalidateQueries({ queryKey: posSaleKeys.detail(variables.id) })
+      void queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
 }
 
 export function useSaleDetailQuery(invoiceId: string | null) {

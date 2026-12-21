@@ -41,6 +41,27 @@ public record SalePaymentSummaryResponse(
     DateTime CreatedAt,
     DateTime? PaidAt);
 
+public record SaleInvoiceSummaryResponse(
+    Guid Id,
+    string? InvoiceNo,
+    SaleInvoiceStatus Status,
+    Guid CashSessionId,
+    Guid? CustomerId,
+    string? CustomerName,
+    string? CustomerPhone,
+    bool IsWalkIn,
+    long Subtotal,
+    long DiscountTotal,
+    long TotalPayable,
+    int LineCount,
+    PaymentMethod? PrimaryPaymentMethod,
+    Guid CreatedBy,
+    string? CreatedByName,
+    DateTime CreatedAt,
+    DateTime? PaidAt,
+    bool IsWithinReversalWindow,
+    bool HasReversedLines);
+
 public record SaleInvoiceDetailResponse(
     Guid Id,
     string? InvoiceNo,

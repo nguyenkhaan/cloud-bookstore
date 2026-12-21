@@ -16,6 +16,7 @@ import { PosRentalPanel } from '../components/PosRentalPanel'
 import { PosRenewalPanel } from '../components/PosRenewalPanel'
 import { PosReturnPanel } from '../components/PosReturnPanel'
 import { PosSalePanel } from '../components/PosSalePanel'
+import { PosSalesHistoryDrawer } from '../components/PosSalesHistoryDrawer'
 import { PaymentReconciliationDrawer } from '../components/PaymentReconciliationDrawer'
 import { usePaymentReconciliationsQuery } from '../pos-payment.hook'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
@@ -41,6 +42,7 @@ export default function PosWorkspacePage() {
   const [selectedTab, setSelectedTab] = useState<PosTab>(firstVisibleTab)
   const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
   const [saleResetKey, setSaleResetKey] = useState(0)
+  const [isSalesHistoryOpen, setIsSalesHistoryOpen] = useState(false)
   const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
   const canReconcile = role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations')
   const reconciliationQueue = usePaymentReconciliationsQuery(canReconcile)
@@ -60,7 +62,7 @@ export default function PosWorkspacePage() {
 
   return (
     <AppLayout
-      breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Quầy giao dịch', to: posPaths.root }]}
+      breadcrumbs={[ { label: 'Quầy giao dịch', to: posPaths.root }]}
       currentPath="pos"
       onNavigate={(item) => { const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
@@ -74,6 +76,16 @@ export default function PosWorkspacePage() {
             <a target="_blank" href={posPaths.customerDisplay}>
               <Button type="button" size="sm" variant="secondary" icon={<ExternalLink aria-hidden="true" className="size-3.5" />}>Màn hình chuyển khoản</Button>
             </a>
+          )}
+          {canStartSale && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setIsSalesHistoryOpen(true)}
+            >
+              Hóa đơn bán
+            </Button>
           )}
           {canStartSale && (
             <Button
@@ -118,6 +130,7 @@ export default function PosWorkspacePage() {
         {activeTab === 'return' && <PosReturnPanel />}
         {activeTab === 'buyback' && <PosBuybackPanel />}
       </div>
+      <PosSalesHistoryDrawer open={canStartSale && isSalesHistoryOpen} onClose={() => setIsSalesHistoryOpen(false)} />
       <PaymentReconciliationDrawer open={canReconcile && isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
     </AppLayout>
   )

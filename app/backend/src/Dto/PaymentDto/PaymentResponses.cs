@@ -32,3 +32,24 @@ public sealed record PaymentReconciliationItemResponse(Guid EventId, string Prov
 
 public sealed record PaymentReconciliationPageResponse(IReadOnlyList<PaymentReconciliationItemResponse> Items,
     int Page, int PageSize, int TotalCount, int PendingCount);
+
+public sealed record PaymentSummaryResponse(
+    Guid Id,
+    string PaymentNo,
+    PaymentDirection Direction,
+    PaymentType PaymentType,
+    PaymentMethod Method,
+    PaymentStatus Status,
+    long Amount,
+    Guid? CashSessionId,
+    Guid? SaleInvoiceId,
+    Guid? RentalSlipId,
+    Guid? ReturnId,
+    Guid? StockReceiptId,
+    Guid? WorkRecordId,
+    string? BankReference,
+    Guid CreatedBy,
+    string? CreatedByName,
+    DateTime CreatedAt,
+    DateTime? PaidAt,
+    bool IsReversed);

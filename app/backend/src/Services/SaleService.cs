@@ -1,5 +1,6 @@
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
+using backend.src.Dto.Common;
 using backend.src.Dto.SaleDto;
 using backend.src.Exceptions;
 using backend.src.Helpers;
@@ -19,11 +20,363 @@ public class SaleService(
     SystemSettingsService? settings = null,
     IPayOsClient? payOsClient = null)
 {
+    public const string SaleReversalSourceEntityType = "SaleInvoice";
+    public const string SaleReversalRequestType = "HỦY_HÓA_ĐƠN_BÁN";
+    public static readonly TimeSpan ReversalWindow = TimeSpan.FromHours(24);
+
     private sealed record QuoteCopyInfo(
         string CopyBarcode,
         string TitleName,
         string? VolumeLabel,
         long? SellingPrice);
+
+    public async Task<PagedResult<SaleInvoiceSummaryResponse>> GetSalesAsync(
+        SaleQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var baseQuery = dbContext.SaleInvoices.AsNoTracking();
+
+        if (query.Status.HasValue)
+        {
+            baseQuery = baseQuery.Where(s => s.Status == query.Status.Value);
+        }
+
+        if (query.CustomerId.HasValue)
+        {
+            baseQuery = baseQuery.Where(s => s.CustomerId == query.CustomerId.Value);
+        }
+
+        if (query.CreatedBy.HasValue)
+        {
+            baseQuery = baseQuery.Where(s => s.CreatedBy == query.CreatedBy.Value);
+        }
+
+        if (query.FromUtc.HasValue)
+        {
+            baseQuery = baseQuery.Where(s => s.CreatedAt >= query.FromUtc.Value);
+        }
+
+        if (query.ToUtc.HasValue)
+        {
+            baseQuery = baseQuery.Where(s => s.CreatedAt <= query.ToUtc.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLower();
+            var matchingCustomerIds = await dbContext.Customers.AsNoTracking()
+                .Where(c => c.FullName.ToLower().Contains(term) || c.Phone.Contains(term))
+                .Select(c => c.Id)
+                .ToListAsync(cancellationToken);
+
+            var matchingInvoiceIds = await (
+                from l in dbContext.SaleInvoiceLines.AsNoTracking()
+                join c in dbContext.BookCopies.AsNoTracking() on l.CopyId equals c.Id
+                where c.CopyBarcode.ToLower().Contains(term)
+                select l.InvoiceId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            baseQuery = baseQuery.Where(s =>
+                (s.InvoiceNo != null && s.InvoiceNo.ToLower().Contains(term)) ||
+                (s.CustomerId.HasValue && matchingCustomerIds.Contains(s.CustomerId.Value)) ||
+                matchingInvoiceIds.Contains(s.Id));
+        }
+
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
+        var invoices = await baseQuery
+            .OrderByDescending(s => s.CreatedAt)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+
+        if (invoices.Count == 0)
+        {
+            return new PagedResult<SaleInvoiceSummaryResponse>([], totalCount, query.Page, query.PageSize);
+        }
+
+        var invoiceIds = invoices.Select(i => i.Id).ToList();
+        var customerIds = invoices.Where(i => i.CustomerId.HasValue).Select(i => i.CustomerId!.Value).Distinct().ToList();
+        var creatorIds = invoices.Select(i => i.CreatedBy).Distinct().ToList();
+
+        var customers = customerIds.Count == 0
+            ? new Dictionary<Guid, (string FullName, string Phone)>()
+            : await dbContext.Customers.AsNoTracking()
+                .Where(c => customerIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => (c.FullName, c.Phone), cancellationToken);
+
+        var creators = creatorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await dbContext.Employees.AsNoTracking()
+                .Where(e => creatorIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
+
+        var lineStats = await dbContext.SaleInvoiceLines.AsNoTracking()
+            .Where(l => invoiceIds.Contains(l.InvoiceId))
+            .GroupBy(l => l.InvoiceId)
+            .Select(g => new
+            {
+                InvoiceId = g.Key,
+                Count = g.Count(),
+                HasReversed = g.Any(l => l.Status == SaleInvoiceLineStatus.REVERSED)
+            })
+            .ToDictionaryAsync(x => x.InvoiceId, cancellationToken);
+
+        var payments = await dbContext.Payments.AsNoTracking()
+            .Where(p => p.SaleInvoiceId.HasValue && invoiceIds.Contains(p.SaleInvoiceId.Value) && p.Direction == PaymentDirection.IN && p.Status == PaymentStatus.SUCCEEDED)
+            .OrderByDescending(p => p.PaidAt ?? p.CreatedAt)
+            .Select(p => new { InvoiceId = p.SaleInvoiceId!.Value, p.Method })
+            .ToListAsync(cancellationToken);
+        var paymentByInvoice = payments
+            .GroupBy(p => p.InvoiceId)
+            .ToDictionary(g => g.Key, g => (PaymentMethod?)g.First().Method);
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var items = invoices.Select(inv =>
+        {
+            (string FullName, string Phone) cust = default;
+            var hasCust = inv.CustomerId.HasValue && customers.TryGetValue(inv.CustomerId.Value, out cust);
+            lineStats.TryGetValue(inv.Id, out var ls);
+            var hasReversed = ls?.HasReversed ?? false;
+            var withinWindow = inv.Status == SaleInvoiceStatus.PAID &&
+                               inv.PaidAt.HasValue &&
+                               !hasReversed &&
+                               (now - inv.PaidAt.Value) <= ReversalWindow;
+
+            return new SaleInvoiceSummaryResponse(
+                inv.Id,
+                inv.InvoiceNo,
+                inv.Status,
+                inv.CashSessionId,
+                inv.CustomerId,
+                hasCust ? cust.FullName : null,
+                hasCust ? cust.Phone : null,
+                !inv.CustomerId.HasValue,
+                inv.Subtotal,
+                inv.DiscountTotal,
+                inv.TotalPayable,
+                ls?.Count ?? 0,
+                paymentByInvoice.GetValueOrDefault(inv.Id),
+                inv.CreatedBy,
+                creators.GetValueOrDefault(inv.CreatedBy),
+                inv.CreatedAt,
+                inv.PaidAt,
+                withinWindow,
+                hasReversed);
+        }).ToList();
+
+        return new PagedResult<SaleInvoiceSummaryResponse>(items, totalCount, query.Page, query.PageSize);
+    }
+
+    public async Task<ApprovalRequestModel> RequestReversalAsync(
+        Guid invoiceId,
+        RequestSaleReversalRequest request,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new BadRequestException("Bắt buộc phải nhập lý do yêu cầu đảo hóa đơn bán.");
+        }
+
+        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
+        var invoice = await dbContext.SaleInvoices.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.Id == invoiceId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán với ID '{invoiceId}'.");
+
+        if (invoice.Status != SaleInvoiceStatus.PAID || !invoice.PaidAt.HasValue)
+        {
+            throw new ConflictException("Chỉ có thể yêu cầu đảo hóa đơn bán đã hoàn tất thanh toán (PAID).");
+        }
+
+        if ((now - invoice.PaidAt.Value) > ReversalWindow)
+        {
+            throw new ConflictException("Quá thời hạn 24 giờ kể từ lúc thanh toán nên không thể yêu cầu đảo hóa đơn bán (BR-SALE-005).");
+        }
+
+        var lines = await dbContext.SaleInvoiceLines.AsNoTracking()
+            .Where(l => l.InvoiceId == invoiceId)
+            .ToListAsync(cancellationToken);
+
+        if (lines.Count == 0 || lines.All(l => l.Status == SaleInvoiceLineStatus.REVERSED))
+        {
+            throw new ConflictException("Hóa đơn này đã được đảo trước đó.");
+        }
+
+        var existingPending = await dbContext.ApprovalRequests.AsNoTracking()
+            .AnyAsync(a =>
+                a.SourceEntityType == SaleReversalSourceEntityType &&
+                a.SourceEntityId == invoiceId &&
+                a.Status == ApprovalStatus.PENDING_APPROVAL, cancellationToken);
+
+        if (existingPending)
+        {
+            throw new ConflictException("Hóa đơn bán này đã có yêu cầu đảo đang chờ Admin phê duyệt.");
+        }
+
+        var refCode = invoice.InvoiceNo ?? invoice.Id.ToString("N")[..8].ToUpperInvariant();
+        var approval = new ApprovalRequestModel
+        {
+            Id = Guid.NewGuid(),
+            RequestType = SaleReversalRequestType,
+            SourceEntityType = SaleReversalSourceEntityType,
+            SourceEntityId = invoice.Id,
+            ReferenceCode = refCode,
+            TitleName = $"Đảo hóa đơn bán {refCode} ({lines.Count} bản)",
+            Amount = invoice.TotalPayable,
+            Reason = request.Reason.Trim(),
+            Details = $"RefundMethod:{request.RefundMethod}",
+            Status = ApprovalStatus.PENDING_APPROVAL,
+            RequestedBy = actorId,
+            RequestedAt = now
+        };
+
+        dbContext.ApprovalRequests.Add(approval);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await auditLogService.CreateAuditLogEntryAsync(
+            new CreateAuditLogEntry(
+                "REVERSAL_CREATED",
+                "DISPOSAL_REVERSAL_APPROVAL",
+                approval.Id,
+                null,
+                new { approval.RequestType, approval.ReferenceCode, approval.Amount, RefundMethod = request.RefundMethod.ToString() },
+                approval.Reason,
+                effectiveAuditCtx),
+            cancellationToken);
+
+        return approval;
+    }
+
+    public async Task<SaleInvoiceDetailResponse> ExecuteReversalAsync(
+        Guid invoiceId,
+        PaymentMethod refundMethod,
+        Guid adminActorId,
+        string? reason,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
+        var invoice = await dbContext.SaleInvoices
+            .FirstOrDefaultAsync(i => i.Id == invoiceId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán với ID '{invoiceId}'.");
+
+        if (invoice.Status != SaleInvoiceStatus.PAID)
+        {
+            throw new ConflictException($"Hóa đơn '{invoice.InvoiceNo}' không ở trạng thái PAID nên không thể đảo.");
+        }
+
+        var lines = await dbContext.SaleInvoiceLines
+            .Where(l => l.InvoiceId == invoiceId)
+            .ToListAsync(cancellationToken);
+
+        var activeLines = lines.Where(l => l.Status == SaleInvoiceLineStatus.ACTIVE).ToList();
+        if (activeLines.Count == 0)
+        {
+            throw new ConflictException($"Hóa đơn '{invoice.InvoiceNo}' đã được đảo toàn bộ trước đó.");
+        }
+
+        var copyIds = activeLines.Select(l => l.CopyId).ToList();
+        var copies = await dbContext.BookCopies
+            .Where(c => copyIds.Contains(c.Id))
+            .ToListAsync(cancellationToken);
+
+        CashSessionModel? openCashSession = null;
+        if (refundMethod == PaymentMethod.CASH)
+        {
+            var latestOpen = await dbContext.CashSessions.AsNoTracking()
+                .Where(s => s.Status == CashSessionStatus.OPEN)
+                .OrderByDescending(s => s.OpenedAt)
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new ConflictException("Cần có ca két tiền mặt đang mở để hoàn tiền mặt khi đảo hóa đơn.");
+
+            openCashSession = await CashSessionBalanceHelper.LockAsync(dbContext, latestOpen.Id, cancellationToken);
+            if (openCashSession?.Status != CashSessionStatus.OPEN)
+            {
+                throw new ConflictException("Ca két tiền mặt không còn mở.");
+            }
+
+            var balance = await CashSessionBalanceHelper.CalculateAsync(dbContext, openCashSession, cancellationToken);
+            CashSessionBalanceHelper.EnsureSufficientBalance(balance.TheoreticalBalance, invoice.TotalPayable);
+        }
+
+        foreach (var line in activeLines)
+        {
+            line.Status = SaleInvoiceLineStatus.REVERSED;
+        }
+
+        var restoredBarcodes = new List<string>(copies.Count);
+        foreach (var copy in copies)
+        {
+            if (copy.Status == BookCopyStatus.SOLD)
+            {
+                copy.Status = BookCopyStatus.AVAILABLE;
+                restoredBarcodes.Add(copy.CopyBarcode);
+            }
+        }
+
+        var paymentCount = await dbContext.Payments.CountAsync(cancellationToken);
+        var paymentNo = $"PAY-REV-{(paymentCount + 1):D5}";
+        var reversalPayment = new PaymentModel
+        {
+            Id = Guid.NewGuid(),
+            PaymentNo = paymentNo[..Math.Min(20, paymentNo.Length)],
+            IdempotencyKey = $"sale-reversal-{invoice.Id:N}",
+            Direction = PaymentDirection.OUT,
+            PaymentType = PaymentType.SALE,
+            Method = refundMethod,
+            Amount = invoice.TotalPayable,
+            Status = PaymentStatus.SUCCEEDED,
+            CashSessionId = refundMethod == PaymentMethod.CASH ? openCashSession?.Id : null,
+            SaleInvoiceId = invoice.Id,
+            CreatedBy = adminActorId,
+            CreatedAt = now,
+            PaidAt = now
+        };
+        dbContext.Payments.Add(reversalPayment);
+
+        MembershipTierName? newTierName = null;
+        if (invoice.CustomerId.HasValue)
+        {
+            var customer = await dbContext.Customers.FirstOrDefaultAsync(c => c.Id == invoice.CustomerId.Value, cancellationToken);
+            if (customer is not null)
+            {
+                customer.EligibleSpend = Math.Max(0L, customer.EligibleSpend - invoice.TotalPayable);
+                var resolved = await membershipService.RecalculateCustomerTierAsync(customer.Id, saveChanges: false, cancellationToken);
+                newTierName = resolved.Name;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await auditLogService.CreateAuditLogEntryAsync(
+            new CreateAuditLogEntry(
+                "SALE_REVERSED",
+                SaleInvoiceHelper.AuditEntityType,
+                invoice.Id,
+                new { invoice.InvoiceNo, Status = invoice.Status.ToString(), invoice.TotalPayable },
+                new
+                {
+                    invoice.InvoiceNo,
+                    ReversalPaymentNo = reversalPayment.PaymentNo,
+                    RefundMethod = refundMethod.ToString(),
+                    RefundAmount = invoice.TotalPayable,
+                    RestoredBarcodes = restoredBarcodes,
+                    CustomerNewTier = newTierName?.ToString()
+                },
+                string.IsNullOrWhiteSpace(reason) ? $"Đảo hóa đơn bán {invoice.InvoiceNo}" : reason.Trim(),
+                new AuditLogContext(adminActorId, auditContext.IpAddress)),
+            cancellationToken);
+
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+
+        return await SaleInvoiceHelper.BuildDetailResponseAsync(dbContext, invoice.Id, now, cancellationToken);
+    }
 
     public async Task<SaleInvoiceDetailResponse> GetSaleByIdAsync(
         Guid id,

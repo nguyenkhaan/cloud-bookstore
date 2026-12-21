@@ -279,4 +279,194 @@ public class CustomerBuybackService(
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return await CustomerBuybackHelper.BuildDetailResponseAsync(dbContext, receipt, cancellationToken);
     }
+
+    public const string BuybackReversalSourceEntityType = "StockReceipt";
+    public const string BuybackReversalRequestType = "ĐẢO_THU_MUA";
+
+    public async Task<ApprovalRequestModel> RequestReversalAsync(
+        Guid buybackId,
+        RequestBuybackReversalRequest request,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new BadRequestException("Bắt buộc phải nhập lý do yêu cầu đảo phiếu thu mua.");
+        }
+
+        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
+
+        var receipt = await dbContext.StockReceipts.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == buybackId && r.SourceType == StockReceiptSourceType.CUSTOMER_BUYBACK, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thu mua sách cũ với ID '{buybackId}'.");
+
+        if (receipt.Status != ApprovalStatus.COMPLETED)
+        {
+            throw new ConflictException($"Chỉ có thể yêu cầu đảo phiếu thu mua đã hoàn tất chi tiền (trạng thái hiện tại: {receipt.Status}).");
+        }
+
+        var lineIds = await dbContext.StockReceiptLines.AsNoTracking()
+            .Where(l => l.ReceiptId == buybackId)
+            .Select(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        var copies = lineIds.Count == 0
+            ? []
+            : await dbContext.BookCopies.AsNoTracking()
+                .Where(c => lineIds.Contains(c.ReceiptLineId))
+                .ToListAsync(cancellationToken);
+
+        var blockedCopy = copies.FirstOrDefault(c => c.Status is BookCopyStatus.SOLD or BookCopyStatus.RENTED);
+        if (blockedCopy is not null)
+        {
+            throw new ConflictException(
+                $"Không thể đảo phiếu thu mua '{receipt.Code}' vì bản sách '{blockedCopy.CopyBarcode}' đang ở trạng thái {blockedCopy.Status}.");
+        }
+
+        var hasPending = await dbContext.ApprovalRequests.AsNoTracking()
+            .AnyAsync(a =>
+                a.SourceEntityType == BuybackReversalSourceEntityType &&
+                a.SourceEntityId == buybackId &&
+                a.Status == ApprovalStatus.PENDING_APPROVAL, cancellationToken);
+
+        if (hasPending)
+        {
+            throw new ConflictException($"Phiếu thu mua '{receipt.Code}' đã có yêu cầu đảo đang chờ Admin phê duyệt.");
+        }
+
+        var now = DateTime.UtcNow;
+        var approval = new ApprovalRequestModel
+        {
+            Id = Guid.NewGuid(),
+            RequestType = BuybackReversalRequestType,
+            SourceEntityType = BuybackReversalSourceEntityType,
+            SourceEntityId = receipt.Id,
+            ReferenceCode = receipt.Code,
+            TitleName = $"Đảo phiếu thu mua {receipt.Code} ({copies.Count} bản)",
+            Amount = receipt.TotalAmount,
+            Reason = request.Reason.Trim(),
+            Status = ApprovalStatus.PENDING_APPROVAL,
+            RequestedBy = actorId,
+            RequestedAt = now
+        };
+
+        dbContext.ApprovalRequests.Add(approval);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await auditLogService.CreateAuditLogEntryAsync(
+            new CreateAuditLogEntry(
+                "REVERSAL_CREATED",
+                "DISPOSAL_REVERSAL_APPROVAL",
+                approval.Id,
+                null,
+                new { approval.RequestType, approval.ReferenceCode, approval.Amount },
+                approval.Reason,
+                effectiveAuditCtx),
+            cancellationToken);
+
+        return approval;
+    }
+
+    public async Task<CustomerBuybackDetailResponse> ExecuteReversalAsync(
+        Guid buybackId,
+        Guid adminActorId,
+        string? reason,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var now = DateTime.UtcNow;
+
+        var receipt = await dbContext.StockReceipts
+            .FirstOrDefaultAsync(r => r.Id == buybackId && r.SourceType == StockReceiptSourceType.CUSTOMER_BUYBACK, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thu mua sách cũ với ID '{buybackId}'.");
+
+        if (receipt.Status != ApprovalStatus.COMPLETED)
+        {
+            throw new ConflictException($"Phiếu thu mua '{receipt.Code}' không ở trạng thái COMPLETED nên không thể đảo.");
+        }
+
+        var lineIds = await dbContext.StockReceiptLines.AsNoTracking()
+            .Where(l => l.ReceiptId == buybackId)
+            .Select(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        var copies = lineIds.Count == 0
+            ? []
+            : await dbContext.BookCopies
+                .Where(c => lineIds.Contains(c.ReceiptLineId))
+                .ToListAsync(cancellationToken);
+
+        var blockedCopy = copies.FirstOrDefault(c => c.Status is BookCopyStatus.SOLD or BookCopyStatus.RENTED);
+        if (blockedCopy is not null)
+        {
+            throw new ConflictException(
+                $"Không thể đảo phiếu thu mua '{receipt.Code}' vì bản sách '{blockedCopy.CopyBarcode}' đang ở trạng thái {blockedCopy.Status}.");
+        }
+
+        var originalPayment = await dbContext.Payments.AsNoTracking()
+            .Where(p => p.StockReceiptId == buybackId && p.Direction == PaymentDirection.OUT && p.Status == PaymentStatus.SUCCEEDED)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var refundMethod = originalPayment?.Method ?? PaymentMethod.CASH;
+        Guid? cashSessionId = null;
+        if (refundMethod == PaymentMethod.CASH)
+        {
+            var openSession = await dbContext.CashSessions.AsNoTracking()
+                .Where(s => s.Status == CashSessionStatus.OPEN)
+                .OrderByDescending(s => s.OpenedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            cashSessionId = openSession?.Id;
+        }
+
+        foreach (var copy in copies)
+        {
+            copy.Status = BookCopyStatus.DISCONTINUED;
+        }
+
+        var paymentCount = await dbContext.Payments.CountAsync(cancellationToken);
+        var paymentNo = $"PAY-BREV-{(paymentCount + 1):D5}";
+        var reversalPayment = new PaymentModel
+        {
+            Id = Guid.NewGuid(),
+            PaymentNo = paymentNo[..Math.Min(20, paymentNo.Length)],
+            IdempotencyKey = $"buyback-reversal-{receipt.Id:N}",
+            Direction = PaymentDirection.IN,
+            PaymentType = PaymentType.BUYBACK,
+            Method = refundMethod,
+            Amount = receipt.TotalAmount,
+            Status = PaymentStatus.SUCCEEDED,
+            CashSessionId = cashSessionId,
+            StockReceiptId = receipt.Id,
+            CreatedBy = adminActorId,
+            CreatedAt = now,
+            PaidAt = now
+        };
+
+        receipt.Status = ApprovalStatus.CANCELLED;
+        dbContext.Payments.Add(reversalPayment);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await auditLogService.CreateAuditLogEntryAsync(
+            new CreateAuditLogEntry(
+                "BUYBACK_REVERSED",
+                CustomerBuybackHelper.ApprovalAuditEntityType,
+                receipt.Id,
+                new { receipt.Code, Status = ApprovalStatus.COMPLETED.ToString(), receipt.TotalAmount },
+                new
+                {
+                    receipt.Code,
+                    Status = receipt.Status.ToString(),
+                    ReversalPaymentNo = reversalPayment.PaymentNo,
+                    DiscontinuedBarcodes = copies.Select(c => c.CopyBarcode).ToList()
+                },
+                string.IsNullOrWhiteSpace(reason) ? $"Đảo phiếu thu mua {receipt.Code}" : reason.Trim(),
+                new AuditLogContext(adminActorId, auditContext.IpAddress)),
+            cancellationToken);
+
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return await CustomerBuybackHelper.BuildDetailResponseAsync(dbContext, receipt, cancellationToken);
+    }
 }

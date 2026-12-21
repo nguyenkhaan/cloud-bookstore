@@ -1,4 +1,6 @@
 using backend.src.Configurations;
+using backend.src.Dto.ApprovalDto;
+using backend.src.Dto.Common;
 using backend.src.Dto.PaymentDto;
 using backend.src.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -10,6 +12,14 @@ namespace backend.src.Controllers;
 [Route("api/payments")]
 public sealed class PaymentsController(PaymentService payments) : ControllerBase
 {
+    [HttpGet]
+    [Permission("ADMIN,CASHIER")]
+    [ProducesResponseType<PagedResult<PaymentSummaryResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<PaymentSummaryResponse>>> GetPayments(
+        [FromQuery] PaymentQuery query,
+        CancellationToken ct)
+        => Ok(await payments.GetPaymentsAsync(query, ct));
+
     [HttpPost]
     [Permission("ADMIN,CASHIER")]
     [ProducesResponseType<PaymentDetailResponse>(StatusCodes.Status201Created)]
@@ -24,6 +34,18 @@ public sealed class PaymentsController(PaymentService payments) : ControllerBase
     [Permission("ADMIN,CASHIER")]
     public async Task<ActionResult<PaymentDetailResponse>> GetPayment(Guid id, CancellationToken ct)
         => Ok(await payments.GetPaymentByIdAsync(id, ct));
+
+    [HttpPost("{id:guid}/reversal-requests")]
+    [Permission("ADMIN,CASHIER")]
+    [ProducesResponseType<DisposalReversalApprovalDetailResponse>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<DisposalReversalApprovalDetailResponse>> RequestReversal(
+        Guid id,
+        RequestPaymentReversalRequest request,
+        CancellationToken ct)
+    {
+        var result = await payments.RequestReversalAsync(id, request, ct);
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
 
     [HttpPost("{id:guid}/payos-link")]
     [Permission("ADMIN,CASHIER")]

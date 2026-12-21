@@ -13,7 +13,10 @@ namespace backend.src.Services.ApprovalServices;
 public class DisposalReversalApprovalService(
     AppDbContext dbContext,
     AuditLogService auditLogService,
-    StockOutService? stockOutService = null)
+    StockOutService? stockOutService = null,
+    SaleService? saleService = null,
+    CustomerBuybackService? customerBuybackService = null,
+    PaymentService? paymentService = null)
 {
     public const string AuditEntityType = "DISPOSAL_REVERSAL_APPROVAL";
 
@@ -184,6 +187,38 @@ public class DisposalReversalApprovalService(
             throw new ConflictException($"Yêu cầu '{req.ReferenceCode}' đã được xử lý trước đó ({req.Status}).");
         }
 
+        if (dto.Status == ApprovalStatus.APPROVED)
+        {
+            if (req.SourceEntityType == SaleService.SaleReversalSourceEntityType && saleService is not null)
+            {
+                var refundMethod = ParseRefundMethod(req.Details);
+                await saleService.ExecuteReversalAsync(
+                    req.SourceEntityId,
+                    refundMethod,
+                    actorId,
+                    dto.Reason ?? req.Reason,
+                    auditContext,
+                    cancellationToken);
+            }
+            else if (req.SourceEntityType == CustomerBuybackService.BuybackReversalSourceEntityType && customerBuybackService is not null)
+            {
+                await customerBuybackService.ExecuteReversalAsync(
+                    req.SourceEntityId,
+                    actorId,
+                    dto.Reason ?? req.Reason,
+                    auditContext,
+                    cancellationToken);
+            }
+            else if (req.SourceEntityType == PaymentService.PaymentReversalSourceEntityType && paymentService is not null)
+            {
+                await paymentService.ExecuteReversalAsync(
+                    req.SourceEntityId,
+                    actorId,
+                    dto.Reason ?? req.Reason,
+                    cancellationToken);
+            }
+        }
+
         var previousStatus = req.Status;
         var now = DateTime.UtcNow;
         req.Status = dto.Status;
@@ -249,5 +284,16 @@ public class DisposalReversalApprovalService(
         ), cancellationToken);
 
         return await GetByIdAsync(entryId, cancellationToken);
+    }
+
+    private static PaymentMethod ParseRefundMethod(string? details)
+    {
+        if (!string.IsNullOrWhiteSpace(details) &&
+            details.Contains("BANK_TRANSFER", StringComparison.OrdinalIgnoreCase))
+        {
+            return PaymentMethod.BANK_TRANSFER;
+        }
+
+        return PaymentMethod.CASH;
     }
 }

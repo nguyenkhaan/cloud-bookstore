@@ -90,6 +90,30 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
         return Ok(result);
     }
 
+    [HttpPost("{id:guid}/reversal-requests")]
+    [Permission(StaffRoles)]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RequestReversal(
+        [FromRoute] Guid id,
+        [FromBody] RequestBuybackReversalRequest request,
+        CancellationToken cancellationToken)
+    {
+        var approval = await buybackService.RequestReversalAsync(id, request, BuildAuditContext(), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            approval.Id,
+            approval.RequestType,
+            approval.ReferenceCode,
+            approval.Amount,
+            approval.Status,
+            approval.Reason,
+            approval.RequestedAt
+        });
+    }
+
     private Guid? GetActorId()
     {
         var actorClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);

@@ -105,3 +105,63 @@ export function completeSale(id: string, payload: CompleteSalePayload): Promise<
     privateClient.post<SaleInvoiceDetail>(`/sales/${encodeURIComponent(id)}/complete`, payload),
   )
 }
+
+export interface SaleInvoiceSummaryItem {
+  id: string
+  invoiceNo: string
+  status: SaleInvoiceStatus
+  customerId: string | null
+  customerName: string | null
+  customerPhone: string | null
+  lineCount: number
+  subtotal: number
+  discountTotal: number
+  totalPayable: number
+  createdBy: string
+  createdByName: string | null
+  createdAt: string
+  paidAt: string | null
+  hasReversedLines: boolean
+  isWithinReversalWindow: boolean
+}
+
+export interface SaleInvoiceListPage {
+  items: SaleInvoiceSummaryItem[]
+  page: number
+  pageSize: number
+  totalCount: number
+}
+
+export interface SaleInvoiceListQuery {
+  search?: string
+  status?: SaleInvoiceStatus
+  page?: number
+  pageSize?: number
+}
+
+export interface RequestSaleReversalPayload {
+  reason: string
+  refundMethod: 'CASH' | 'BANK_TRANSFER'
+}
+
+export function listSales(query: SaleInvoiceListQuery = {}): Promise<SaleInvoiceListPage> {
+  return requestData(() =>
+    privateClient.get<SaleInvoiceListPage>('/sales', {
+      params: {
+        search: query.search?.trim() || undefined,
+        status: query.status || undefined,
+        page: query.page ?? 1,
+        pageSize: query.pageSize ?? 20,
+      },
+    }),
+  )
+}
+
+export function requestSaleReversal(id: string, payload: RequestSaleReversalPayload): Promise<{ id: string; referenceCode: string; status: string }> {
+  return requestData(() =>
+    privateClient.post<{ id: string; referenceCode: string; status: string }>(
+      `/sales/${encodeURIComponent(id)}/reversal-requests`,
+      payload,
+    ),
+  )
+}
