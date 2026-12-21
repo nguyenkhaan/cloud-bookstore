@@ -111,21 +111,14 @@ public static class CustomerBuybackHelper
             throw new BadRequestException("Phiếu thu mua sách cũ phải có ít nhất 1 cuốn sách.");
         }
 
-        var editions = await (from e in dbContext.Editions.AsNoTracking()
-                              where e.IsActive
-                              join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
-                              select new { Edition = e, Title = t })
-            .ToListAsync(cancellationToken);
-
-        if (editions.Count == 0)
-        {
-            throw new BadRequestException("Hệ thống chưa có ấn bản sách hoạt động để liên kết thu mua.");
-        }
-
-        var result = new List<ResolvedBuybackLineInput>(lines.Count);
-
         foreach (var line in lines)
         {
+            if (!line.EditionId.HasValue || line.EditionId.Value == Guid.Empty)
+            {
+                throw new BadRequestException(
+                    "Mỗi dòng thu mua bắt buộc phải chọn một ấn bản hợp lệ (PDR-005 / BR-BUY-005).");
+            }
+
             if (line.AgreedBuyPrice <= 0)
             {
                 throw new BadRequestException("Giá mua thỏa thuận thực tế của mỗi cuốn phải lớn hơn 0.");
@@ -135,26 +128,28 @@ public static class CustomerBuybackHelper
             {
                 throw new BadRequestException("Số lượng mỗi dòng thu mua phải từ 1 đến 100 cuốn.");
             }
+        }
 
-            var matched = editions.FirstOrDefault(x => line.EditionId.HasValue && x.Edition.Id == line.EditionId.Value);
+        var requestedEditionIds = lines
+            .Select(l => l.EditionId!.Value)
+            .Distinct()
+            .ToList();
 
-            if (matched is null && !string.IsNullOrWhiteSpace(line.Isbn))
+        var editionsById = await (from e in dbContext.Editions.AsNoTracking()
+                                  where e.IsActive && requestedEditionIds.Contains(e.Id)
+                                  join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
+                                  select new { Edition = e, Title = t })
+            .ToDictionaryAsync(x => x.Edition.Id, cancellationToken);
+
+        var result = new List<ResolvedBuybackLineInput>(lines.Count);
+
+        foreach (var line in lines)
+        {
+            if (!editionsById.TryGetValue(line.EditionId!.Value, out var matched))
             {
-                var cleanIsbn = line.Isbn.Trim().Replace("-", "").Replace(" ", "");
-                matched = editions.FirstOrDefault(x =>
-                    x.Edition.Isbn != null &&
-                    x.Edition.Isbn.Replace("-", "").Replace(" ", "").Contains(cleanIsbn, StringComparison.OrdinalIgnoreCase));
+                throw new BadRequestException(
+                    $"Không tìm thấy ấn bản hoạt động với mã '{line.EditionId}'. Vui lòng chọn hoặc đăng ký ấn bản trước khi thu mua.");
             }
-
-            if (matched is null && !string.IsNullOrWhiteSpace(line.TitleName))
-            {
-                var q = line.TitleName.Trim().ToLowerInvariant();
-                matched = editions.FirstOrDefault(x =>
-                    x.Title.Name.ToLowerInvariant().Contains(q) ||
-                    q.Contains(x.Title.Name.ToLowerInvariant()));
-            }
-
-            matched ??= editions[0];
 
             var expectedSelling = line.ExpectedSellingPrice > 0
                 ? line.ExpectedSellingPrice

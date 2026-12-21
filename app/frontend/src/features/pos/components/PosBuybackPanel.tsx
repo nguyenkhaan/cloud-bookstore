@@ -94,7 +94,6 @@ export function PosBuybackPanel({
   const [lines, setLines] = useState<BuybackLineItem[]>([])
   const [payoutMethod, setPayoutMethod] = useState<BuybackPayoutMethod>('CASH')
   const [exceedReason, setExceedReason] = useState(EXCEED_REASON_OPTIONS[0].value)
-  const [managerPin, setManagerPin] = useState('')
   const [approvalStatus, setApprovalStatus] = useState<BuybackApprovalStage>('DRAFT')
   const [isBusy, setIsBusy] = useState(false)
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false)
@@ -143,7 +142,7 @@ export function PosBuybackPanel({
       const overLimit = price > SINGLE_ITEM_APPROVAL_LIMIT
       return {
         id: `quick-${startNumber + idx}-${vol}`,
-        editionId: editions[0]?.id ?? null,
+        editionId: null,
         titleName: `${quickPickerBatch.seriesName} - ${vol.replace('T.', 'Tập ')}`,
         grade: quickPickerBatch.grade,
         buyPrice: price,
@@ -247,7 +246,6 @@ export function PosBuybackPanel({
     setExternalLookupResult(null)
     setExternalSourceBadge(null)
     setCandidateToRegister(null)
-    setManagerPin('')
     setApprovalStatus('DRAFT')
     setLines([])
     notify.success('Đã tạo phiếu thu mua mới (trống). Hãy quét ISBN hoặc chọn sách để định giá.')
@@ -389,6 +387,10 @@ export function PosBuybackPanel({
   }
 
   const handleAddEvaluatedBook = () => {
+    if (!selectedEditionId) {
+      notify.error('Vui lòng chọn ấn bản hiện có hoặc đăng ký ấn bản mới trước khi thêm vào phiếu thu mua (PDR-005).')
+      return
+    }
     if (!currentTitle.trim()) {
       notify.error('Vui lòng quét ISBN hoặc nhập tên sách trước khi thêm.')
       return
@@ -401,7 +403,7 @@ export function PosBuybackPanel({
     const seq = seqRef.current++
     const newItem: BuybackLineItem = {
       id: `bb-${seq}`,
-      editionId: selectedEditionId || (editions[0]?.id ?? null),
+      editionId: selectedEditionId,
       isbn: isbnQuery.trim() || null,
       titleName: currentTitle.trim(),
       grade: selectedGrade,
@@ -443,6 +445,10 @@ export function PosBuybackPanel({
       notify.error('Phiếu thu mua cần ít nhất 1 cuốn sách.')
       return
     }
+    if (lines.some((l) => !l.editionId)) {
+      notify.error('Có dòng sách chưa gắn ấn bản hợp lệ. Vui lòng chọn hoặc đăng ký ấn bản trước khi gửi duyệt.')
+      return
+    }
 
     setIsBusy(true)
     try {
@@ -451,7 +457,6 @@ export function PosBuybackPanel({
         sellerPhone: sellerPhone.trim(),
         payoutMethod,
         exceedReason,
-        managerPin: managerPin.trim() || null,
         completeImmediately: false,
         lines: lines.map((l) => ({
           editionId: l.editionId,
@@ -490,6 +495,10 @@ export function PosBuybackPanel({
       notify.error('Phiếu thu mua cần ít nhất 1 cuốn sách.')
       return
     }
+    if (lines.some((l) => !l.editionId)) {
+      notify.error('Có dòng sách chưa gắn ấn bản hợp lệ. Vui lòng chọn hoặc đăng ký ấn bản trước khi chi tiền.')
+      return
+    }
     setIsConfirmDialogOpen(true)
   }
 
@@ -502,6 +511,10 @@ export function PosBuybackPanel({
       notify.error('Phiếu thu mua cần ít nhất 1 cuốn sách.')
       return
     }
+    if (lines.some((l) => !l.editionId)) {
+      notify.error('Có dòng sách chưa gắn ấn bản hợp lệ. Vui lòng chọn hoặc đăng ký ấn bản trước khi chi tiền.')
+      return
+    }
 
     setIsBusy(true)
     try {
@@ -509,7 +522,6 @@ export function PosBuybackPanel({
       if (activeBuybackId) {
         detail = await completeCustomerBuyback(activeBuybackId, {
           payoutMethod,
-          managerPin: managerPin.trim() || null,
           note: exceedReason,
         })
       } else {
@@ -518,7 +530,6 @@ export function PosBuybackPanel({
           sellerPhone: sellerPhone.trim(),
           payoutMethod,
           exceedReason,
-          managerPin: managerPin.trim() || null,
           completeImmediately: true,
           lines: lines.map((l) => ({
             editionId: l.editionId,
@@ -664,9 +675,7 @@ export function PosBuybackPanel({
           drawerAfter={summary.drawerAfter}
           exceedReason={exceedReason}
           isBusy={isBusy}
-          managerPin={managerPin}
           onChangeExceedReason={setExceedReason}
-          onChangeManagerPin={setManagerPin}
           onChangePayoutMethod={setPayoutMethod}
           onCompleteBuyback={handleOpenCompleteConfirm}
           onRequestApproval={() => void handleRequestApproval()}

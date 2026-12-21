@@ -59,8 +59,7 @@ public class CustomerBuybackService(
         var isTotalOverLimit = totalAmount > CustomerBuybackHelper.SlipTotalApprovalLimit;
         var needsApproval = hasOverLimitItem || isTotalOverLimit;
 
-        var pinApproved = !string.IsNullOrWhiteSpace(request.ManagerPin) && request.ManagerPin.Trim().Length >= 4;
-        var isApprovedNow = !needsApproval || isAdmin || pinApproved;
+        var isApprovedNow = !needsApproval || isAdmin;
 
         var now = DateTime.UtcNow;
         var receiptId = Guid.NewGuid();
@@ -129,7 +128,7 @@ public class CustomerBuybackService(
 
             return await CompleteBuybackAsync(
                 receipt.Id,
-                new CompleteCustomerBuybackRequest(request.PayoutMethod, request.ManagerPin, receipt.Note),
+                new CompleteCustomerBuybackRequest(request.PayoutMethod, receipt.Note),
                 isAdmin,
                 effectiveAuditCtx,
                 cancellationToken);
@@ -165,8 +164,7 @@ public class CustomerBuybackService(
             throw new ConflictException($"Phiếu thu mua '{receipt.Code}' đang ở trạng thái {receipt.Status}, không thể chi tiền.");
         }
 
-        var pinApproved = !string.IsNullOrWhiteSpace(request.ManagerPin) && request.ManagerPin.Trim().Length >= 4;
-        if (receipt.Status == ApprovalStatus.PENDING_APPROVAL && !isAdmin && !pinApproved)
+        if (receipt.Status == ApprovalStatus.PENDING_APPROVAL && !isAdmin)
         {
             throw new ConflictException(
                 "Phiếu thu mua có sách vượt hạn mức đang chờ Admin duyệt giá trước khi chi tiền.");

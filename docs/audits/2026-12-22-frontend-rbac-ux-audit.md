@@ -28,8 +28,8 @@
 | 🔴 | A2 | Phiếu xuất kho / yêu cầu xuất hủy lưu trong `AuditLogs` | |
 | 🔴 | A3 | Chưa có phiếu kiểm kê theo phạm vi, không khóa bản sách | |
 | 🔴 | A4 | Gửi Zalo giả, outbox không có worker | |
-| 🔴 | B1 | "PIN quản lý" thu mua: gõ 4 ký tự bất kỳ là vượt duyệt Admin | |
-| 🔴 | B2 | Thu mua không khớp ấn bản → tự gán vào ấn bản đầu tiên trong DB | |
+| 🔴 | B1 | "PIN quản lý" thu mua: gõ 4 ký tự bất kỳ là vượt duyệt Admin | ✅ Đã xử lý |
+| 🔴 | B2 | Thu mua không khớp ấn bản → tự gán vào ấn bản đầu tiên trong DB | ✅ Đã xử lý |
 | 🔴 | B3 | Backend tự đặt giá bán 50.000đ và giá thuê = giá bán/15 (trái PDR-010) | |
 | 🔴 | B4 | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá | |
 | 🔴 | U1 | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang | |
@@ -420,7 +420,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 
 Đối chiếu service backend với `BUSINESS_RULES.md`, `WORKFLOWS.md` và PDR. Phần thuê/gia hạn/trả và bán đúng quy tắc (xem "Các mục đã kiểm tra và không có lỗi"). Sai lệch tập trung ở **thu mua** và **định giá khi nhập kho**.
 
-### 🔴 B1. "PIN quản lý" thu mua chỉ kiểm tra độ dài — ai cũng vượt được duyệt Admin
+### 🔴 B1. "PIN quản lý" thu mua chỉ kiểm tra độ dài — ai cũng vượt được duyệt Admin — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Xóa `ManagerPin` khỏi `BuybackDtos`, `CustomerBuybackService`, `pos-buyback.api.ts`, `PosBuybackSummarySidebar.tsx`, `PosBuybackPanel.tsx`. Phiếu thu mua vượt hạn mức của nhân viên không phải Admin luôn vào `PENDING_APPROVAL` và chỉ chi tiền được sau khi Admin duyệt.
 
 - `app/backend/src/Services/CustomerBuybackService.cs:62-63` và `:168-169`:
   `pinApproved = !string.IsNullOrWhiteSpace(request.ManagerPin) && request.ManagerPin.Trim().Length >= 4`.
@@ -428,7 +430,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Trái BR-BUY-003 / RBAC-003 ("chỉ Admin được phê duyệt ngoại lệ nhạy cảm"). Đây vừa là lỗi nghiệp vụ, vừa là lỗ hổng bảo mật tài chính.
 - **Sửa:** bỏ `ManagerPin`; phiếu vượt hạn mức luôn vào hàng chờ duyệt (đã có `BuybackApprovalsController`). Xem đề xuất P1.
 
-### 🔴 B2. Thu mua không khớp được ấn bản → tự gán vào ấn bản đầu tiên trong DB
+### 🔴 B2. Thu mua không khớp được ấn bản → tự gán vào ấn bản đầu tiên trong DB — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** `CustomerBuybackHelper.ValidateAndResolveLinesAsync` bắt buộc `EditionId` hợp lệ và đang hoạt động (chỉ truy vấn đúng các `EditionId` được gửi lên, bỏ suy diễn ISBN/tên và bỏ `editions[0]`). `PosBuybackPanel.tsx` bắt buộc chọn/đăng ký ấn bản trước khi thêm dòng hoặc gửi/chi phiếu và bỏ fallback `editions[0]?.id`. Đã thêm test `CustomerBuybackServiceTests` và `pos-buyback-safety.test.mjs`.
 
 - `app/backend/src/Helpers/CustomerBuybackHelper.cs:157`: `matched ??= editions[0];`.
 - Nếu `EditionId` không khớp, ISBN không khớp và tên không khớp, cuốn sách thu mua được gắn vào **một ấn bản bất kỳ** (bản đầu tiên trả về từ DB). Bản sách vật lý và CopyBarcode sinh ra sẽ mang sai đầu sách, sai giá bìa.
@@ -560,7 +564,7 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
   - [x] **R3** — Backend: Admin luôn được phép trong `IsAllowedAsync` & không cho tắt `AdminAllowed`; UI: khoá cột Admin trong ma trận.
   - [ ] **R4** — Frontend: toàn bộ màn hình và nút lấy quyền từ API (`my-permissions`), bỏ bảng quyền tĩnh lệch backend.
   - [x] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
-- [ ] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
+- [x] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
 - [ ] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
 - [ ] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
 - [ ] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.

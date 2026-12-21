@@ -48,14 +48,12 @@ public record CreateCustomerBuybackRequest(
     string? SellerPhone,
     PaymentMethod PayoutMethod = PaymentMethod.CASH,
     string? ExceedReason = null,
-    string? ManagerPin = null,
     bool CompleteImmediately = false,
     IReadOnlyList<CreateCustomerBuybackLineRequest>? Lines = null
 );
 
 public record CompleteCustomerBuybackRequest(
     PaymentMethod PayoutMethod = PaymentMethod.CASH,
-    string? ManagerPin = null,
     string? Note = null
 );
 

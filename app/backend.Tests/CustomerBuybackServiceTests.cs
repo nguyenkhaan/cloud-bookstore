@@ -72,7 +72,6 @@ public class CustomerBuybackServiceTests
                 SellerName: "Lê Hoàng Nam",
                 SellerPhone: "0918567890",
                 ExceedReason: "Ấn bản giới hạn",
-                ManagerPin: null,
                 CompleteImmediately: false,
                 Lines:
                 [
@@ -91,24 +90,118 @@ public class CustomerBuybackServiceTests
         Assert.True(overLimitPending.NeedsApproval);
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, overLimitPending.Status);
 
+        // Non-admin cannot complete an unapproved over-limit buyback (no ManagerPin bypass)
         await Assert.ThrowsAsync<ConflictException>(() => service.CompleteBuybackAsync(
             overLimitPending.Id,
-            new CompleteCustomerBuybackRequest(PaymentMethod.CASH, ManagerPin: "1234"),
+            new CompleteCustomerBuybackRequest(PaymentMethod.CASH),
             isAdmin: false,
             auditCtx));
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, (await dbContext.StockReceipts.FindAsync(overLimitPending.Id))!.Status);
+
+        // Admin still blocked by insufficient cash drawer balance
+        await Assert.ThrowsAsync<ConflictException>(() => service.CompleteBuybackAsync(
+            overLimitPending.Id,
+            new CompleteCustomerBuybackRequest(PaymentMethod.CASH),
+            isAdmin: true,
+            auditCtx));
+        Assert.Equal(ApprovalStatus.PENDING_APPROVAL, (await dbContext.StockReceipts.FindAsync(overLimitPending.Id))!.Status);
+
         cashSession.OpeningBalance = 500_000;
         await dbContext.SaveChangesAsync();
 
+        // Admin completes after cash drawer has sufficient funds
         var completed = await service.CompleteBuybackAsync(
             overLimitPending.Id,
-            new CompleteCustomerBuybackRequest(PaymentMethod.CASH, ManagerPin: "1234"),
-            isAdmin: false,
+            new CompleteCustomerBuybackRequest(PaymentMethod.CASH),
+            isAdmin: true,
             auditCtx);
 
         Assert.Equal(ApprovalStatus.COMPLETED, completed.Status);
         Assert.Equal(1, completed.GeneratedCopyCount);
         Assert.Single(completed.Lines[0].Barcodes);
         Assert.NotNull(completed.PaymentNo);
+    }
+
+    [Fact]
+    public async Task CreateBuyback_RejectsMissingOrUnknownEditionId_WithoutFallingBackToFirstEdition()
+    {
+        await using var dbContext = CreateDbContext();
+        var roleId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var titleId = Guid.NewGuid();
+        var activeEditionId = Guid.NewGuid();
+        var inactiveEditionId = Guid.NewGuid();
+
+        dbContext.Roles.Add(new RoleModel { Id = roleId, RoleName = RoleName.CASHIER, IsActive = true });
+        dbContext.Employees.Add(new EmployeeModel
+        {
+            Id = employeeId,
+            Email = "cashier2@cloud.io",
+            FullName = "Cashier Test 2",
+            Password = "hash",
+            Phone = "0900000004",
+            RoleId = roleId,
+            Status = EmployeeStatus.ACTIVE
+        });
+        dbContext.Titles.Add(new TitleModel { Id = titleId, Name = "Conan - Tập 01", IsActive = true });
+        dbContext.Editions.AddRange(
+            new EditionModel
+            {
+                Id = activeEditionId,
+                TitleId = titleId,
+                Isbn = "9786042227211",
+                CoverPrice = 150000,
+                IsActive = true
+            },
+            new EditionModel
+            {
+                Id = inactiveEditionId,
+                TitleId = titleId,
+                Isbn = "9786042227299",
+                CoverPrice = 150000,
+                IsActive = false
+            });
+        await dbContext.SaveChangesAsync();
+
+        var service = new CustomerBuybackService(dbContext, new AuditLogService(dbContext));
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        // Null EditionId must fail even if ISBN & TitleName match an active edition
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateBuybackAsync(
+            new CreateCustomerBuybackRequest(
+                SellerName: "Nguyễn Văn A",
+                SellerPhone: "0912345678",
+                Lines: [new CreateCustomerBuybackLineRequest(null, "9786042227211", "Conan - Tập 01", ConditionGrade.B, 50000, 90000, 1)]),
+            isAdmin: false,
+            auditCtx));
+
+        // Guid.Empty EditionId must fail
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateBuybackAsync(
+            new CreateCustomerBuybackRequest(
+                SellerName: "Nguyễn Văn A",
+                SellerPhone: "0912345678",
+                Lines: [new CreateCustomerBuybackLineRequest(Guid.Empty, "9786042227211", "Conan - Tập 01", ConditionGrade.B, 50000, 90000, 1)]),
+            isAdmin: false,
+            auditCtx));
+
+        // Unknown EditionId must fail instead of falling back to editions[0]
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateBuybackAsync(
+            new CreateCustomerBuybackRequest(
+                SellerName: "Nguyễn Văn A",
+                SellerPhone: "0912345678",
+                Lines: [new CreateCustomerBuybackLineRequest(Guid.NewGuid(), "9786042227211", "Conan - Tập 01", ConditionGrade.B, 50000, 90000, 1)]),
+            isAdmin: false,
+            auditCtx));
+
+        // Inactive EditionId must fail
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateBuybackAsync(
+            new CreateCustomerBuybackRequest(
+                SellerName: "Nguyễn Văn A",
+                SellerPhone: "0912345678",
+                Lines: [new CreateCustomerBuybackLineRequest(inactiveEditionId, "9786042227299", "Conan - Tập 01", ConditionGrade.B, 50000, 90000, 1)]),
+            isAdmin: false,
+            auditCtx));
+
+        Assert.Empty(await dbContext.StockReceipts.ToListAsync());
     }
 }

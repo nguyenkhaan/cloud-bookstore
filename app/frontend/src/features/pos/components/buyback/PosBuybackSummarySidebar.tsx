@@ -12,9 +12,7 @@ type PosBuybackSummarySidebarProps = {
   drawerAfter: number
   exceedReason: string
   isBusy: boolean
-  managerPin: string
   onChangeExceedReason: (value: string) => void
-  onChangeManagerPin: (value: string) => void
   onChangePayoutMethod: (method: BuybackPayoutMethod) => void
   onCompleteBuyback: () => void
   onRequestApproval: () => void
@@ -29,9 +27,7 @@ export function PosBuybackSummarySidebar({
   drawerAfter,
   exceedReason,
   isBusy,
-  managerPin,
   onChangeExceedReason,
-  onChangeManagerPin,
   onChangePayoutMethod,
   onCompleteBuyback,
   onRequestApproval,
@@ -41,13 +37,12 @@ export function PosBuybackSummarySidebar({
   totalPayout,
 }: PosBuybackSummarySidebarProps) {
   const hasBooks = totalCopies > 0
-  const hasPin = managerPin.trim().length >= 4
   const canRequestApproval =
     hasBooks && requiresApproval && approvalStatus !== 'APPROVED' && approvalStatus !== 'COMPLETED'
   const canCompletePayout =
     hasBooks &&
     approvalStatus !== 'COMPLETED' &&
-    (!requiresApproval || approvalStatus === 'APPROVED' || hasPin)
+    (!requiresApproval || approvalStatus === 'APPROVED')
   return (
     <div className="space-y-6">
       <Card bodyClassName="space-y-4" padding="lg">
@@ -111,20 +106,6 @@ export function PosBuybackSummarySidebar({
           value={exceedReason}
         />
 
-        <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
-          <label className="block text-[11px] font-bold text-indigo-700" htmlFor="buyback-manager-pin">
-            Admin duyệt tại chỗ - PIN 4 số
-          </label>
-          <input
-            className="mt-1 w-full bg-transparent font-mono text-sm font-black tracking-widest text-indigo-950 outline-hidden"
-            id="buyback-manager-pin"
-            maxLength={6}
-            onChange={(e) => onChangeManagerPin(e.target.value)}
-            type="password"
-            value={managerPin}
-          />
-        </div>
-
         <div className="space-y-2.5 pt-1">
           <Button
             className="w-full justify-center"
@@ -158,7 +139,7 @@ export function PosBuybackSummarySidebar({
                 : !hasBooks
                   ? 'Quét ISBN hoặc chọn ấn bản để thêm sách vào danh sách thu mua.'
                   : requiresApproval
-                    ? 'Phiếu vượt hạn mức (> 200.000đ/cuốn hoặc tổng > 1.000.000đ). Cần gửi Admin duyệt giá hoặc nhập PIN 4 số trước khi chi tiền.'
+                    ? 'Phiếu vượt hạn mức (> 200.000đ/cuốn hoặc tổng > 1.000.000đ). Cần gửi Admin duyệt giá tại Trung tâm phê duyệt trước khi chi tiền.'
                     : 'Phiếu nằm trong hạn mức cho phép. Thu ngân có thể nhấn "Lập phiếu thu mua & Chi tiền" ngay.'}
           </span>
         </div>
