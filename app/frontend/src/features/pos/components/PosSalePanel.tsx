@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
-import { CheckCircle2, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
+import { CheckCircle2, Printer, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
 import { Badge, Button, Card, ConfirmationDialog, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import type { Customer } from '@/features/customers/customers.type'
@@ -16,7 +16,8 @@ import {
   useSaleDetailQuery,
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
-import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery } from '../pos-payment.hook'
+import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery, useSyncPayOsPaymentMutation } from '../pos-payment.hook'
+import { printSaleInvoice } from '../pos-print'
 import { getPayOsDisplay, parsePayOsReturnState } from '../pos-payment-display'
 import { publishDraftChange, publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
@@ -106,6 +107,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
   const completeSaleMutation = useCompleteSaleMutation()
   const createPaymentMutation = useCreatePaymentMutation()
   const createPayOsLinkMutation = useCreatePayOsLinkMutation()
+  const syncPayOsMutation = useSyncPayOsPaymentMutation()
   const paymentQuery = usePaymentDetailQuery(activePaymentId)
   const resumedPayment = returnedPaymentId && returnedPaymentId === activePaymentId
   const activeSaleId = resumedPayment ? paymentQuery.data?.saleInvoiceId ?? null : selectedSaleId
@@ -378,6 +380,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
       setStaleLinkNotice(null)
       setQuotePreview(null)
       notify.success(`Đã hoàn tất hóa đơn ${completed.invoiceNo ?? ''}.`)
+      printSaleInvoice(completed)
     } catch (error) {
       const message = toErrorMessage(error, 'Hoàn tất thanh toán thất bại.')
       setPanelError(message)
@@ -413,6 +416,23 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
       publishPaymentSelection(link.paymentId)
     } catch (error) {
       const message = toErrorMessage(error, 'Không thể tạo link PayOS.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
+  const handleSyncPayOs = async () => {
+    if (!activePaymentId) return
+    setPanelError(null)
+    try {
+      const updated = await syncPayOsMutation.mutateAsync(activePaymentId)
+      if (updated.status === 'SUCCEEDED') {
+        notify.success('PayOS đã xác nhận thanh toán thành công.')
+      } else {
+        notify.error('PayOS chưa ghi nhận thanh toán cho mã đơn này.')
+      }
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể kiểm tra trạng thái PayOS.')
       setPanelError(message)
       notify.error(message)
     }
@@ -518,14 +538,25 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
                 <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />
                 Hóa đơn {invoice.invoiceNo} đã thanh toán thành công · Bản sách đã chuyển SOLD.
               </span>
-              {invoice.customer && (
-                <Link
-                  to={`/customers/${invoice.customer.id}`}
-                  className="font-semibold text-emerald-900 underline"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => printSaleInvoice(invoice)}
+                  icon={<Printer aria-hidden="true" className="size-3.5" />}
                 >
-                  Xem hồ sơ khách ({formatVnd(invoice.customer.eligibleSpend)})
-                </Link>
-              )}
+                  In hóa đơn
+                </Button>
+                {invoice.customer && (
+                  <Link
+                    to={`/customers/${invoice.customer.id}`}
+                    className="font-semibold text-emerald-900 underline"
+                  >
+                    Xem hồ sơ khách ({formatVnd(invoice.customer.eligibleSpend)})
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 
@@ -625,7 +656,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
                     <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
                       {saleQuery.isFetching
                         ? 'Đang tải thông tin hóa đơn…'
-                        : 'Chưa có bản sách. Quét CopyBarcode để bắt đầu.'}
+                        : 'Chưa có bản sách.'}
                     </td>
                   </tr>
                 )}
@@ -780,6 +811,8 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
             onMethodChange={(method) => setPaymentMethod(method)}
             onComplete={() => void handleCompleteCashSale()}
             onCreatePayOsLink={(forceRegenerate) => void handleCreatePayOsLink(forceRegenerate)}
+            onSyncPayOsPayment={() => void handleSyncPayOs()}
+            isSyncingPayOs={syncPayOsMutation.isPending}
             returnState={returnedPaymentId === activePaymentId ? returnState : null}
             actionLabel="Thanh toán & In hóa đơn"
           />

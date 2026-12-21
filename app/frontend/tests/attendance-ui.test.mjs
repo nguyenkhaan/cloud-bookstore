@@ -43,7 +43,7 @@ test('attendance page presents the integrated Figma workspace', () => {
   assert.match(workspace, /disabled=\{!canCheckOut \|\| punch\.isPending/)
   assert.doesNotMatch(source, /attendanceRows|attendanceDemoPunchFor|Dữ liệu mẫu/)
   assert.match(page, /IntegratedAttendanceWorkspace/)
-  assert.match(page, /const isAdminView =\s*currentUser\.roleCode === 'ADMIN'/)
+  assert.match(page, /const isAdminView =\s*currentUser\??\.roleCode === 'ADMIN'/)
   assert.doesNotMatch(page, /AdminAttendanceSection|AttendanceCard|personalOnly/)
 })
 
@@ -51,6 +51,8 @@ test('attendance UI keeps incomplete punches explicit', () => {
   const source = featureFiles.map(readFeatureFile).join('\n')
   assert.match(source, /Không tự suy đoán|không suy đoán|Thiếu chấm công/)
   assert.match(source, /Lý do|reason|htmlFor|aria-label/)
-  assert.match(source, /disabled=\{true\}/)
+  assert.match(source, /useApprovePayrollMutation/)
+  assert.match(source, /useUnlockPayrollMutation/)
+  assert.match(source, /useCreateHrRequestMutation/)
   assert.doesNotMatch(source, /axios|createShift\(|@tanstack\/react-query|\bfetch\(/)
 })

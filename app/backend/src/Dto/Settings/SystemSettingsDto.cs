@@ -186,3 +186,14 @@ public sealed record UpdateBuybackPolicyRequest(
     IReadOnlyList<BuybackGradeRuleDto> Grades,
     string ChangeReason
 );
+
+public sealed record TestIsbnIntegrationRequest(string? Isbn = null);
+
+public sealed record TestSmtpIntegrationRequest(string? RecipientEmail = null);
+
+public sealed record IntegrationTestResultDto(
+    bool Success,
+    string Provider,
+    string Message,
+    long LatencyMs
+);

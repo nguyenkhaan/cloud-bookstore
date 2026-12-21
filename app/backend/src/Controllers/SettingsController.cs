@@ -1,11 +1,15 @@
 using backend.src.Configurations;
+using System.Diagnostics;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using backend.src.Data;
 using backend.src.Dto.Settings;
+using backend.src.Infrastructure;
 using backend.src.Models.Enums;
 using backend.src.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.src.Controllers;
 
@@ -179,6 +183,70 @@ public sealed class SettingsController(SystemSettingsService settingsService) : 
     {
         var result = await settingsService.UpdateIntegrationsAsync(request, CurrentActorId, cancellationToken);
         return Ok(result);
+    }
+
+    [HttpPost("integrations/test-isbn")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<IntegrationTestResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IntegrationTestResultDto>> TestIsbnIntegration(
+        [FromBody] TestIsbnIntegrationRequest? request,
+        [FromServices] BookMetadataLookupService metadataLookupService,
+        CancellationToken cancellationToken)
+    {
+        var sampleIsbn = string.IsNullOrWhiteSpace(request?.Isbn) ? "9780140449136" : request.Isbn.Trim();
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var lookup = await metadataLookupService.LookupByIsbnAsync(sampleIsbn, cancellationToken);
+            sw.Stop();
+            var matched = lookup.Candidates.FirstOrDefault();
+            var success = matched is not null;
+            var provider = lookup.Source?.ToString() ?? "Google Books / Open Library";
+            var message = success
+                ? $"Tra cứu ISBN {sampleIsbn} thành công qua {provider}: \"{matched!.Title}\"."
+                : lookup.WarningMessage ?? $"Không tìm thấy dữ liệu cho ISBN {sampleIsbn}.";
+            return Ok(new IntegrationTestResultDto(success, provider, message, sw.ElapsedMilliseconds));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            sw.Stop();
+            return Ok(new IntegrationTestResultDto(false, "Google Books / Open Library", $"Kiểm tra ISBN thất bại: {ex.Message}", sw.ElapsedMilliseconds));
+        }
+    }
+
+    [HttpPost("integrations/test-smtp")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<IntegrationTestResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IntegrationTestResultDto>> TestSmtpIntegration(
+        [FromBody] TestSmtpIntegrationRequest? request,
+        [FromServices] EmailService emailService,
+        [FromServices] AppDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var recipient = request?.RecipientEmail?.Trim();
+        if (string.IsNullOrWhiteSpace(recipient) && CurrentActorId is Guid actorId)
+        {
+            recipient = await dbContext.Employees.AsNoTracking()
+                .Where(e => e.Id == actorId)
+                .Select(e => e.Email)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (string.IsNullOrWhiteSpace(recipient))
+        {
+            return BadRequest(new { message = "Vui lòng cung cấp email người nhận để gửi email kiểm thử." });
+        }
+
+        var sw = Stopwatch.StartNew();
+        var sent = await emailService.SendTestEmailAsync(recipient, cancellationToken);
+        sw.Stop();
+        return Ok(new IntegrationTestResultDto(
+            sent,
+            "SMTP Mail Server",
+            sent
+                ? $"Đã gửi email kiểm thử thành công tới {recipient}."
+                : $"Không thể gửi email kiểm thử tới {recipient}. Vui lòng kiểm tra lại cấu hình SMTP/Mailpit.",
+            sw.ElapsedMilliseconds));
     }
     #endregion
 }

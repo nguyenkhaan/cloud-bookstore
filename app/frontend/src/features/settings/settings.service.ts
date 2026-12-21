@@ -104,3 +104,26 @@ export async function getMyPermissions(): Promise<string[]> {
 export async function getSettingsHistory(group: string): Promise<SettingsHistoryItem[]> {
   return requestData(() => privateClient.get<SettingsHistoryItem[]>(`/settings/history/${encodeURIComponent(group)}`))
 }
+
+export interface IntegrationTestResult {
+  success: boolean
+  provider: string
+  message: string
+  latencyMs: number
+}
+
+export async function testIsbnIntegration(isbn?: string): Promise<IntegrationTestResult> {
+  return requestData(() =>
+    privateClient.post<IntegrationTestResult>('/settings/integrations/test-isbn', {
+      isbn: isbn?.trim() || undefined,
+    }),
+  )
+}
+
+export async function testSmtpIntegration(recipientEmail?: string): Promise<IntegrationTestResult> {
+  return requestData(() =>
+    privateClient.post<IntegrationTestResult>('/settings/integrations/test-smtp', {
+      recipientEmail: recipientEmail?.trim() || undefined,
+    }),
+  )
+}

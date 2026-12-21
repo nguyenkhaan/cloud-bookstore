@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { cashSessionKeys } from './cash-session.hook'
-import { createPayment, createPayOsLink, getPayment, getPaymentReconciliations, resolvePaymentReconciliation } from './pos-payment.service'
+import { createPayment, createPayOsLink, getPayment, getPaymentReconciliations, resolvePaymentReconciliation, syncPayOsPayment } from './pos-payment.service'
 import type { CreatePayOsLinkPayload, PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
 
 export const paymentKeys = {
@@ -54,6 +54,23 @@ export function useCreatePayOsLinkMutation() {
       void client.invalidateQueries({ queryKey })
     },
     onError: (_error, { id }) => client.invalidateQueries({ queryKey: paymentKeys.detail(id) }),
+  })
+}
+
+export function useSyncPayOsPaymentMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => syncPayOsPayment(id),
+    onSuccess: (payment) => {
+      client.setQueryData(paymentKeys.detail(payment.id), payment)
+      void client.invalidateQueries({ queryKey: paymentKeys.detail(payment.id) })
+      if (payment.status === 'SUCCEEDED') {
+        void client.invalidateQueries({ queryKey: ['pos-sales'] })
+        void client.invalidateQueries({ queryKey: ['rentals'] })
+        void client.invalidateQueries({ queryKey: ['customers'] })
+        void client.invalidateQueries({ queryKey: ['book-copies'] })
+      }
+    },
   })
 }
 

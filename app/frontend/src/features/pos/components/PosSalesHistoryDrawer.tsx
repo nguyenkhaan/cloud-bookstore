@@ -2,6 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, SelectBox, TextField } from '@/components/common'
 import { useRequestSaleReversalMutation, useSaleDetailQuery, useSalesListQuery } from '../pos-sale.hook'
+import { printSaleInvoice } from '../pos-print'
 import type { SaleInvoiceStatus, SaleInvoiceSummaryItem } from '../pos-sale.service'
 
 const statusLabels: Record<SaleInvoiceStatus, string> = {
@@ -299,21 +300,35 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
                     {detailQuery.isPending && <p className="text-slate-500">Đang tải chi tiết…</p>}
                     {detailQuery.data && detailQuery.data.id === invoice.id && (
-                      <div className="space-y-1.5">
-                        {detailQuery.data.lines.map((line) => (
-                          <div key={line.id} className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-1 last:border-b-0 last:pb-0">
-                            <div>
-                              <span className="font-mono font-semibold text-slate-800">{line.copyBarcode}</span>
-                              <span className="ml-2 text-slate-700">{line.titleName}</span>
-                              {line.status === 'REVERSED' && (
-                                <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700">
-                                  Đã đảo
-                                </span>
-                              )}
+                      <div className="space-y-2">
+                        <div className="space-y-1.5">
+                          {detailQuery.data.lines.map((line) => (
+                            <div key={line.id} className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-1 last:border-b-0 last:pb-0">
+                              <div>
+                                <span className="font-mono font-semibold text-slate-800">{line.copyBarcode}</span>
+                                <span className="ml-2 text-slate-700">{line.titleName}</span>
+                                {line.status === 'REVERSED' && (
+                                  <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700">
+                                    Đã đảo
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-semibold text-slate-900">{formatVnd(line.finalPrice)}</span>
                             </div>
-                            <span className="font-semibold text-slate-900">{formatVnd(line.finalPrice)}</span>
+                          ))}
+                        </div>
+                        {detailQuery.data.status === 'PAID' && (
+                          <div className="flex justify-end pt-1">
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="secondary"
+                              onClick={() => printSaleInvoice(detailQuery.data!)}
+                            >
+                              In lại hóa đơn
+                            </Button>
                           </div>
-                        ))}
+                        )}
                       </div>
                     )}
                   </div>

@@ -6,6 +6,7 @@ import { StatCard } from '@/components/common/StatCard'
 import { notify } from '@/components/common/Toast'
 import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
+import { buildXlsxBytesFromSpec, triggerXlsxDownload } from '@/features/reports/reports.export'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { PayrollBatchPayoutModal } from '../components/PayrollBatchPayoutModal'
 import { PayrollBottomPanels } from '../components/PayrollBottomPanels'
@@ -116,29 +117,32 @@ export default function PayrollPage() {
     setSelectedIds([])
   }
 
-  const handleExportCsv = () => {
+  const handleExportXlsx = () => {
     if (!summary) return
-    const header = [
-      'Mã NV',
-      'Họ tên',
-      'Vai trò',
-      'Giờ chuẩn',
-      'Đơn giá',
-      'Lương công',
-      'Tiền OT',
-      'Thưởng',
-      'Phụ cấp',
-      'Khấu trừ',
-      'Trích nộp',
-      'Thực lĩnh',
-      'Chi trả',
-      'Gửi phiếu Zalo',
-    ].join(',')
-    const lines = summary.rows.map((r) =>
-      [
+    const bytes = buildXlsxBytesFromSpec({
+      sheetName: summary.payrollCode || 'BangLuong',
+      headers: [
+        'Mã NV',
+        'Họ tên',
+        'Vai trò',
+        'Giờ chuẩn',
+        'Đơn giá',
+        'Lương công',
+        'Tiền OT',
+        'Thưởng',
+        'Phụ cấp',
+        'Khấu trừ',
+        'Trích nộp',
+        'Thực lĩnh',
+        'Chi trả',
+        'Gửi phiếu Zalo',
+      ],
+      colWidths: [12, 24, 18, 12, 14, 16, 14, 14, 14, 14, 14, 16, 18, 16],
+      currencyColIndices: [4, 5, 6, 7, 8, 9, 10, 11],
+      rows: summary.rows.map((r) => [
         r.employeeCode,
-        `"${r.fullName}"`,
-        `"${r.roleLabel}"`,
+        r.fullName,
+        r.roleLabel,
         r.standardHours,
         r.hourlyRate,
         r.baseSalary,
@@ -150,24 +154,21 @@ export default function PayrollPage() {
         r.netPay,
         r.payoutStatus === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán',
         r.zaloStatus,
-      ].join(','),
-    )
-    const csv = `\uFEFF${[header, ...lines].join('\n')}`
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${summary.payrollCode}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    notify.success(`Đã xuất bảng lương ${summary.payrollCode}.`)
+      ]),
+    })
+    triggerXlsxDownload(bytes, `${summary.payrollCode}.xlsx`)
+    notify.success(`Đã xuất bảng lương Excel (${summary.payrollCode}.xlsx).`)
+  }
+
+  const handlePrintPdf = () => {
+    if (!summary || typeof window === 'undefined') return
+    window.print()
   }
 
   if (!isAdmin) {
     return (
       <MainLayout
         breadcrumbs={[
-          { label: 'Không gian làm việc' },
           { label: 'Nhân sự & tiền lương', to: '/hr' },
           { label: 'Bảng thanh toán lương' },
         ]}
@@ -246,11 +247,20 @@ export default function PayrollPage() {
           <Button
             className="min-h-[44px]"
             disabled={!summary}
-            onClick={handleExportCsv}
+            onClick={handleExportXlsx}
             type="button"
             variant="secondary"
           >
-            Xuất Excel / PDF
+            Xuất Excel (.xlsx)
+          </Button>
+          <Button
+            className="min-h-[44px]"
+            disabled={!summary}
+            onClick={handlePrintPdf}
+            type="button"
+            variant="secondary"
+          >
+            In / Lưu PDF
           </Button>
           <Button
             className="min-h-[44px]"
@@ -265,7 +275,6 @@ export default function PayrollPage() {
         </div>
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Bảng thanh toán lương' },
       ]}

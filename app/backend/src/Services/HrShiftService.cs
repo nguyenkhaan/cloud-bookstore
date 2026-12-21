@@ -1,3 +1,4 @@
+using System.Text.Json;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
@@ -177,6 +178,94 @@ public sealed class HrShiftService(AppDbContext db, AuditLogService audit, TimeP
             id, before, after, checkIn ? "Vào ca" : "Ra ca", context), ct);
         if (transaction != null) await transaction.CommitAsync(ct);
         return after;
+    }
+
+    private const string PublishedWeeksSettingKey = "hr.shifts.published_weeks_v1";
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private sealed record PublishedWeekRecord(DateTime PublishedAtUtc, Guid? PublishedBy, string? PublishedByName, int ShiftCount);
+
+    public async Task<RosterPublishStatusDto> GetRosterPublishStatusAsync(DateOnly weekStart, CancellationToken ct = default)
+    {
+        var weekKey = weekStart.ToString("yyyy-MM-dd");
+        var weekEnd = weekStart.AddDays(6);
+        var shiftCount = await db.EmployeeWorkRecords.AsNoTracking()
+            .CountAsync(r => r.WorkDate >= weekStart && r.WorkDate <= weekEnd, ct);
+
+        var map = await LoadPublishedWeeksAsync(ct);
+        if (map.TryGetValue(weekKey, out var entry))
+        {
+            return new RosterPublishStatusDto(weekStart, true, entry.PublishedAtUtc, entry.PublishedBy, entry.PublishedByName, shiftCount);
+        }
+
+        return new RosterPublishStatusDto(weekStart, false, null, null, null, shiftCount);
+    }
+
+    public async Task<RosterPublishStatusDto> PublishRosterAsync(DateOnly weekStart, AuditLogContext context, CancellationToken ct = default)
+    {
+        if (weekStart == default) throw new BadRequestException("Cần chọn ngày bắt đầu tuần hợp lệ.");
+        var weekKey = weekStart.ToString("yyyy-MM-dd");
+        var weekEnd = weekStart.AddDays(6);
+        var shiftCount = await db.EmployeeWorkRecords.AsNoTracking()
+            .CountAsync(r => r.WorkDate >= weekStart && r.WorkDate <= weekEnd, ct);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var publisherName = context.ActorId is Guid actorId
+            ? await db.Employees.AsNoTracking().Where(e => e.Id == actorId).Select(e => e.FullName).FirstOrDefaultAsync(ct)
+            : null;
+
+        var map = await LoadPublishedWeeksAsync(ct);
+        var record = new PublishedWeekRecord(now, context.ActorId, publisherName, shiftCount);
+        map[weekKey] = record;
+
+        var setting = await db.SystemSettings.SingleOrDefaultAsync(s => s.Key == PublishedWeeksSettingKey, ct);
+        var serialized = JsonSerializer.Serialize(map, JsonOptions);
+        if (setting is null)
+        {
+            db.SystemSettings.Add(new SystemSettingModel
+            {
+                Key = PublishedWeeksSettingKey,
+                Value = shiftCount,
+                Description = serialized,
+                UpdatedBy = context.ActorId,
+                UpdatedAt = now
+            });
+        }
+        else
+        {
+            setting.Value = shiftCount;
+            setting.Description = serialized;
+            setting.UpdatedBy = context.ActorId;
+            setting.UpdatedAt = now;
+        }
+
+        await audit.CreateAuditLogEntryAsync(new(
+            "HR_ROSTER_PUBLISHED",
+            "hr_roster",
+            Guid.Empty,
+            null,
+            new { WeekStart = weekKey, WeekEnd = weekEnd.ToString("yyyy-MM-dd"), ShiftCount = shiftCount },
+            $"Công bố lịch phân ca tuần {weekStart:dd/MM/yyyy} – {weekEnd:dd/MM/yyyy}",
+            context), ct);
+
+        return new RosterPublishStatusDto(weekStart, true, now, context.ActorId, publisherName, shiftCount);
+    }
+
+    private async Task<Dictionary<string, PublishedWeekRecord>> LoadPublishedWeeksAsync(CancellationToken ct)
+    {
+        var setting = await db.SystemSettings.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Key == PublishedWeeksSettingKey, ct);
+        if (string.IsNullOrWhiteSpace(setting?.Description))
+            return new Dictionary<string, PublishedWeekRecord>(StringComparer.Ordinal);
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, PublishedWeekRecord>>(setting.Description, JsonOptions)
+                ?? new Dictionary<string, PublishedWeekRecord>(StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, PublishedWeekRecord>(StringComparer.Ordinal);
+        }
     }
 
     private static ShiftDto Snapshot(EmployeeWorkRecordModel r) => new(r.Id, r.EmployeeId, r.WorkDate, r.ShiftNo,

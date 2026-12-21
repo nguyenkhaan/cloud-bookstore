@@ -7,11 +7,14 @@ import {
   getRentalPolicy,
   getSettingsHistory,
   previewMembershipPolicyImpact,
+  testIsbnIntegration,
+  testSmtpIntegration,
   updateBuybackPolicy,
   updateIntegrations,
   updateMembershipPolicy,
   updateRbacMatrix,
   updateRentalPolicy,
+  type IntegrationTestResult,
 } from './settings.service'
 import type {
   BuybackPolicyConfig,
@@ -96,6 +99,18 @@ export function useUpdateBuybackPolicy() {
       queryClient.setQueryData(settingsKeys.buyback(), data)
       void queryClient.invalidateQueries({ queryKey: ['settings-history', 'buyback'] })
     },
+  })
+}
+
+export function useTestIsbnIntegration() {
+  return useMutation<IntegrationTestResult, Error, string | undefined>({
+    mutationFn: (isbn) => testIsbnIntegration(isbn),
+  })
+}
+
+export function useTestSmtpIntegration() {
+  return useMutation<IntegrationTestResult, Error, string | undefined>({
+    mutationFn: (recipientEmail) => testSmtpIntegration(recipientEmail),
   })
 }
 

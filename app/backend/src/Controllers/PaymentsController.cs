@@ -56,6 +56,14 @@ public sealed class PaymentsController(PaymentService payments) : ControllerBase
     public async Task<ActionResult<PayOsLinkResponse>> CreatePayOsLink(Guid id, CreatePayOsLinkRequest? request, CancellationToken ct)
         => Ok(await payments.CreatePayOsLinkAsync(id, request ?? new(), ct));
 
+    [HttpPost("{id:guid}/payos-sync")]
+    [Permission("ADMIN,CASHIER")]
+    [ProducesResponseType<PaymentDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PaymentDetailResponse>> SyncPayOsPayment(Guid id, CancellationToken ct)
+        => Ok(await payments.SyncPayOsPaymentAsync(id, ct));
+
     [HttpGet("reconciliations")]
     [Authorize(Roles = "ADMIN")]
     [Permission("ADMIN")]

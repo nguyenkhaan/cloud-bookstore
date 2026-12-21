@@ -44,5 +44,6 @@ async function request<T>(callback: () => Promise<AxiosResponse<T>>): Promise<T>
 export const createPayment = (payload: CreatePaymentPayload) => request(() => privateClient.post<PaymentDetail>('/payments', payload))
 export const getPayment = (id: string) => request(() => privateClient.get<PaymentDetail>(`/payments/${encodeURIComponent(id)}`))
 export const createPayOsLink = (id: string, payload: CreatePayOsLinkPayload) => request(() => privateClient.post<PayOsLinkResponse>(`/payments/${encodeURIComponent(id)}/payos-link`, payload))
+export const syncPayOsPayment = (id: string) => request(() => privateClient.post<PaymentDetail>(`/payments/${encodeURIComponent(id)}/payos-sync`))
 export const getPaymentReconciliations = (status: PaymentReconciliationFilter, page: number) => request(() => privateClient.get<PaymentReconciliationPage>('/payments/reconciliations', { params: { status, page } }))
 export const resolvePaymentReconciliation = (eventId: string, payload: ResolvePaymentReconciliationPayload) => request(() => privateClient.post<PaymentReconciliationItem>(`/payments/reconciliations/${encodeURIComponent(eventId)}/resolve`, payload))
