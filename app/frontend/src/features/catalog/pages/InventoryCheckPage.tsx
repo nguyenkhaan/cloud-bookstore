@@ -1,34 +1,29 @@
-import React, { useState } from 'react'
+import { useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ExternalLink, History, Trash2 } from 'lucide-react'
 import { Button, StatCard } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
-import { getCopyByBarcode } from '../catalog.service'
-import type { BookCopy } from '../catalog.type'
+import { useApprovalsStatsQuery } from '@/features/approvals/approvals.hook'
+import { copyStatusLabel, formatVnd } from '@/features/approvals/approvals.presentation'
+import type { BookCopyStatus } from '@/features/approvals/approvals.type'
+import { AdjustmentDetailDrawer } from '@/features/approvals/components/AdjustmentDetailDrawer'
 import { CreateAdjustmentModal } from '@/features/approvals/components/CreateAdjustmentModal'
 import type { DiscrepancyRow } from '@/features/approvals/components/CreateAdjustmentModal'
-import { useApprovalsQuery, useApprovalsStatsQuery } from '@/features/approvals/approvals.hook'
-import {
-  approvalStatusMeta,
-  copyStatusLabel,
-  formatDateTime,
-  formatVnd,
-  varianceMeta,
-} from '@/features/approvals/approvals.presentation'
-import type { BookCopyStatus, InventoryVarianceType } from '@/features/approvals/approvals.type'
-import { AdjustmentDetailDrawer } from '@/features/approvals/components/AdjustmentDetailDrawer'
 import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
-
-type VarianceFilter = InventoryVarianceType | ''
-
-const FILTERS: { value: VarianceFilter; label: string }[] = [
-  { value: '', label: 'Tất cả' },
-  { value: 'MISSING', label: 'Thiếu sách' },
-  { value: 'DAMAGED', label: 'Hư hỏng' },
-  { value: 'UNEXPECTED_STATUS', label: 'Sai trạng thái' },
-]
+import { getCopyByBarcode } from '../catalog.service'
+import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
+import { AdjustmentRequestsModal } from '../components/inventory-check/AdjustmentRequestsModal'
+import {
+  addScannedCopy,
+  buildDiscrepancyRowsFromCopies,
+  removeScannedCopy,
+  toggleAllScannedCopies,
+  toggleScannedCopySelection,
+  type ScannedInventoryCopy,
+} from '../components/inventory-check/inventory-check.utils'
 
 export default function InventoryCheckPage() {
   const navigate = useNavigate()
@@ -38,28 +33,32 @@ export default function InventoryCheckPage() {
   const canCreateRequest = screenAccess.canUpdate && can('InventoryAdjustmentRequests.CreateRequest')
   const canDecideRequest = screenAccess.canUpdate && can('InventoryAdjustmentRequests.UpdateRequestStatus')
 
-  const [varianceFilter, setVarianceFilter] = useState<VarianceFilter>('')
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
   const [scanInput, setScanInput] = useState('')
   const [scanning, setScanning] = useState(false)
-  const [scannedCopy, setScannedCopy] = useState<BookCopy | null>(null)
+  const [scannedCopies, setScannedCopies] = useState<ScannedInventoryCopy[]>([])
   const [scanError, setScanError] = useState('')
+
+  const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalSeed, setModalSeed] = useState(0)
   const [modalRows, setModalRows] = useState<DiscrepancyRow[] | undefined>(undefined)
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null)
 
-  const { data: stats } = useApprovalsStatsQuery()
-  const { data: pageResult, isLoading } = useApprovalsQuery({
-    page,
-    pageSize: 10,
-    search: search.trim() || undefined,
-    varianceType: varianceFilter || undefined,
-  })
+  const {
+    data: stats,
+    isError: isStatsError,
+    refetch: refetchStats,
+  } = useApprovalsStatsQuery()
 
   const currentUserId = session?.user?.id
+  const currentUserName = session?.user?.name ?? 'Thủ kho'
   const isAdmin = canDecideRequest
+
+  const selectedCopies = useMemo(
+    () => scannedCopies.filter((copy) => copy.selected),
+    [scannedCopies],
+  )
+  const allSelected = scannedCopies.length > 0 && selectedCopies.length === scannedCopies.length
 
   const openModal = (rows?: DiscrepancyRow[]) => {
     if (!canCreateRequest) return
@@ -68,16 +67,26 @@ export default function InventoryCheckPage() {
     setIsModalOpen(true)
   }
 
-  const handleScanSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleScanSubmit = async (event: FormEvent) => {
+    event.preventDefault()
     const barcode = scanInput.trim()
-    if (!barcode) return
+    if (!barcode || scanning) return
+
     setScanning(true)
     setScanError('')
-    setScannedCopy(null)
     try {
       const copy = await getCopyByBarcode(barcode)
-      setScannedCopy(copy)
+      const result = addScannedCopy(
+        scannedCopies,
+        copy,
+        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      )
+      if (!result.added) {
+        notify.error(`Mã vạch ${copy.copyBarcode} đã có trong phiên kiểm kê hiện tại.`)
+      } else {
+        setScannedCopies(result.items)
+        notify.success(`Đã quét ${copy.copyBarcode} (${copy.titleName ?? 'Bản sách'}).`)
+      }
       setScanInput('')
     } catch (cause) {
       setScanError(cause instanceof Error ? cause.message : 'Không tìm thấy bản sách với mã vạch này.')
@@ -86,83 +95,104 @@ export default function InventoryCheckPage() {
     }
   }
 
-  const handleCreateFromScan = () => {
-    if (!scannedCopy || !canCreateRequest) return
-    openModal([
-      {
-        id: `scan-${scannedCopy.id}`,
-        copyBarcode: scannedCopy.copyBarcode,
-        systemStatus: copyStatusLabel(scannedCopy.status as BookCopyStatus),
-        varianceType: 'MISSING',
-        requestedStatus: 'LOST',
-        reason: '',
-      },
-    ])
+  const handleCreateFromCopies = (copies: readonly ScannedInventoryCopy[]) => {
+    if (!canCreateRequest || copies.length === 0) return
+    openModal(buildDiscrepancyRowsFromCopies(copies))
   }
-
-  const items = pageResult?.items ?? []
 
   return (
     <WarehouseWorkspace
       action={
-        <div className="flex gap-2">
-          <Button onClick={() => openModal()} variant="primary">
-            Lập Đề nghị Điều chỉnh Kho →
+        canCreateRequest ? (
+          <Button onClick={() => openModal()} type="button" variant="primary">
+            + Lập đề nghị điều chỉnh kho
           </Button>
-        </div>
+        ) : undefined
       }
       title="Kiểm kê kho định kỳ & Đối soát sai lệch"
     >
       <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            description="Tất cả đề nghị điều chỉnh"
-            label="Tổng đề nghị"
-            value={stats?.total ?? 0}
-          />
-          <StatCard
-            description="Đang chờ quản lý duyệt"
-            label="Chờ duyệt"
-            value={stats?.pendingApproval ?? 0}
-            valueColor="amber"
-          />
-          <StatCard
-            description="Đã duyệt hoặc đã áp dụng vào kho"
-            label="Đã duyệt & Áp dụng"
-            value={(stats?.approved ?? 0) + (stats?.applied ?? 0)}
-            valueColor="emerald"
-          />
-          <StatCard
-            description="Từ chối hoặc người tạo hủy"
-            label="Từ chối / Đã hủy"
-            value={(stats?.rejected ?? 0) + (stats?.cancelled ?? 0)}
-            valueColor="rose"
-          />
-        </div>
+        {isStatsError ? (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-3" role="alert">
+            <span>Không tải được số liệu tổng quan đề nghị điều chỉnh kho.</span>
+            <button
+              className="font-bold text-rose-700 underline hover:text-rose-900"
+              onClick={() => void refetchStats()}
+              type="button"
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <StatCard
+              description="Tất cả đề nghị điều chỉnh"
+              label="Tổng đề nghị"
+              value={stats?.total ?? 0}
+            />
+            <StatCard
+              description="Đang chờ quản lý duyệt"
+              label="Chờ duyệt"
+              value={stats?.pendingApproval ?? 0}
+              valueColor="amber"
+            />
+            <StatCard
+              description="Đã duyệt hoặc đã áp dụng vào kho"
+              label="Đã duyệt & Áp dụng"
+              value={(stats?.approved ?? 0) + (stats?.applied ?? 0)}
+              valueColor="emerald"
+            />
+            <StatCard
+              description="Từ chối hoặc người tạo hủy"
+              label="Từ chối / Đã hủy"
+              value={(stats?.rejected ?? 0) + (stats?.cancelled ?? 0)}
+              valueColor="rose"
+            />
+          </div>
+        )}
 
-        <section aria-label="Tra cứu bản sách bằng mã vạch" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <section
+          aria-label="Phiên quét kiểm kê theo mã vạch"
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Quét kiểm kê tốc độ cao</h3>
+              <h2 className="text-sm font-bold text-slate-900">Phiên quét kiểm kê tại kệ</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Người kiểm: {currentUserId ?? 'Thủ kho'} - Không tự động điều chỉnh tồn khi chưa được phê duyệt.
+                Người kiểm: <strong className="text-slate-800">{currentUserName}</strong> · Quét liên tiếp từng cuốn để đối chiếu trạng thái; tồn kho chỉ thay đổi sau khi Quản lý duyệt đề nghị.
               </p>
             </div>
-            <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
-              Đang kiểm đếm & đối soát
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                icon={<History className="h-4 w-4" />}
+                onClick={() => setIsRequestsModalOpen(true)}
+                type="button"
+                variant="outline"
+              >
+                Đề nghị đã lập ({stats?.total ?? 0})
+              </Button>
+              <Button
+                icon={<ExternalLink className="h-4 w-4" />}
+                onClick={() => navigate('/approvals')}
+                type="button"
+                variant="ghost"
+              >
+                Trung tâm Phê duyệt
+              </Button>
+            </div>
           </div>
 
-          <form className="flex gap-2" onSubmit={(e) => void handleScanSubmit(e)}>
+          <form className="flex flex-wrap gap-2" onSubmit={(e) => void handleScanSubmit(e)}>
             <input
-              className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/20 py-3 px-4 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-hidden"
+              aria-label="Quét hoặc nhập CopyBarcode cần kiểm kê"
+              className="flex-1 min-w-60 rounded-xl border-2 border-indigo-200 bg-indigo-50/20 py-3 px-4 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-hidden"
               onChange={(e) => setScanInput(e.target.value)}
-              placeholder="Quét hoặc nhập CopyBarcode..."
+              placeholder="Quét hoặc nhập CopyBarcode để thêm vào phiên kiểm kê..."
               type="text"
               value={scanInput}
             />
             <Button disabled={scanning} type="submit" variant="primary">
-              {scanning ? 'Đang tra cứu...' : 'Tra cứu'}
+              {scanning ? 'Đang tra cứu...' : 'Quét / Tra cứu'}
             </Button>
           </form>
 
@@ -172,111 +202,114 @@ export default function InventoryCheckPage() {
             </div>
           )}
 
-          {scannedCopy && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <p className="font-mono text-sm font-bold text-indigo-700">{scannedCopy.copyBarcode}</p>
-                <p>
-                  Trạng thái hệ thống:{' '}
-                  <strong>{copyStatusLabel(scannedCopy.status as BookCopyStatus)}</strong>
-                  {' - '}Vị trí kệ: <strong>{scannedCopy.shelfCode || '—'}</strong>
-                  {' - '}Giá bán: <strong>{formatVnd(scannedCopy.sellingPrice)}</strong>
-                </p>
-              </div>
-              {canCreateRequest && <Button onClick={handleCreateFromScan} variant="outline">
-                Lập đề nghị cho bản sách này
-              </Button>}
-            </div>
-          )}
-        </section>
-
-        <section aria-label="Danh sách đề nghị điều chỉnh" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Bảng đối soát thực tế</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Phân biệt sai lệch đã xác minh với bản chưa quét; các đề nghị điều chỉnh kho lấy trực tiếp từ hệ thống.</p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <div className="flex flex-wrap gap-1.5">
-              {FILTERS.map((filter) => (
-                <button
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    varianceFilter === filter.value
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                  key={filter.value || 'ALL'}
-                  onClick={() => {
-                    setVarianceFilter(filter.value)
-                    setPage(1)
-                  }}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            <p className="text-xs text-slate-600">
+              Đã quét <strong className="text-slate-900">{scannedCopies.length}</strong> bản sách trong phiên hiện tại
+              {selectedCopies.length > 0 && (
+                <>
+                  {' · '}Đang chọn <strong className="text-indigo-700">{selectedCopies.length}</strong> cuốn có sai lệch
+                </>
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {canCreateRequest && selectedCopies.length > 0 && (
+                <Button
+                  onClick={() => handleCreateFromCopies(selectedCopies)}
+                  size="sm"
                   type="button"
+                  variant="primary"
                 >
-                  {filter.label}
-                </button>
-              ))}
+                  Lập đề nghị cho {selectedCopies.length} cuốn đã chọn
+                </Button>
+              )}
+              {scannedCopies.length > 0 && (
+                <Button
+                  onClick={() => setScannedCopies([])}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Xóa phiên quét
+                </Button>
+              )}
             </div>
-
-            <input
-              className="w-64 rounded-lg border border-slate-300 py-1.5 px-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-hidden"
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setPage(1)
-              }}
-              placeholder="Tìm mã yêu cầu, barcode, tên sách..."
-              type="search"
-              value={search}
-            />
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
               <thead className="bg-slate-50 text-slate-600 font-semibold">
                 <tr>
-                  <th className="px-4 py-2.5 text-left" scope="col">Mã yêu cầu</th>
-                  <th className="px-4 py-2.5 text-left" scope="col">Barcode / Đầu sách</th>
-                  <th className="px-4 py-2.5 text-left" scope="col">Sai lệch</th>
-                  <th className="px-4 py-2.5 text-left" scope="col">Trạng thái đề xuất</th>
-                  <th className="px-4 py-2.5 text-left" scope="col">Giải trình</th>
-                  <th className="px-4 py-2.5 text-left" scope="col">Ngày gửi</th>
-                  <th className="px-4 py-2.5 text-left" scope="col">Xử lý</th>
+                  <th className="w-10 px-3 py-2.5 text-center" scope="col">
+                    <input
+                      aria-label="Chọn tất cả bản sách đã quét"
+                      checked={allSelected}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                      disabled={scannedCopies.length === 0}
+                      onChange={(e) => setScannedCopies((prev) => toggleAllScannedCopies(prev, e.target.checked))}
+                      type="checkbox"
+                    />
+                  </th>
+                  <th className="px-4 py-2.5 text-left" scope="col">CopyBarcode / Đầu sách</th>
+                  <th className="px-3 py-2.5 text-left" scope="col">Vị trí kệ</th>
+                  <th className="px-3 py-2.5 text-left" scope="col">Trạng thái hệ thống</th>
+                  <th className="px-3 py-2.5 text-left" scope="col">Giá bán</th>
+                  <th className="px-3 py-2.5 text-left" scope="col">Giờ quét</th>
+                  <th className="px-4 py-2.5 text-right" scope="col">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {isLoading ? (
+                {scannedCopies.length === 0 ? (
                   <tr>
-                    <td className="px-4 py-10 text-center text-slate-400" colSpan={7}>Đang tải dữ liệu...</td>
-                  </tr>
-                ) : items.length === 0 ? (
-                  <tr>
-                    <td className="px-4 py-10 text-center text-slate-500" colSpan={7}>Chưa có đề nghị điều chỉnh nào.</td>
+                    <td className="px-4 py-10 text-center text-slate-400" colSpan={7}>
+                      Chưa có bản sách nào trong phiên quét. Quét mã vạch từng cuốn trên kệ để đối chiếu trạng thái thực tế với hệ thống.
+                    </td>
                   </tr>
                 ) : (
-                  items.map((item) => (
+                  scannedCopies.map((copy) => (
                     <tr
-                      className="hover:bg-indigo-50/40 cursor-pointer"
-                      key={item.id}
-                      onClick={() => setSelectedRequestId(item.id)}
+                      className={copy.selected ? 'bg-indigo-50/40' : 'hover:bg-slate-50/70'}
+                      key={copy.id}
                     >
-                      <td className="px-4 py-3 font-mono font-bold text-indigo-700 whitespace-nowrap">{item.requestCode}</td>
+                      <td className="px-3 py-3 text-center">
+                        <input
+                          aria-label={`Chọn bản sách ${copy.copyBarcode}`}
+                          checked={copy.selected}
+                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                          onChange={() => setScannedCopies((prev) => toggleScannedCopySelection(prev, copy.id))}
+                          type="checkbox"
+                        />
+                      </td>
                       <td className="px-4 py-3">
-                        <span className="font-mono font-semibold text-slate-900 block">{item.copyBarcode}</span>
-                        <span className="text-slate-600 text-[11px] block">{item.titleName}</span>
+                        <span className="font-mono font-bold text-indigo-700 block">{copy.copyBarcode}</span>
+                        <span className="text-slate-700 block">{copy.titleName}</span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] ${varianceMeta(item.varianceType).className}`}>
-                          {varianceMeta(item.varianceType).label}
-                        </span>
+                      <td className="px-3 py-3 font-mono text-slate-600">{copy.shelfCode || '—'}</td>
+                      <td className="px-3 py-3 font-semibold text-slate-800">
+                        {copyStatusLabel(copy.status as BookCopyStatus)}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-slate-600">
-                        {copyStatusLabel(item.originalStatus)} → <strong className="text-indigo-700">{copyStatusLabel(item.requestedStatus)}</strong>
-                      </td>
-                      <td className="px-4 py-3 max-w-xs truncate text-slate-600" title={item.reason}>{item.reason}</td>
-                      <td className="px-4 py-3 whitespace-nowrap text-slate-500">{formatDateTime(item.requestedAt)}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${approvalStatusMeta(item.status).className}`}>
-                          {approvalStatusMeta(item.status).label}
-                        </span>
+                      <td className="px-3 py-3 text-slate-700">{formatVnd(copy.sellingPrice)}</td>
+                      <td className="px-3 py-3 font-mono text-slate-500">{copy.scannedAt}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canCreateRequest && (
+                            <Button
+                              onClick={() => handleCreateFromCopies([copy])}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              Lập đề nghị
+                            </Button>
+                          )}
+                          <button
+                            aria-label={`Gỡ ${copy.copyBarcode} khỏi phiên quét`}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            onClick={() => setScannedCopies((prev) => removeScannedCopy(prev, copy.id))}
+                            type="button"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -284,36 +317,22 @@ export default function InventoryCheckPage() {
               </tbody>
             </table>
           </div>
-
-          {pageResult && pageResult.totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Trang <strong className="text-slate-900">{pageResult.page}</strong> / {pageResult.totalPages} (Tổng {pageResult.totalCount} bản ghi)
-              </span>
-              <div className="flex gap-1.5">
-                <Button disabled={pageResult.page <= 1} onClick={() => setPage(pageResult.page - 1)} variant="outline">
-                  Trước
-                </Button>
-                <Button disabled={pageResult.page >= pageResult.totalPages} onClick={() => setPage(pageResult.page + 1)} variant="outline">
-                  Sau
-                </Button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section aria-label="Hành động đề nghị điều chỉnh" className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">Hành động đề nghị điều chỉnh</h3>
-            <p className="text-xs text-slate-600">
-              Lập phiếu đề nghị điều chỉnh kho sau khi hoàn tất đối soát. Khi được duyệt: bản thiếu chuyển Thất lạc; không cập nhật tồn tự động khi chỉ mới quét.
-            </p>
-          </div>
-          {canCreateRequest && <Button onClick={() => openModal()} variant="primary">
-            Lập Phiếu Đề nghị Điều chỉnh Kho →
-          </Button>}
         </section>
       </div>
+
+      {isRequestsModalOpen && (
+        <AdjustmentRequestsModal
+          onClose={() => setIsRequestsModalOpen(false)}
+          onNavigateApprovals={() => {
+            setIsRequestsModalOpen(false)
+            navigate('/approvals')
+          }}
+          onSelectRequest={(requestId) => {
+            setIsRequestsModalOpen(false)
+            setSelectedRequestId(requestId)
+          }}
+        />
+      )}
 
       <AdjustmentDetailDrawer
         currentUserId={currentUserId}
@@ -322,16 +341,19 @@ export default function InventoryCheckPage() {
         requestId={selectedRequestId}
       />
 
-      {canCreateRequest && <CreateAdjustmentModal
-        initialRows={modalRows}
-        isOpen={isModalOpen}
-        key={modalSeed}
-        onClose={() => setIsModalOpen(false)}
-        onSuccess={() => {
-          notify.success('Đã gửi đề nghị điều chỉnh thành công! Đang chuyển đến Trung tâm Phê duyệt...')
-          navigate('/approvals')
-        }}
-      />}
+      {canCreateRequest && (
+        <CreateAdjustmentModal
+          initialRows={modalRows}
+          isOpen={isModalOpen}
+          key={modalSeed}
+          onClose={() => setIsModalOpen(false)}
+          onSuccess={() => {
+            notify.success('Đã gửi đề nghị điều chỉnh kho thành công! Bạn có thể tiếp tục kiểm kê hoặc xem trong "Đề nghị đã lập".')
+            setScannedCopies((prev) => toggleAllScannedCopies(prev, false))
+            setIsModalOpen(false)
+          }}
+        />
+      )}
     </WarehouseWorkspace>
   )
 }
