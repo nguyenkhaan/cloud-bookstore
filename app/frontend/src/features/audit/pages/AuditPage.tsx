@@ -94,7 +94,6 @@ export default function AuditPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Nhật ký kiểm toán' },
         { label: 'Nhật ký kiểm toán hệ thống' },
       ]}

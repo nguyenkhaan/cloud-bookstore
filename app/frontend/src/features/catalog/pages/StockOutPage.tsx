@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { History, Plus } from 'lucide-react'
-import { Button, Card, ConfirmationDialog, SelectBox } from '@/components/common'
+import { Button, Card, ConfirmationDialog, Pagination, SelectBox } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useAllBookCopiesQuery } from '@/features/approvals/approvals.hook'
@@ -10,8 +10,11 @@ import { useAuth } from '@/features/auth/auth.hook'
 import { uploadImage } from '@/features/uploads/upload.service'
 import { usePermissions } from '@/hooks/usePermissions'
 import {
+  useApproveStockOutMutation,
+  useCancelStockOutMutation,
   useConfirmStockOutMutation,
   useCreateStockOutMutation,
+  useRejectStockOutMutation,
   useStockOutsQuery,
 } from '../catalog.hook'
 import { getCopyByBarcode } from '../catalog.service'
@@ -36,19 +39,27 @@ import {
   type StockOutHistoryLog,
 } from '../components/stock-out/stock-out.utils'
 
+const RECENT_SLIPS_PAGE_SIZE = 20
+
 export default function StockOutPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
   const { can } = usePermissions()
   const canCreateStockOut = can('StockOut.CreateStockOut')
   const canConfirmPermission = can('StockOut.ConfirmStockOut')
+  const canApproveStockOut = can('StockOut.ApproveStockOut')
+  const canCancelStockOut = can('StockOut.CancelStockOut')
   const actorName = session?.user?.name ?? 'Nhân viên kho'
   const seqRef = useRef(1)
 
   const { data: allCopies = [] } = useAllBookCopiesQuery(true)
-  const stockOutsQuery = useStockOutsQuery({ pageSize: 20 })
+  const [recentSlipsPage, setRecentSlipsPage] = useState(1)
+  const stockOutsQuery = useStockOutsQuery({ page: recentSlipsPage, pageSize: RECENT_SLIPS_PAGE_SIZE })
   const createStockOutMutation = useCreateStockOutMutation()
   const confirmStockOutMutation = useConfirmStockOutMutation()
+  const approveStockOutMutation = useApproveStockOutMutation()
+  const rejectStockOutMutation = useRejectStockOutMutation()
+  const cancelStockOutMutation = useCancelStockOutMutation()
 
   const [activeSlip, setActiveSlip] = useState<StockOutDetail | null>(null)
   const [stockOutType, setStockOutType] = useState<StockOutType>('DISPOSAL_DAMAGED')
@@ -67,6 +78,10 @@ export default function StockOutPage() {
   const [historyLogs, setHistoryLogs] = useState<StockOutHistoryLog[]>([])
   const [isRecentSlipsOpen, setIsRecentSlipsOpen] = useState(false)
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
+  const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
 
   const selectableCopyOptions = useMemo<SelectOption<string>[]>(() => {
     return allCopies
@@ -77,7 +92,8 @@ export default function StockOutPage() {
       }))
   }, [allCopies])
 
-  const recentSlips = useMemo(() => stockOutsQuery.data ?? [], [stockOutsQuery.data])
+  const recentSlips = useMemo(() => stockOutsQuery.data?.items ?? [], [stockOutsQuery.data])
+  const recentSlipsTotal = stockOutsQuery.data?.totalCount ?? 0
 
   const totalCost = useMemo(
     () => lines.reduce((sum, item) => sum + item.originalCost, 0),
@@ -277,6 +293,53 @@ export default function StockOutPage() {
     }
   }
 
+  const handleApproveStockOut = async () => {
+    if (!activeSlip || !canApproveStockOut) return
+    try {
+      const approved = await approveStockOutMutation.mutateAsync({ stockOutId: activeSlip.id })
+      applySlipDetail(approved)
+      notify.success(`Đã phê duyệt phiếu xuất ${approved.code}.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể phê duyệt phiếu xuất kho.')
+    }
+  }
+
+  const handleRejectStockOut = async () => {
+    if (!activeSlip || !canApproveStockOut) return
+    if (!rejectReason.trim()) {
+      notify.error('Vui lòng nhập lý do từ chối phiếu xuất.')
+      return
+    }
+    try {
+      const rejected = await rejectStockOutMutation.mutateAsync({
+        stockOutId: activeSlip.id,
+        reason: rejectReason.trim(),
+      })
+      applySlipDetail(rejected)
+      setRejectReason('')
+      setIsRejectModalOpen(false)
+      notify.success(`Đã từ chối phiếu xuất ${rejected.code} và mở khóa các bản sách.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể từ chối phiếu xuất kho.')
+    }
+  }
+
+  const handleCancelStockOut = async () => {
+    if (!activeSlip || !canCancelStockOut) return
+    try {
+      const cancelled = await cancelStockOutMutation.mutateAsync({
+        stockOutId: activeSlip.id,
+        reason: cancelReason.trim() || null,
+      })
+      applySlipDetail(cancelled)
+      setCancelReason('')
+      setIsCancelModalOpen(false)
+      notify.success(`Đã hủy phiếu xuất ${cancelled.code} và mở khóa các bản sách.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể hủy phiếu xuất kho.')
+    }
+  }
+
   return (
     <WarehouseWorkspace
       action={
@@ -313,7 +376,7 @@ export default function StockOutPage() {
                 type="button"
                 variant="outline"
               >
-                Phiếu xuất gần đây ({recentSlips.length})
+                Phiếu xuất ({recentSlipsTotal})
               </Button>
             </div>
 
@@ -389,18 +452,26 @@ export default function StockOutPage() {
 
         <StockOutApprovalSidebar
           approvalStage={approvalStage}
+          canApprove={canApproveStockOut && Boolean(activeSlip)}
+          canCancel={canCancelStockOut && Boolean(activeSlip)}
           canConfirm={canConfirm}
           canEditDraft={canEditDraft}
           canSubmit={canSubmit}
           evidenceLabel={evidenceLabel}
           evidencePreviewUrl={evidencePreviewUrl}
+          isApproving={approveStockOutMutation.isPending}
+          isCancelling={cancelStockOutMutation.isPending}
           isConfirming={confirmStockOutMutation.isPending}
+          isRejecting={rejectStockOutMutation.isPending}
           isSubmittingApproval={createStockOutMutation.isPending}
           isUploadingEvidence={isUploadingEvidence}
+          onApproveStockOut={() => void handleApproveStockOut()}
+          onCancelStockOut={() => setIsCancelModalOpen(true)}
           onClearEvidence={handleClearEvidence}
           onConfirmStockOut={() => setIsConfirmModalOpen(true)}
           onFileSelected={(file) => void handleFileSelected(file)}
           onNavigateApprovals={() => navigate('/approvals')}
+          onRejectStockOut={() => setIsRejectModalOpen(true)}
           onSendForApproval={() => void handleSendForApproval()}
         />
       </div>
@@ -411,7 +482,19 @@ export default function StockOutPage() {
           isLoading={stockOutsQuery.isLoading}
           onClose={() => setIsRecentSlipsOpen(false)}
           onSelectSlip={applySlipDetail}
+          pagination={stockOutsQuery.data && (
+            <Pagination
+              entityLabel="phiếu xuất"
+              isFetching={stockOutsQuery.isFetching}
+              onPageChange={setRecentSlipsPage}
+              page={recentSlipsPage}
+              pageSize={RECENT_SLIPS_PAGE_SIZE}
+              totalCount={recentSlipsTotal}
+              totalPages={stockOutsQuery.data.totalPages}
+            />
+          )}
           slips={recentSlips}
+          totalCount={recentSlipsTotal}
         />
       )}
 
@@ -435,6 +518,77 @@ export default function StockOutPage() {
           message={`Bạn có chắc muốn xác nhận xuất kho phiếu ${activeSlip.code} (${activeSlip.copyCount} bản sách)? Trạng thái các bản sách sẽ được chuyển sang xuất hủy / rời kho và không thể hoàn tác.`}
           onClose={() => setIsConfirmModalOpen(false)}
           title="Xác nhận hoàn tất xuất kho"
+        />
+      )}
+
+      {isRejectModalOpen && activeSlip && (
+        <ConfirmationDialog
+          actions={
+            <div className="w-full space-y-3">
+              <label className="block text-left text-xs font-medium text-slate-700">
+                Lý do từ chối *
+                <textarea
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                  placeholder="Nhập lý do từ chối phiếu xuất kho..."
+                  rows={2}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setIsRejectModalOpen(false)} type="button" variant="ghost">
+                  Quay lại
+                </Button>
+                <Button
+                  disabled={!rejectReason.trim() || rejectStockOutMutation.isPending}
+                  loading={rejectStockOutMutation.isPending}
+                  onClick={() => void handleRejectStockOut()}
+                  type="button"
+                  variant="danger"
+                >
+                  Xác nhận từ chối
+                </Button>
+              </div>
+            </div>
+          }
+          message={`Từ chối phiếu xuất ${activeSlip.code}? Toàn bộ bản sách đang khóa sẽ được mở khóa về trạng thái trước đó.`}
+          onClose={() => setIsRejectModalOpen(false)}
+          title="Từ chối phiếu xuất kho"
+        />
+      )}
+
+      {isCancelModalOpen && activeSlip && (
+        <ConfirmationDialog
+          actions={
+            <div className="w-full space-y-3">
+              <label className="block text-left text-xs font-medium text-slate-700">
+                Lý do hủy (tùy chọn)
+                <textarea
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                  placeholder="VD: Lập nhầm mã sách, cần lập lại phiếu mới..."
+                  rows={2}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setIsCancelModalOpen(false)} type="button" variant="ghost">
+                  Quay lại
+                </Button>
+                <Button
+                  loading={cancelStockOutMutation.isPending}
+                  onClick={() => void handleCancelStockOut()}
+                  type="button"
+                  variant="danger"
+                >
+                  Xác nhận hủy phiếu
+                </Button>
+              </div>
+            </div>
+          }
+          message={`Hủy phiếu xuất ${activeSlip.code}? Toàn bộ bản sách đang khóa sẽ được trả về trạng thái trước đó.`}
+          onClose={() => setIsCancelModalOpen(false)}
+          title="Hủy phiếu xuất kho"
         />
       )}
     </WarehouseWorkspace>

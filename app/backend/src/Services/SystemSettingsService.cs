@@ -48,9 +48,9 @@ public sealed class SystemSettingsService(
         var latePenaltyRate = settings.TryGetValue("rental.late_rate_pct", out var s4) ? s4.Value : 150m;
         var depositRate = settings.TryGetValue("rental.deposit_rate_pct", out var s5) ? s5.Value : 100m;
         var policyVersion = settings.TryGetValue("rental.policy_version", out var s6) && !string.IsNullOrWhiteSpace(s6.Description) ? s6.Description : "POL-008";
-        var changeReason = settings.TryGetValue("rental.last_change_reason", out var s7) ? s7.Description : "Áp dụng thống nhất chính sách thuê và khung phạt đã công bố.";
+        var changeReason = settings.TryGetValue("rental.last_change_reason", out var s7) ? s7.Description : null;
 
-        var lastUpdated = settings.Values.OrderByDescending(s => s.UpdatedAt).FirstOrDefault()?.UpdatedAt ?? new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
+        DateTime? lastUpdated = settings.Values.OrderByDescending(s => s.UpdatedAt).FirstOrDefault()?.UpdatedAt;
 
         var damagePenalties = DefaultDamagePenalties;
         if (settings.TryGetValue("rental.damage_penalties_json", out var s8) && !string.IsNullOrWhiteSpace(s8.Description))
@@ -198,9 +198,9 @@ public sealed class SystemSettingsService(
 
         return new MembershipPolicyConfigDto(
             list,
-            reasonSetting?.UpdatedAt ?? new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc),
+            reasonSetting?.UpdatedAt,
             await ActorNameAsync(reasonSetting?.UpdatedBy, cancellationToken),
-            reasonSetting?.Description ?? "Áp dụng ngưỡng liên tục và quyền lợi chiết khấu theo phân hạng thành viên."
+            reasonSetting?.Description
         );
     }
 
@@ -459,6 +459,7 @@ public sealed class SystemSettingsService(
         await UpsertSettingAsync("rbac.last_change_reason", 0, null, request.ChangeReason.Trim(), actorId, now, cancellationToken);
         AddAudit("rbac", before, before with { Items = normalized, LastUpdatedAt = now, ChangeReason = request.ChangeReason.Trim() }, actorId, now, request.ChangeReason);
         await dbContext.SaveChangesAsync(cancellationToken);
+        permissions.InvalidateCache();
         return await GetRbacMatrixAsync(cancellationToken);
     }
     #endregion
@@ -517,34 +518,11 @@ public sealed class SystemSettingsService(
 
         short payOsExpireMinutes = 15;
 
-        var zaloOa = new ZaloOaIntegrationDto(
-            "DEMO-APP-ID",
-            "DEMO-OA-ID",
-            "••••••••••••••••",
-            "••••••••••••••••••••••••••••••••",
-            "DEMO_PAYMENT_SUCCESS",
-            "DEMO_DUE_REMINDER",
-            "DEMO_OVERDUE",
-            "DEMO_DEPOSIT_SETTLED",
-            "Trước 2 ngày và 1 ngày",
-            "DEMO · Token cần làm mới"
-        );
-
-        var bookMetadata = new BookMetadataIntegrationDto(
-            "Google Books → Open Library",
-            "••••••••••••••••",
-            "https://openlibrary.org/api/books",
-            "DEMO · Tra cứu mẫu sẵn sàng"
-        );
-
-        var smtp = new SmtpIntegrationDto(
-            "smtp.example.com",
-            587,
-            "STARTTLS",
-            "noreply@comicpos.example",
-            "••••••••••••••••",
-            "DEMO · Chưa kiểm thử"
-        );
+        // Nothing configured yet: report empty values and "Chưa cấu hình", never demo IDs or masked fake secrets.
+        const string NotConfigured = "Chưa cấu hình";
+        var zaloOa = new ZaloOaIntegrationDto("", "", "", "", "", "", "", "", "", NotConfigured);
+        var bookMetadata = new BookMetadataIntegrationDto("Google Books → Open Library", "", "https://openlibrary.org/api/books", NotConfigured);
+        var smtp = new SmtpIntegrationDto("", 587, "STARTTLS", "", "", NotConfigured);
 
         if (setting != null)
         {
@@ -567,9 +545,9 @@ public sealed class SystemSettingsService(
             zaloOa with { SecretKey = MergeSecret(zaloOa.SecretKey, ""), AccessToken = MergeSecret(zaloOa.AccessToken, "") },
             bookMetadata with { GoogleBooksApiKey = MergeSecret(bookMetadata.GoogleBooksApiKey, "") },
             smtp with { Password = MergeSecret(smtp.Password, "") },
-            reasonSetting?.UpdatedAt ?? new DateTime(2026, 10, 18, 0, 0, 0, DateTimeKind.Utc),
+            reasonSetting?.UpdatedAt,
             await ActorNameAsync(reasonSetting?.UpdatedBy, cancellationToken),
-            reasonSetting?.Description ?? "Thiết lập môi trường minh họa, không sử dụng khóa sản xuất."
+            reasonSetting?.Description
         );
     }
 

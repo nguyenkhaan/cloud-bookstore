@@ -248,7 +248,7 @@ export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps>
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  ⚠️ Bạn là người gửi yêu cầu duyệt này. Vui lòng để Quản lý khác xử lý.
+                  Bạn là người gửi yêu cầu duyệt này. Vui lòng để Quản lý khác xử lý.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

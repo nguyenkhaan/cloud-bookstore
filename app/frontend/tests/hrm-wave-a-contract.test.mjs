@@ -67,7 +67,7 @@ test('SCR-HRM-04 requests route uses real request API and supports all staff opt
   const page = readFileSync(src('features', 'hr', 'pages', 'HrRequestsPage.tsx'), 'utf8')
   const hook = readFileSync(src('features', 'hr', 'hr-requests.hook.ts'), 'utf8')
   const service = readFileSync(src('features', 'hr', 'hr-requests.service.ts'), 'utf8')
-  const create = readFileSync(src('features', 'hr', 'components', 'CreateHrRequestCard.tsx'), 'utf8')
+  const create = readFileSync(src('features', 'hr', 'components', 'CreateHrRequestDialog.tsx'), 'utf8')
 
   assert.match(route, /path="\/hr\/requests"\s+element=\{<RequireSession><RoleGuard screenId="hrRequests"><HrRequestsPage\s*\/>/)
   assert.match(page, /data-testid="hrm04-tab-mine"/)

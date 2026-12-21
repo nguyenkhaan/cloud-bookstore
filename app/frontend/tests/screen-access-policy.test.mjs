@@ -21,6 +21,8 @@ after(async () => {
 
 const matrix = {
   login: ['N', 'N', 'N'],
+  register: ['N', 'N', 'N'],
+  verifyRegister: ['N', 'N', 'N'],
   forgotPassword: ['N', 'N', 'N'],
   resetPassword: ['N', 'N', 'N'],
   changePassword: ['R,U', 'R,U', 'R,U'],
@@ -54,6 +56,10 @@ const matrix = {
   audit: ['N', 'R', 'R'],
   auditCopyLifecycle: ['N', 'R', 'R'],
   reports: ['N', 'R', 'N'],
+  reportsSales: ['N', 'R', 'N'],
+  reportsRentals: ['N', 'R', 'N'],
+  reportsInventory: ['N', 'R', 'N'],
+  reportsStaffCash: ['N', 'R', 'N'],
   reportsRevenueExpense: ['N', 'R', 'N'],
   reportsDepositReconciliation: ['N', 'R', 'N'],
   reportsTaxDeclaration: ['N', 'R', 'N'],

@@ -87,3 +87,18 @@ export async function completeCustomerBuyback(
     throw new Error(extractErrorMessage(err))
   }
 }
+
+export async function requestBuybackReversal(
+  buybackId: string,
+  reason: string,
+): Promise<{ id: string; referenceCode: string; status: string }> {
+  try {
+    const res = await privateClient.post<{ id: string; referenceCode: string; status: string }>(
+      `/buybacks/${encodeURIComponent(buybackId)}/reversal-requests`,
+      { reason: reason.trim() },
+    )
+    return res.data
+  } catch (err) {
+    throw new Error(extractErrorMessage(err))
+  }
+}

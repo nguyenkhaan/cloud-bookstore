@@ -73,7 +73,6 @@ export default function PayslipPage() {
         ) : undefined
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: routeEmployeeId ? 'Đối soát phiếu lương' : 'Phiếu lương cá nhân' },
       ]}

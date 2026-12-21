@@ -188,7 +188,6 @@ export default function PayrollAdjustmentPage() {
   return (
     <MainLayout
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Bảng lương', to: hrPaths.payroll },
         { label: 'Điều chỉnh kỳ sau' },
@@ -237,7 +236,7 @@ export default function PayrollAdjustmentPage() {
           <Card
             className="max-w-3xl"
             padding="lg"
-            subtitle={cardSubtitleParts.join(' · ') || 'Chọn nhân viên và kỳ tiếp theo cần bù trừ'}
+            subtitle={cardSubtitleParts.join(' · ') || undefined}
             title="Khoản điều chỉnh kỳ sau"
           >
             <form

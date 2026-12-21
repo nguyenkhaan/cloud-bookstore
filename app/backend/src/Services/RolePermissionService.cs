@@ -9,16 +9,33 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace backend.src.Services;
 
-public sealed class RolePermissionService(AppDbContext db)
+/// <param name="cache">Optional process cache for the resolved matrix (Y7); invalidated when Admin saves the matrix.</param>
+public sealed class RolePermissionService(AppDbContext db, IMemoryCache? cache = null)
 {
+    private const string CacheKey = "rbac.permissions.resolved";
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
+
     public const string SettingKey = "rbac.permissions_v1";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     public static readonly IReadOnlyList<RbacMatrixItemDto> Defaults = BuildCatalog();
 
     public async Task<IReadOnlyList<RbacMatrixItemDto>> GetItemsAsync(CancellationToken ct = default)
+    {
+        if (cache != null && cache.TryGetValue(CacheKey, out IReadOnlyList<RbacMatrixItemDto>? cached) && cached != null)
+            return cached;
+        var items = await LoadItemsAsync(ct);
+        cache?.Set(CacheKey, items, CacheTtl);
+        return items;
+    }
+
+    /// <summary>Drops the cached matrix so the next request reads the saved grants (ADR-007: effective from the next request).</summary>
+    public void InvalidateCache() => cache?.Remove(CacheKey);
+
+    private async Task<IReadOnlyList<RbacMatrixItemDto>> LoadItemsAsync(CancellationToken ct)
     {
         var stored = await db.SystemSettings.AsNoTracking().SingleOrDefaultAsync(s => s.Key == SettingKey, ct);
         if (stored == null) return Defaults;

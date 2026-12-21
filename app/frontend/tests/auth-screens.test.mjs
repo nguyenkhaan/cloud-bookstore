@@ -48,10 +48,9 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
   test('AppRoutes declares all AUTH routes once with proper GuestOnly and RequireSession guards', () => {
     const routes = readSrc('routes', 'AppRoutes.tsx')
 
-    const guestPaths = ['/login', '/forgot-password', '/reset-password']
+    const guestPaths = ['/login', '/register', '/verify-register', '/forgot-password', '/reset-password']
     const protectedPaths = ['/change-password', '/first-change-password', '/profile']
 
-    assert.doesNotMatch(routes, /path="\/register"|path="\/verify-register"/)
 
     for (const routePath of guestPaths) {
       const escaped = routePath.replace(/\//g, '\\/')
@@ -134,7 +133,7 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
     assert.ok(bannerIdx > submitIdx, 'error Banner must render below the login submit button')
 
     assert.match(loginSource, /data-testid="auth-forgot-link"/)
-    assert.doesNotMatch(loginSource, /data-testid="auth-register-link"/)
+    assert.match(loginSource, /data-testid="auth-register-link"/)
   })
 
   test('SCR-AUTH-05 enforces user decisions (no 2FA/OTP row, no IP column, no top-right Save CTA, no emojis)', () => {

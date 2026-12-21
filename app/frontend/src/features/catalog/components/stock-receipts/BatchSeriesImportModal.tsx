@@ -29,8 +29,8 @@ export function BatchSeriesImportModal({
 }: BatchSeriesImportModalProps) {
   const [seriesId, setSeriesId] = useState(() => seriesOptions[0]?.value ?? '')
   const [fromVol, setFromVol] = useState('1')
-  const [toVol, setToVol] = useState('5')
-  const [quantityEach, setQuantityEach] = useState('5')
+  const [toVol, setToVol] = useState('')
+  const [quantityEach, setQuantityEach] = useState('')
   const [unitCost, setUnitCost] = useState('')
 
   const handleSubmit = (event: FormEvent) => {
@@ -53,7 +53,7 @@ export function BatchSeriesImportModal({
   return (
     <CatalogDialog
       onClose={onClose}
-      title="Nhập kho theo Trọn bộ (Boxset / Series)"
+      title="Nhập theo bộ sách"
     >
       <form className="space-y-4" onSubmit={handleSubmit}>
         <SelectBox
@@ -102,7 +102,7 @@ export function BatchSeriesImportModal({
           value={unitCost}
         />
         <p className="text-xs text-slate-500">
-          Hệ thống chỉ lấy các ấn bản thuộc bộ sách đã chọn trong khoảng tập tương ứng; ấn bản đã có sẵn trong phiếu sẽ được cộng dồn số lượng.
+          Ấn bản đã có trong phiếu được cộng dồn số lượng.
         </p>
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button onClick={onClose} type="button" variant="ghost">

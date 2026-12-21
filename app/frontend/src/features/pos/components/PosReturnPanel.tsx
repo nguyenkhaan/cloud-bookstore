@@ -308,13 +308,13 @@ export function PosReturnPanel() {
 
   const conditionOptions = useMemo(
     () => [
-      { value: 'NORMAL', label: 'Nguyên vẹn (→ AVAILABLE)' },
+      { value: 'NORMAL', label: 'Nguyên vẹn' },
       ...standardDamagePolicies.map((policyItem) => ({
         value: `DAMAGED_STD:${policyItem.conditionName}`,
         label: `Hư hỏng · ${policyItem.conditionName} (${policyItem.penaltyPct}%)`,
       })),
       { value: 'DAMAGED_CUSTOM', label: 'Hư hỏng ngoại lệ (Cần Admin duyệt)' },
-      { value: 'LOST', label: 'Mất sách (Giữ 100% cọc → LOST)' },
+      { value: 'LOST', label: 'Mất sách (giữ 100% cọc)' },
     ],
     [standardDamagePolicies],
   )
@@ -560,7 +560,7 @@ export function PosReturnPanel() {
                   </tr>
                   <tr>
                     <td className="px-2 py-2.5 font-semibold">Phạt trả trễ</td>
-                    <td className="px-2 py-2.5 text-slate-500">Sau miễn phạt {detail?.policy.gracePeriodHours ?? 2}h · {detail?.policy.latePenaltyRatePct ?? 150}% đơn giá</td>
+                    <td className="px-2 py-2.5 text-slate-500">{detail ? `Sau miễn phạt ${detail.policy.gracePeriodHours}h · ${detail.policy.latePenaltyRatePct}% đơn giá` : '—'}</td>
                     <td className="px-2 py-2.5 text-right text-rose-600">{formatVnd(quote.totalLatePenalty)}</td>
                   </tr>
                   <tr>
@@ -605,7 +605,7 @@ export function PosReturnPanel() {
           bodyClassName="space-y-4"
         >
           {!detail ? (
-            <p className="text-xs text-slate-500">Chọn một phiếu đang cho thuê ở bên trái để bắt đầu kiểm định trả sách.</p>
+            <p className="text-xs text-slate-500">Chưa chọn phiếu thuê.</p>
           ) : !allVerified ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
               <AlertTriangle aria-hidden="true" className="mr-1 inline size-4" />

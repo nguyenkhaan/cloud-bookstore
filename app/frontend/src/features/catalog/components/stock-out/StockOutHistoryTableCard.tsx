@@ -26,7 +26,7 @@ export function StockOutHistoryTableCard({ historyLogs }: StockOutHistoryTableCa
             {historyLogs.length === 0 ? (
               <tr>
                 <td className="px-5 py-6 text-center text-slate-400" colSpan={4}>
-                  Lịch sử xử lý sẽ được ghi nhận sau khi phiếu được gửi phê duyệt.
+                  Chưa có lịch sử xử lý.
                 </td>
               </tr>
             ) : (

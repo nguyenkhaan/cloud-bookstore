@@ -122,6 +122,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-CASH-002 | Accepted | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
 | BR-CASH-003 | Accepted | Chênh lệch cuối ca cần giải trình; mọi ngoại lệ hoặc điều chỉnh két cần Admin duyệt. |
 | BR-CASH-004 | Accepted | Khoản chi tiền mặt gắn với ca đang mở không được vượt số dư lý thuyết hiện tại của két. |
+| BR-CASH-005 | Accepted | Cửa hàng có một két tiền mặt chung; tại một thời điểm chỉ có một ca két đang mở hoặc chờ duyệt chênh lệch (quyết định 2026-12-22, P7). |
 
 ## Nhân sự, chấm công và lương
 

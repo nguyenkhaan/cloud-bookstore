@@ -16,8 +16,12 @@ type PosBuybackSummarySidebarProps = {
   onChangePayoutMethod: (method: BuybackPayoutMethod) => void
   onCompleteBuyback: () => void
   onRequestApproval: () => void
+  onRequestReversal?: () => void
   payoutMethod: BuybackPayoutMethod
   requiresApproval: boolean
+  policyAvailable: boolean
+  singleItemLimit?: number
+  slipTotalLimit?: number
   totalCopies: number
   totalPayout: number
 }
@@ -32,16 +36,20 @@ export function PosBuybackSummarySidebar({
   onChangePayoutMethod,
   onCompleteBuyback,
   onRequestApproval,
+  onRequestReversal,
   payoutMethod,
   requiresApproval,
+  policyAvailable,
+  singleItemLimit,
+  slipTotalLimit,
   totalCopies,
   totalPayout,
 }: PosBuybackSummarySidebarProps) {
   const hasBooks = totalCopies > 0
   const canRequestApproval =
-    hasBooks && requiresApproval && approvalStatus !== 'APPROVED' && approvalStatus !== 'COMPLETED'
+    hasBooks && policyAvailable && requiresApproval && approvalStatus !== 'APPROVED' && approvalStatus !== 'COMPLETED'
   const canCompletePayout =
-    hasBooks &&
+    hasBooks && policyAvailable &&
     approvalStatus !== 'COMPLETED' &&
     (!requiresApproval || approvalStatus === 'APPROVED')
   return (
@@ -144,11 +152,13 @@ export function PosBuybackSummarySidebar({
             {approvalStatus === 'COMPLETED'
               ? `Đã hoàn tất chi tiền và sinh ${totalCopies} mã CopyBarcode (trạng thái chờ kho định giá & kích hoạt tại màn hình Nhập kho).`
               : approvalStatus === 'APPROVED'
-                ? 'Đã được Admin duyệt giá. Nhấn "Lập phiếu thu mua & Chi tiền" để hoàn tất.'
+                ? 'Admin đã duyệt giá.'
                 : !hasBooks
                   ? 'Quét ISBN hoặc chọn ấn bản để thêm sách vào danh sách thu mua.'
+                  : !policyAvailable
+                    ? 'Chưa tải được chính sách thu mua. Vui lòng tải lại trước khi lập phiếu.'
                   : requiresApproval
-                    ? 'Phiếu vượt hạn mức (> 200.000đ/cuốn hoặc tổng > 1.000.000đ). Cần gửi Admin duyệt giá tại Trung tâm phê duyệt trước khi chi tiền.'
+                    ? `Phiếu vượt hạn mức (${formatVnd(singleItemLimit ?? 0)}/cuốn hoặc tổng ${formatVnd(slipTotalLimit ?? 0)}). Cần gửi Admin duyệt giá trước khi chi tiền.`
                     : 'Phiếu nằm trong hạn mức cho phép. Thu ngân có thể nhấn "Lập phiếu thu mua & Chi tiền" ngay.'}
           </span>
         </div>
@@ -164,17 +174,33 @@ export function PosBuybackSummarySidebar({
         </p>
         <div>
           {approvalStatus === 'COMPLETED' ? (
-            <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-              Đã chi tiền & Sinh Barcode
-            </span>
+            <div className="space-y-2.5">
+              <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
+                Đã chi tiền & Sinh Barcode
+              </span>
+              {onRequestReversal && (
+                <Button
+                  className="w-full justify-center"
+                  disabled={isBusy}
+                  onClick={onRequestReversal}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Yêu cầu đảo phiếu thu mua
+                </Button>
+              )}
+            </div>
           ) : approvalStatus === 'APPROVED' ? (
             <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 border border-blue-200">
               Đã duyệt - Chờ chi tiền
             </span>
-          ) : (
+          ) : approvalStatus === 'PENDING' ? (
             <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
               Chờ Admin duyệt
             </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">Bản nháp</span>
           )}
         </div>
       </Card>

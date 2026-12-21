@@ -50,8 +50,9 @@ Feature, business rule, spec hoặc mã nguồn bị ảnh hưởng.
 | [`PDR-006`](./PDR-006-simple-staff-payroll-and-cash.md) | Accepted | Chấm công, lương và két tối giản cho MVP |
 | [`PDR-007`](./PDR-007-dual-channel-book-copy-availability.md) | Accepted | Bản sách mặc định dùng được cho cả bán và thuê |
 | [`PDR-008`](./PDR-008-canonical-role-identifiers.md) | Accepted | Canonical `ADMIN`, `CASHIER`, `INVENTORY_MANAGER` role identifiers |
-| [`PDR-009`](./PDR-009-periodic-hrm-requests-payroll-and-direct-onboarding.md) | Accepted | Full HRM workflows, direct staff onboarding, requests and periodic payroll |
+| [`PDR-009`](./PDR-009-periodic-hrm-requests-payroll-and-direct-onboarding.md) | Accepted; registration clause superseded by PDR-011 | Full HRM workflows, direct staff onboarding, requests and periodic payroll |
 | [`PDR-010`](./PDR-010-rental-pricing-rounding-and-damage-policy.md) | Accepted | Chốt `OQ-003` và `OQ-004`: đơn giá thuê, tính ngày theo block 24h, làm tròn VNĐ và khung phạt hư hỏng/mất sách |
+| [`PDR-011`](./PDR-011-employee-email-registration.md) | Accepted | Giữ đăng ký nhân viên qua email song song với Admin mời nhân viên; thay thế riêng phạm vi bỏ tự đăng ký của PDR-009 |
 | [`ADR-001`](./ADR-001-postgresql-primary-database.md) | Accepted | PostgreSQL là cơ sở dữ liệu chính |
 | [`ADR-002`](./ADR-002-aspnet-core-backend.md) | Accepted | ASP.NET Core là backend chính thức |
 | [`ADR-003`](./ADR-003-browser-cookie-authentication.md) | Accepted (Bearer fallback superseded by `ADR-009`) | JWT browser session dùng HttpOnly cookie và synchronizer CSRF token |

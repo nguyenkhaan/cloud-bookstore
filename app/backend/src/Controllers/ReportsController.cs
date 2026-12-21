@@ -80,6 +80,38 @@ public class ReportsController(ReportsService reportsService) : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("sales")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<BusinessReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BusinessReportResponse>> GetSalesReport(
+        [FromQuery] BusinessReportQuery query, CancellationToken cancellationToken)
+        => Ok(await reportsService.GetSalesReportAsync(query, cancellationToken));
+
+    [HttpGet("rentals")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<BusinessReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BusinessReportResponse>> GetRentalsReport(
+        [FromQuery] BusinessReportQuery query, CancellationToken cancellationToken)
+        => Ok(await reportsService.GetRentalsReportAsync(query, cancellationToken));
+
+    [HttpGet("inventory")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<BusinessReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BusinessReportResponse>> GetInventoryReport(
+        [FromQuery] BusinessReportQuery query, CancellationToken cancellationToken)
+        => Ok(await reportsService.GetInventoryReportAsync(query, cancellationToken));
+
+    [HttpGet("staff-cash")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<BusinessReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BusinessReportResponse>> GetStaffCashReport(
+        [FromQuery] BusinessReportQuery query, CancellationToken cancellationToken)
+        => Ok(await reportsService.GetStaffCashReportAsync(query, cancellationToken));
+
     private Guid? GetCurrentEmployeeId()
     {
         var claim = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);

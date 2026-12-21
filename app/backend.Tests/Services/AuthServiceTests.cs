@@ -319,16 +319,16 @@ public sealed class AuthServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public void AuthController_does_not_expose_self_registration_endpoints_per_PDR_009()
+    public void AuthController_exposes_registration_and_email_verification_endpoints()
     {
         var methodNames = typeof(AuthController)
             .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
             .Select(method => method.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.DoesNotContain("Register", methodNames);
-        Assert.DoesNotContain("Verify", methodNames);
-        Assert.DoesNotContain("ResendVerification", methodNames);
+        Assert.Contains("Register", methodNames);
+        Assert.Contains("Verify", methodNames);
+        Assert.Contains("ResendVerification", methodNames);
     }
 
     [Fact]

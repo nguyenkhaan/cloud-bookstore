@@ -109,9 +109,6 @@ export const BuybackApprovalsTable: React.FC<BuybackApprovalsTableProps> = ({ on
                 <tr>
                   <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>
                     <p className="font-semibold text-slate-700">Không có yêu cầu thu mua nào</p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Các phiếu thu mua có giá &gt; 200.000đ/cuốn sẽ xuất hiện tại đây khi quầy thu mua gửi duyệt.
-                    </p>
                   </td>
                 </tr>
               ) : (

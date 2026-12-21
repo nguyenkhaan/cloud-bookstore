@@ -428,11 +428,11 @@ describe('AC 2 & AC 4: CustomerListPage rendering & cleanup contracts', { concur
         flagReason: 'Trễ hạn 3 ngày',
       }),
     ]
-    queryClient.setQueryData(hookMod.customerKeys.list({ page: 1, pageSize: 10, search: undefined, isFlagged: undefined }), {
+    queryClient.setQueryData(hookMod.customerKeys.list({ page: 1, pageSize: 20, search: undefined, isFlagged: undefined }), {
       items: sampleCustomers,
       totalCount: 2,
       page: 1,
-      pageSize: 10,
+      pageSize: 20,
       totalPages: 1,
       hasPreviousPage: false,
       hasNextPage: false,
@@ -457,20 +457,22 @@ describe('AC 2 & AC 4: CustomerListPage rendering & cleanup contracts', { concur
       ),
     )
 
-    // AC 2: "+ Thêm mới khách hàng" uses primary indigo styling (not white-on-white)
-    assert.match(html, /<button[^>]*bg-indigo-600 text-white[^>]*>[\s\S]*?\+ Thêm mới khách hàng/)
+    // Primary action uses indigo styling
+    assert.match(html, /<button[^>]*bg-indigo-600 text-white[^>]*>[\s\S]*?Thêm khách hàng/)
 
-    // PDR-003: StatCard privilege descriptions match 5% Silver / 10% Gold
-    assert.match(html, /Giảm 5% thuê · 5% mua/)
-    assert.match(html, /Giảm 10% thuê · 10% mua/)
-    assert.doesNotMatch(html, /Giảm 10% thuê · 5% mua/)
-    assert.doesNotMatch(html, /Giảm 20% thuê · 10% mua/)
+    // U3: no KPI tiles on the list page; the table is the page
+    assert.doesNotMatch(html, /Giảm 5% thuê · 5% mua|Giảm 10% thuê · 10% mua/)
+    assert.match(html, /<caption class="sr-only">Danh sách khách hàng<\/caption>/)
 
-    // AC 3: Filter labels inline with accessible labels, no top label headers
-    assert.match(html, /aria-label="Hạng thành viên"/)
-    assert.match(html, /Hạng: Tất cả/)
-    assert.match(html, /aria-label="Trạng thái"/)
-    assert.match(html, /Trạng thái: Tất cả/)
+    // Search and filters carry visible labels
+    assert.match(html, /<label[^>]*>Tìm khách hàng<\/label>/)
+    assert.match(html, />Hạng<\/span>/)
+    assert.match(html, />Tình trạng<\/span>/)
+
+    // No fabricated data: positional customer codes and a hard-coded "holding 0/limit" column are gone
+    assert.doesNotMatch(html, /KH-\d{4}/)
+    assert.doesNotMatch(html, /Đang giữ/)
+    assert.match(html, /Trễ hạn 3 ngày/)
 
     // AC 4: Mock artifacts and internal codes absent
     assert.doesNotMatch(html, /SCR-CRM-01/)
@@ -478,9 +480,9 @@ describe('AC 2 & AC 4: CustomerListPage rendering & cleanup contracts', { concur
     assert.doesNotMatch(html, /\+24 khách trong tháng/)
     assert.doesNotMatch(html, /Chi tiêu hợp lệ = tiền mua sách/)
 
-    // AC 5.1: "Xem chi tiết" links directly to /customers/:id
-    assert.match(html, /href="\/customers\/cust-a"[^>]*>Xem chi tiết<\/a>/)
-    assert.match(html, /href="\/customers\/cust-b"[^>]*>Xem chi tiết<\/a>/)
+    // AC 5.1: the customer name links directly to /customers/:id
+    assert.match(html, /href="\/customers\/cust-a"[^>]*>Lê Minh Khôi<\/a>/)
+    assert.match(html, /href="\/customers\/cust-b"[^>]*>Trần Thu Hà<\/a>/)
   })
 })
 
@@ -508,11 +510,19 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
     assert.match(formatDateVi(localSample), /^\d{2}\/\d{2}\/2026$/)
   })
 
-  test('getTierPolicy enforces BR-MEMBER-004..008 boundaries, progress clamping, and safe numeric edge cases', () => {
+  test('getTierPolicy uses current policy and handles missing policy without invented values', () => {
     const { getTierPolicy } = presentationMod
+    const membershipPolicy = { tiers: [
+      { name: 'REGULAR', displayName: 'Thường', rankOrder: 1, minSpend: 0, maxBooks: 3, maxRentalDays: 14, rentDiscountPct: 0, saleDiscountPct: 0 },
+      { name: 'SILVER', displayName: 'Bạc', rankOrder: 2, minSpend: 1_000_000, maxBooks: 5, maxRentalDays: 21, rentDiscountPct: 5, saleDiscountPct: 5 },
+      { name: 'GOLD', displayName: 'Vàng', rankOrder: 3, minSpend: 3_000_000, maxBooks: 8, maxRentalDays: 30, rentDiscountPct: 10, saleDiscountPct: 10 },
+    ] }
+    const tier = (name, spend) => getTierPolicy(name, spend, membershipPolicy)
+    assert.equal(getTierPolicy('REGULAR', 0, undefined), null)
+    assert.equal(tier('unknown-tier', 0), null)
 
     // Regular boundaries
-    const regZero = getTierPolicy('REGULAR', 0)
+    const regZero = tier('REGULAR', 0)
     assert.deepEqual(regZero, {
       tierKey: 'REGULAR',
       label: 'Thường',
@@ -526,26 +536,26 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
       progressPercent: 0,
     })
 
-    const regMid = getTierPolicy(undefined, 500_000)
+    const regMid = tier(undefined, 500_000)
     assert.equal(regMid.tierKey, 'REGULAR')
     assert.equal(regMid.remainingToNextTier, 500_000)
     assert.equal(regMid.progressPercent, 50)
 
-    const regNegative = getTierPolicy('unknown-tier', -250_000)
+    const regNegative = tier(undefined, -250_000)
     assert.equal(regNegative.tierKey, 'REGULAR')
     assert.equal(regNegative.remainingToNextTier, 1_000_000)
     assert.equal(regNegative.progressPercent, 0)
 
-    const regNaN = getTierPolicy('REGULAR', Number.NaN)
+    const regNaN = tier('REGULAR', Number.NaN)
     assert.equal(regNaN.remainingToNextTier, 1_000_000)
     assert.equal(regNaN.progressPercent, 0)
 
-    const regExceeded = getTierPolicy('REGULAR', 1_250_000)
+    const regExceeded = tier('REGULAR', 1_250_000)
     assert.equal(regExceeded.remainingToNextTier, 0)
     assert.equal(regExceeded.progressPercent, 100)
 
     // Silver boundaries (1M -> 3M)
-    const silverMin = getTierPolicy('silver', 1_000_000)
+    const silverMin = tier('silver', 1_000_000)
     assert.deepEqual(silverMin, {
       tierKey: 'SILVER',
       label: 'Bạc',
@@ -559,12 +569,12 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
       progressPercent: 33,
     })
 
-    const silverMid = getTierPolicy('SILVER', 1_500_000)
+    const silverMid = tier('SILVER', 1_500_000)
     assert.equal(silverMid.progressPercent, 50)
     assert.equal(silverMid.remainingToNextTier, 1_500_000)
 
     // Gold (max tier >= 3M)
-    const gold = getTierPolicy('gold', 3_000_000)
+    const gold = tier('gold', 3_000_000)
     assert.deepEqual(gold, {
       tierKey: 'GOLD',
       label: 'Vàng',
@@ -577,6 +587,10 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
       remainingToNextTier: 0,
       progressPercent: 100,
     })
+    membershipPolicy.tiers[1].minSpend = 2_000_000
+    membershipPolicy.tiers[1].saleDiscountPct = 7
+    assert.equal(tier('REGULAR', 500_000).nextTierThreshold, 2_000_000)
+    assert.equal(tier('SILVER', 2_000_000).saleDiscountPct, 7)
   })
 
   test('customerPaths.customerDetail encodes special IDs and features/customers barrel exports contracted symbols', () => {
@@ -678,6 +692,11 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     })
     populatedClient.setQueryData(hookMod.customerKeys.detail(silverCustomer.id), silverCustomer)
+    populatedClient.setQueryData(['settings', 'tiers'], { tiers: [
+      { name: 'REGULAR', displayName: 'Thường', rankOrder: 1, minSpend: 0, maxBooks: 3, maxRentalDays: 14, rentDiscountPct: 0, saleDiscountPct: 0 },
+      { name: 'SILVER', displayName: 'Bạc', rankOrder: 2, minSpend: 1_000_000, maxBooks: 5, maxRentalDays: 21, rentDiscountPct: 5, saleDiscountPct: 5 },
+      { name: 'GOLD', displayName: 'Vàng', rankOrder: 3, minSpend: 3_000_000, maxBooks: 8, maxRentalDays: 30, rentDiscountPct: 10, saleDiscountPct: 10 },
+    ] })
     populatedClient.setQueryData(['role-permissions', undefined, undefined, 'ADMIN'], [
       'CustomerHistory.GetSummary', 'CustomerHistory.GetRentals', 'CustomerHistory.GetSales',
       'CustomerHistory.GetBuybacks', 'CustomerHistory.GetViolations', 'Customers.UpdateCustomer',

@@ -66,7 +66,7 @@ export function StockAlertRestockSuggestionCard({
 
       <div>
         <Button onClick={() => onCreateRestockReceipt(selectedEdition)} type="button" variant="primary">
-          + Lập Phiếu Nhập NCC cho ấn bản này →
+          Lập phiếu nhập
         </Button>
       </div>
     </Card>

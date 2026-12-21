@@ -102,7 +102,7 @@ export function StockOutBookLinesCard({
             {lines.length === 0 ? (
               <tr>
                 <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
-                  Chưa có bản sách nào được chọn. Hãy quét hoặc nhập CopyBarcode ở trên để thêm vào phiếu xuất.
+                  Chưa có bản sách.
                 </td>
               </tr>
             ) : (

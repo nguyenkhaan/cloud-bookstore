@@ -186,18 +186,21 @@ public static class CustomerBuybackHelper
             throw new BadRequestException("Vui lòng nhập ISBN hoặc tên sách để tra cứu.");
         }
 
-        var clean = rawQuery.Trim().Replace("-", "").Replace(" ", "");
-        var qLower = rawQuery.Trim().ToLowerInvariant();
+        var candidates = from e in dbContext.Editions.AsNoTracking()
+                         where e.IsActive
+                         join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
+                         select new { Edition = e, Title = t };
 
-        var rows = await (from e in dbContext.Editions.AsNoTracking()
-                          where e.IsActive
-                          join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
-                          select new { Edition = e, Title = t })
-            .ToListAsync(cancellationToken);
-
-        var matched = rows.FirstOrDefault(x =>
-            (x.Edition.Isbn != null && x.Edition.Isbn.Replace("-", "").Replace(" ", "").Contains(clean, StringComparison.OrdinalIgnoreCase)) ||
-            x.Title.Name.ToLowerInvariant().Contains(qLower));
+        // A full ISBN must match exactly (B8): a partial or mistyped number never selects another edition.
+        var matched = IsbnHelper.TryNormalizeAndValidate(rawQuery, out var isbn)
+            ? await candidates
+                .Where(x => x.Edition.Isbn != null && x.Edition.Isbn.Replace("-", "").Replace(" ", "").ToUpper() == isbn)
+                .OrderBy(x => x.Title.Name).ThenBy(x => x.Edition.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+            : await candidates
+                .Where(x => x.Title.Name.ToLower().Contains(rawQuery.Trim().ToLower()))
+                .OrderBy(x => x.Title.Name).ThenBy(x => x.Edition.Id)
+                .FirstOrDefaultAsync(cancellationToken);
 
         if (matched is null)
         {

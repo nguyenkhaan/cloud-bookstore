@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '@/components/common'
 import type { StockReceiptSummary } from '../../catalog.type'
 import { CatalogDialog } from '../CatalogDialog'
@@ -14,6 +15,8 @@ type RecentStockReceiptsModalProps = {
   onClose: () => void
   onSelectReceipt: (receiptId: string) => void
   receipts: readonly StockReceiptSummary[]
+  totalCount: number
+  pagination?: ReactNode
 }
 
 export function RecentStockReceiptsModal({
@@ -25,6 +28,8 @@ export function RecentStockReceiptsModal({
   onClose,
   onSelectReceipt,
   receipts,
+  totalCount,
+  pagination,
 }: RecentStockReceiptsModalProps) {
   const isFilteringBySupplier = filterMode === 'supplier'
   const isBuybackMode = filterMode === 'buyback'
@@ -33,16 +38,11 @@ export function RecentStockReceiptsModal({
     <CatalogDialog
       onClose={onClose}
       size="lg"
-      title={`Phiếu nhập gần đây (${receipts.length})`}
+      title={`Phiếu nhập (${totalCount})`}
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs text-slate-500">
-              {isBuybackMode
-                ? 'Chọn phiếu thu mua từ khách để kho định giá bán, giá thuê, in tem và mở bán (AVAILABLE).'
-                : 'Nhấn vào một phiếu bất kỳ để nạp chi tiết và mã vạch đã sinh vào biểu mẫu.'}
-            </p>
             {isFilteringBySupplier && activeSupplierLabel && (
               <p className="text-xs font-semibold text-indigo-700">
                 Đang lọc theo: {activeSupplierLabel}
@@ -101,8 +101,8 @@ export function RecentStockReceiptsModal({
               <tr>
                 <th className="px-4 py-3 text-left" scope="col">Mã phiếu / NCC</th>
                 <th className="px-4 py-3 text-left" scope="col">Ngày nhập</th>
-                <th className="px-4 py-3 text-left" scope="col">Số lượng</th>
-                <th className="px-4 py-3 text-left" scope="col">Giá trị</th>
+                <th className="px-4 py-3 text-right" scope="col">Số lượng</th>
+                <th className="px-4 py-3 text-right" scope="col">Giá trị</th>
                 <th className="px-4 py-3 text-left" scope="col">Trạng thái</th>
               </tr>
             </thead>
@@ -135,14 +135,14 @@ export function RecentStockReceiptsModal({
                       onClick={() => onSelectReceipt(rec.id)}
                     >
                       <td className="px-4 py-3.5">
-                        <span className="font-mono font-bold text-slate-900 block">{rec.code}</span>
+                        <button className="block rounded text-left font-mono font-bold text-slate-900 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={(event) => { event.stopPropagation(); onSelectReceipt(rec.id) }} type="button">{rec.code}</button>
                         <span className="text-slate-600">{rec.supplierName ?? 'Nhà cung cấp'}</span>
                       </td>
                       <td className="px-4 py-3.5 text-slate-500">{formatDateVi(rec.createdAt)}</td>
-                      <td className="px-4 py-3.5 text-slate-700">
+                      <td className="px-4 py-3.5 text-right tabular-nums text-slate-700">
                         {rec.totalCopies} cuốn ({rec.generatedCopyCount} mã vạch)
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
@@ -156,6 +156,7 @@ export function RecentStockReceiptsModal({
               )}
             </tbody>
           </table>
+          {pagination}
         </div>
 
         <div className="flex justify-end border-t border-slate-100 pt-3">

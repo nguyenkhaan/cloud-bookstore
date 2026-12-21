@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowUpRight, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
@@ -11,7 +11,6 @@ import {
   useCreateSupplierMutation,
   useDeleteSupplierMutation,
   useSuppliersPageQuery,
-  useSupplierStatsQuery,
   useUpdateSupplierMutation,
   useUpdateSupplierStatusMutation,
 } from '../catalog.hook'
@@ -73,7 +72,6 @@ export default function SuppliersPage() {
     page,
     pageSize: SUPPLIER_PAGE_SIZE,
   })
-  const statsQuery = useSupplierStatsQuery()
 
   const createSupplier = useCreateSupplierMutation()
   const updateSupplier = useUpdateSupplierMutation()
@@ -85,7 +83,6 @@ export default function SuppliersPage() {
   const totalSuppliers = suppliersPage?.totalCount ?? suppliers.length
   const totalPages = Math.max(1, suppliersPage?.totalPages ?? 1)
   const currentPage = Math.min(page, totalPages)
-  const stats = statsQuery.data
 
   const selectedSupplier = useMemo(
     () => suppliers.find((s) => s.id === selectedId) ?? suppliers[0] ?? null,
@@ -226,48 +223,11 @@ export default function SuppliersPage() {
     <WarehouseWorkspace
       action={
         canCreate ? (
-          <Button onClick={() => setIsAddDialogOpen(true)}>+ Thêm nhà cung cấp</Button>
+          <Button onClick={() => setIsAddDialogOpen(true)} variant="primary">Thêm nhà cung cấp</Button>
         ) : undefined
       }
-      title="Đối tác & Nhà cung cấp"
+      title="Nhà cung cấp"
     >
-      <section className="grid gap-5 md:grid-cols-3">
-        <Card padding="lg">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Đối tác đang hợp tác</span>
-            <ArrowUpRight className="h-4 w-4 text-slate-400" />
-          </div>
-          <p className="mt-2.5 text-2xl font-black text-slate-900">{stats?.activeCount ?? 0}</p>
-          <p className="mt-2 text-xs text-slate-500">
-            Tổng {stats?.totalCount ?? 0} đối tác ({stats?.inactiveCount ?? 0} ngừng hợp tác)
-          </p>
-        </Card>
-
-        <Card padding="lg">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Tổng giá trị đã nhập</span>
-            <ArrowUpRight className="h-4 w-4 text-slate-400" />
-          </div>
-          <p className="mt-2.5 text-2xl font-black text-slate-900">
-            {formatVnd(stats?.totalImportAmount ?? 0)}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">Chứng từ hợp lệ đã xác nhận hoàn tất</p>
-        </Card>
-
-        <Card padding="lg">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Phiếu nhập đang xử lý</span>
-            <ArrowUpRight className="h-4 w-4 text-slate-400" />
-          </div>
-          <p className="mt-2.5 text-2xl font-black text-amber-600">
-            {formatVnd(stats?.totalPendingAmount ?? 0)}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            {stats?.pendingReceiptCount ?? 0} phiếu nháp / chờ duyệt
-          </p>
-        </Card>
-      </section>
-
       <Card className="overflow-hidden" padding="none">
         <div className="space-y-4 p-5">
           <div className="flex items-center justify-between">
@@ -347,7 +307,7 @@ export default function SuppliersPage() {
               ) : suppliers.length === 0 ? (
                 <tr>
                   <td className="px-5 py-10 text-center text-slate-500" colSpan={6}>
-                    Chưa có nhà cung cấp nào phù hợp với bộ lọc. Nhấn &ldquo;+ Thêm nhà cung cấp&rdquo; để tạo mới.
+                    Không có nhà cung cấp khớp bộ lọc.
                   </td>
                 </tr>
               ) : (

@@ -66,7 +66,7 @@ export function StockReceiptSupplierCard({
           type="button"
           variant="outline"
         >
-          Phiếu nhập gần đây ({recentReceiptCount})
+          Phiếu nhập ({recentReceiptCount})
         </Button>
         {supplierFilterId && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">

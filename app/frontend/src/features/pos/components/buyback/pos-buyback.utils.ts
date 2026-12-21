@@ -1,4 +1,5 @@
 import type { SelectOption } from '@/components/common'
+import type { PrintableBarcodeLabelItem } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import type { BuybackPolicyConfig } from '@/features/settings/settings.type'
 
 export type BuybackGrade = 'A' | 'B' | 'C' | 'D'
@@ -15,6 +16,17 @@ export type BuybackLineItem = {
   expectedSellingPrice: number
   barcodePreview: string
   needsApproval: boolean
+}
+
+export function printableBuybackLabels(lines: readonly BuybackLineItem[], stage: BuybackApprovalStage): PrintableBarcodeLabelItem[] {
+  if (stage !== 'COMPLETED') return []
+  return lines.filter(line => /^BC/i.test(line.barcodePreview) && !/^BC-PREVIEW/i.test(line.barcodePreview)).map(line => ({
+    barcode: line.barcodePreview,
+    titleName: line.titleName,
+    sellingPrice: line.expectedSellingPrice,
+    grade: line.grade,
+    subtitle: 'Đã sinh trong kho',
+  }))
 }
 
 export type BuybackIsbnLookupResult = {

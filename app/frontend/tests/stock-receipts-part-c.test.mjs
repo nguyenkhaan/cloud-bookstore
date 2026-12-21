@@ -113,7 +113,7 @@ test('StockReceiptsPage removes fake debt/default lines and wires cancel, quick 
   assert.match(page, /QuickSupplierModal/)
   assert.match(quickSupplier, /useCreateSupplierMutation/)
   assert.match(page, /RecentStockReceiptsModal/)
-  assert.match(supplierCard, /Phiếu nhập gần đây \(\{recentReceiptCount\}\)/)
+  assert.match(supplierCard, /Phiếu nhập \(\{recentReceiptCount\}\)/)
   assert.match(page, /activeReceiptsSupplierId/)
   assert.match(recentModal, /Chỉ NCC đang chọn/)
   assert.match(recentModal, /Tất cả NCC/)
@@ -156,7 +156,7 @@ test('stock receipt utils never fabricate 50k/60k cover prices or default sellin
         coverPrice: 0,
         quantity: 1,
         unitCost: 20000,
-        conditionGrade: 'A',
+        conditionGrade: 'B',
         availability: 'BOTH',
         sellingPrice: null,
         rentalRate: null,
@@ -169,6 +169,7 @@ test('stock receipt utils never fabricate 50k/60k cover prices or default sellin
   assert.equal(mappedDraft[0].coverPrice, 0)
   assert.equal(mappedDraft[0].sellingPrice, 0)
   assert.equal(mappedDraft[0].rentalRate, 0)
+  assert.equal(mappedDraft[0].conditionGrade, 'B', 'tem và bản nháp phải giữ Grade của dòng thu mua')
 
   // P3: explicit suggestion only fills empty lines and never overrides entered values or SALE_ONLY rental rates
   const suggested = utils.applyPricingSuggestion(

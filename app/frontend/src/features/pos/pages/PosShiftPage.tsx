@@ -79,11 +79,11 @@ export default function PosShiftPage() {
   const [openingBalance, setOpeningBalance] = useState('')
   const [openingNote, setOpeningNote] = useState('')
   const opening = useOpenCashSessionMutation()
-  const currentUser = auth?.session?.user ?? { name: 'Khách', role: 'Chưa xác thực' }
+  const currentUser = auth?.session?.user
   const canOpen = permissions.permissionCodes.has('CashSessions.Open')
   const validBalance = openingBalance !== '' && Number.isSafeInteger(Number(openingBalance)) && Number(openingBalance) >= 0
   return <AppLayout
-    breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Quầy giao dịch', to: posPaths.root }, { label: 'Ca làm việc & Két tiền mặt' }]}
+    breadcrumbs={[ { label: 'Quầy giao dịch', to: posPaths.root }, { label: 'Ca làm việc & Két tiền mặt' }]}
     currentPath="pos"
     onNavigate={(item) => { const path = workspacePathFor(item, auth?.session?.user?.roleCode, permissions.permissionCodes, permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'); if (path) navigate(path) }}
     onSignOut={auth?.signOut}

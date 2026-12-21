@@ -84,10 +84,10 @@ test('customer actions and settings writes are permission-gated', () => {
   assert.match(customerDetail, /can\(['"]Customers\.UpdateCustomer['"]\)/)
 
   for (const file of [
-    'features/settings/components/ScrSys01RentalPolicy.tsx',
-    'features/settings/components/ScrSys02MembershipTiers.tsx',
-    'features/settings/components/ScrSys03RbacMatrix.tsx',
-    'features/settings/components/ScrSys04Integrations.tsx',
+    'features/settings/components/RentalPolicySettings.tsx',
+    'features/settings/components/MembershipTierSettings.tsx',
+    'features/settings/components/RbacMatrixSettings.tsx',
+    'features/settings/components/IntegrationSettings.tsx',
   ]) {
     const content = source(file)
     assert.match(content, /usePermissions\(/, `${file} must use live permissions`)

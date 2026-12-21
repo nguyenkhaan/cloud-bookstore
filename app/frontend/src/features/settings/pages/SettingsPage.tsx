@@ -6,11 +6,11 @@ import { normalizeRoleCode } from '@/features/auth/role'
 import { usePermissions } from '@/hooks/usePermissions'
 import { SettingsTabBar } from '../components/SettingsTabBar'
 import { getVisibleSettingsTabs } from '../settings-tabs'
-import { ScrSys01RentalPolicy } from '../components/ScrSys01RentalPolicy'
-import { ScrSys02MembershipTiers } from '../components/ScrSys02MembershipTiers'
+import { RentalPolicySettings } from '../components/RentalPolicySettings'
+import { MembershipTierSettings } from '../components/MembershipTierSettings'
 import { BuybackPolicySettings } from '../components/BuybackPolicySettings'
-import { ScrSys03RbacMatrix } from '../components/ScrSys03RbacMatrix'
-import { ScrSys04Integrations } from '../components/ScrSys04Integrations'
+import { RbacMatrixSettings } from '../components/RbacMatrixSettings'
+import { IntegrationSettings } from '../components/IntegrationSettings'
 import { settingsPaths } from '../settings.route'
 import type { SystemTabKey } from '../settings.type'
 import { SettingsHistory } from '../components/SettingsHistory'
@@ -116,12 +116,12 @@ export default function SettingsPage() {
       <div className="flex w-full flex-col gap-6 pb-12">
         {visitedTabs.includes('rental') && (
           <div hidden={activeTab !== 'rental'}>
-            <ScrSys01RentalPolicy isAdmin={isAdmin} />
+            <RentalPolicySettings isAdmin={isAdmin} />
           </div>
         )}
         {visitedTabs.includes('tiers') && (
           <div hidden={activeTab !== 'tiers'}>
-            <ScrSys02MembershipTiers isAdmin={isAdmin} />
+            <MembershipTierSettings isAdmin={isAdmin} />
           </div>
         )}
         {visitedTabs.includes('buyback') && (
@@ -131,12 +131,12 @@ export default function SettingsPage() {
         )}
         {visitedTabs.includes('rbac') && (
           <div hidden={activeTab !== 'rbac'}>
-            <ScrSys03RbacMatrix isAdmin={isAdmin} />
+            <RbacMatrixSettings isAdmin={isAdmin} />
           </div>
         )}
         {visitedTabs.includes('integrations') && (
           <div hidden={activeTab !== 'integrations'}>
-            <ScrSys04Integrations isAdmin={isAdmin} />
+            <IntegrationSettings isAdmin={isAdmin} />
           </div>
         )}
         <SettingsHistory group={activeTab === 'tiers' ? 'membership' : activeTab} isAdmin={isAdmin} />

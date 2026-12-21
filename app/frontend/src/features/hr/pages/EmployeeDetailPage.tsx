@@ -153,7 +153,6 @@ export default function EmployeeDetailPage() {
         ) : undefined
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Danh sách nhân viên', to: `${hrPaths.employees}${location.search}` },
         { label: employee?.fullName ?? id },

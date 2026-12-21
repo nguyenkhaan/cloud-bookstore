@@ -3,6 +3,8 @@ import { useMatch, useSearchParams } from 'react-router-dom'
 import type { BreadcrumbItem } from '@/components/common/Breadcrumb'
 import {
   activateStockReceiptCopies,
+  approveStockOut,
+  cancelStockOut,
   cancelStockReceipt,
   completeStockReceipt,
   confirmStockOut,
@@ -24,6 +26,7 @@ import {
   deleteSeriesImage,
   deleteSupplier,
   deleteTitle,
+  rejectStockOut,
   deleteTitleImage,
   getCategory,
   getCopy,
@@ -171,6 +174,42 @@ export function useConfirmStockOutMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (stockOutId: string) => confirmStockOut(stockOutId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useApproveStockOutMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ stockOutId, reason }: { stockOutId: string; reason?: string | null }) =>
+      approveStockOut(stockOutId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useRejectStockOutMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ stockOutId, reason }: { stockOutId: string; reason: string }) =>
+      rejectStockOut(stockOutId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useCancelStockOutMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ stockOutId, reason }: { stockOutId: string; reason?: string | null }) =>
+      cancelStockOut(stockOutId, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['catalog'] })
       queryClient.invalidateQueries({ queryKey: ['approvals'] })
@@ -409,7 +448,7 @@ export function useCatalogBreadcrumbs(): BreadcrumbItem[] {
   if (isSuppliers) {
     return [
       root,
-      { label: 'Đối tác & Nhà cung cấp' },
+      { label: 'Nhà cung cấp' },
     ]
   }
   if (isStockReceipts) {

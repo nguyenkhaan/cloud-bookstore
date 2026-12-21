@@ -45,7 +45,7 @@
 | 🟠   | M4     | Nút "Combo Full Set", "Sao chép tập khuyết" không làm gì                                          |                 |
 | 🟠   | M5     | KPI tỷ lệ đủ bộ tự đặt mục tiêu 10 tập                                                        |                 |
 | 🟠   | A5     | Không có danh sách hóa đơn bán                                                                    | ✅ Đã xử lý |
-| 🟠   | A6     | Thiếu báo cáo REPORT-001..004                                                                         |                 |
+| 🟠   | A6     | Thiếu báo cáo REPORT-001..004                                                                         | ✅ Đã bổ sung; chờ UAT |
 | 🟠   | A7     | Không có thông báo nội bộ, nhật ký gửi, gửi lại                                               |                 |
 | 🟠   | A8     | Thiếu cấu hình thu mua                                                                                |                 |
 | 🟠   | A9     | Còn luồng tự đăng ký, mâu thuẫn PDR-009                                                          | ✅ Đã xử lý |
@@ -360,6 +360,7 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 ### 🔴 A1. Đảo giao dịch (hủy hóa đơn đã thanh toán, đảo thu mua, xuất hủy) chưa được hiện thực — ✅ Đã xử lý 2026-12-22
 
 > **Đã xử lý:** Bổ sung luồng yêu cầu & thực thi đảo giao dịch thật qua hàng chờ `ApprovalRequests` (P1) trong `DisposalReversalApprovalService`:
+>
 > - Hóa đơn bán (`POST /api/sales/{id}/reversal-requests` → `SaleService.ExecuteReversalAsync`): kiểm tra cửa sổ 24h (`BR-SALE-005`), đánh dấu dòng `REVERSED`, trả `BookCopy` về `AVAILABLE`, tạo giao dịch hoàn tiền `Direction = OUT` (kiểm tra ca két & số dư lý thuyết khi hoàn tiền mặt), trừ `EligibleSpend` và tính lại hạng khách hàng (`MembershipService.RecalculateCustomerTierAsync`).
 > - Phiếu thu mua (`POST /api/customer-buybacks/{id}/reversal-requests` → `CustomerBuybackService.ExecuteReversalAsync`): kiểm tra chưa có bản sách `SOLD`/`RENTED`, chuyển bản sách sang `DISCONTINUED`, tạo giao dịch thu hồi `Direction = IN`, đặt phiếu về `CANCELLED`.
 > - Thanh toán độc lập (`POST /api/payments/{id}/reversal-requests` → `PaymentService.ExecuteReversalAsync`): tạo bản ghi `PaymentModel` ngược chiều bất biến (`PAY-007`), kiểm tra ca két/số dư khi đảo chi tiền mặt. Đã thêm `SaleListAndReversalTests`.
@@ -403,7 +404,14 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - `PaymentsController` cũng không có danh sách giao dịch thanh toán.
 - **Cần thêm:** `GET /api/sales` có phân trang + màn hình DataTable "Hóa đơn bán"; tương tự cho thanh toán nếu cần.
 
-### 🟠 A6. Thiếu báo cáo chi tiết (REPORT-001..004)
+### 🟠 A6. Báo cáo chi tiết (REPORT-001..004) — đã bổ sung 2026-12-22
+
+> **Đã bổ sung:** bốn API `/api/reports/sales`, `/rentals`, `/inventory`, `/staff-cash` và bốn màn hình tương ứng, 11 view bán/thuê/gia hạn/quá hạn/quyết toán/nhập-thu mua/tồn hiện tại/chênh lệch kiểm kê/công/lương/ca két. Bộ lọc ngày Việt Nam, đầu sách, thể loại, nhân viên và trạng thái chạy phía server; tổng trên toàn kết quả lọc, phân trang ổn định và mở chứng từ nguồn theo quyền. Phân biệt cọc/phí dự kiến với doanh thu đã quyết toán, tồn/quá hạn hiện tại với dữ liệu theo kỳ; lương theo tháng và số dư toàn ca được ghi rõ. API/màn hình giữ phạm vi Admin như báo cáo hiện có. Không thay dữ liệu nguồn hoặc migration. [Spec](../specs/REPORT-001-004-operational-reports.md).
+>
+> **Kiểm chứng:** backend 708 đạt, 15 bỏ qua; riêng A6 10 đạt gồm PostgreSQL 17 tạm cho cả 11 view/bộ lọc/tổng/phân trang. Backend build 0 warning/error; frontend 426/426 đạt, lint đạt, build đạt (cảnh báo chunk >500 kB). Chrome với API mô phỏng ở 390/768/1440px: bốn trang không tràn ngang, lọc/phân trang server, xem nguồn, Tab/Escape/focus, rỗng/lỗi/thử lại và chặn Cashier đạt. Chưa UAT với dữ liệu/các tài khoản thật; 15 test bỏ qua thuộc tích hợp ngoài A6.
+
+Nội dung dưới đây là hiện trạng khi lập audit, trước bản vá A6:
+
 
 - `app/backend/src/Controllers/ReportsController.cs` chỉ có: `overview`, `revenue-expense`, `revenue-expense/documents`, `deposit-reconciliation`, `tax-declaration`.
 - Còn thiếu:
@@ -426,7 +434,7 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 
 ### 🟠 A9. Vẫn còn luồng tự đăng ký tài khoản — ✅ Đã xử lý 2026-12-22
 
-> **Đã xử lý (+ P9):** Gỡ 3 endpoint tự đăng ký (`POST /api/auth/register`, `/verify`, `/verification-resends`) khỏi `AuthController.cs`; gỡ route `/register`, `/verify-register` khỏi `AppRoutes.tsx` & `screen-access.policy.ts` và link đăng ký khỏi `LoginPage.tsx`; chuyển `AUTH-003` sang `Out of scope` theo `PDR-009` trong `docs/FEATURE.md`. Cập nhật `AuthServiceTests`, `app-routes.test.mjs`, `auth-screens.test.mjs`, `screen-access-policy.test.mjs`.
+> **Cập nhật 2026-12-22 (PDR-011):** Chủ dự án yêu cầu giữ luồng đăng ký. Đã khôi phục 3 endpoint tự đăng ký (`POST /api/auth/register`, `/verify`, `/verification-resends`), route `/register`, `/verify-register` và link đăng ký; `AUTH-003` trở lại Required. Quyết định này thay thế riêng phần bỏ tự đăng ký của `PDR-009`.
 
 - Backend: `POST /api/auth/register`, `/verify`, `/verification-resends` (`AuthController.cs:33-57`). Frontend: route `/register`, `/verify-register` (`routes/AppRoutes.tsx:113-114`).
 - `FEATURE.md` AUTH-002 (PDR-009) ghi rõ "Không dùng whitelist email hoặc tự đăng ký", trong khi AUTH-003 vẫn để *Open policy*. Cần chốt, và nếu theo PDR-009 thì gỡ luồng này.
@@ -612,10 +620,10 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
 - [X] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
 - [X] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
 - [X] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
-- [x] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua (đã tạo migration `AddStockOutInventoryCountApprovalAndBuybackColumns`, giữ nguyên migration cũ để bảo toàn tương thích `HrmWaveA/BContractTests`).
-- [x] **A1, A5** — Thêm danh sách hóa đơn bán và luồng đảo giao dịch thật (bán, thu mua, thanh toán) qua hàng chờ P1.
-- [ ] **O5, O6, U3, U5 (+ P6)** — Chuyển các trang danh sách sang `DataTable` có phân trang, bỏ KPI khỏi trang danh sách, đổi tên trang.
+- [X] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua (đã tạo migration `AddStockOutInventoryCountApprovalAndBuybackColumns`, giữ nguyên migration cũ để bảo toàn tương thích `HrmWaveA/BContractTests`).
+- [X] **A1, A5** — Thêm danh sách hóa đơn bán và luồng đảo giao dịch thật (bán, thu mua, thanh toán) qua hàng chờ P1.
+- [X] **O5, O6, U3, U5 (+ P6)** — Chuyển các trang danh sách sang `DataTable` có phân trang, bỏ KPI khỏi trang danh sách, đổi tên trang.
 - [ ] **A4, A7** — Zalo client thật, worker cho outbox, thông báo nội bộ và nhật ký gửi.
-- [ ] **A6** — Bổ sung các báo cáo REPORT-001..004.
-- [x] **O2, O3, O4, O7, O8, A9, A10 (+ P9)** — Sửa các chỗ lệch quyền còn lại, lỗi encoding, nâng gói NuGet, chốt luồng đăng ký, thêm mở khóa tài khoản.
+- [x] **A6** — Bổ sung các báo cáo REPORT-001..004; đã kiểm chứng tự động và Chrome mô phỏng, chờ UAT dữ liệu thật.
+- [X] **O2, O3, O4, O7, O8, A9, A10 (+ P9)** — Sửa các chỗ lệch quyền còn lại, lỗi encoding, nâng gói NuGet, chốt luồng đăng ký, thêm mở khóa tài khoản.
 - [ ] **Y1–Y5, Y7, Y9, M6–M8, U4, B8, A11 (+ P7)** — Dọn text, badge, code mock, nhãn sai, file trùng, hiệu ứng tuyết, fallback giả, thư mục `bookseries` chết; cache quyền; chốt số két/quầy và các open policy.

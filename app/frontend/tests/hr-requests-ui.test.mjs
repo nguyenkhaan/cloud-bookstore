@@ -67,7 +67,7 @@ test('SCR-HRM-04 files exist and /hr/requests route is guarded in AppRoutes.tsx'
     ['features', 'hr', 'hr-requests.constants.ts'],
     ['features', 'hr', 'hr-requests.service.ts'],
     ['features', 'hr', 'hr-requests.hook.ts'],
-    ['features', 'hr', 'components', 'CreateHrRequestCard.tsx'],
+    ['features', 'hr', 'components', 'CreateHrRequestDialog.tsx'],
     ['features', 'hr', 'components', 'ApprovalHistoryCard.tsx'],
     ['features', 'hr', 'components', 'ApprovalRequestDetailCard.tsx'],
     ['features', 'hr', 'pages', 'HrRequestsPage.tsx'],
@@ -92,7 +92,7 @@ test('SCR-HRM-04 status labels cover all lifecycle states and never use legacy C
   const hrFiles = [
     readFileSync(src('features', 'hr', 'hr-requests.service.ts'), 'utf8'),
     readFileSync(src('features', 'hr', 'pages', 'HrRequestsPage.tsx'), 'utf8'),
-    readFileSync(src('features', 'hr', 'components', 'CreateHrRequestCard.tsx'), 'utf8'),
+    readFileSync(src('features', 'hr', 'components', 'CreateHrRequestDialog.tsx'), 'utf8'),
     readFileSync(src('features', 'hr', 'components', 'ApprovalHistoryCard.tsx'), 'utf8'),
     readFileSync(src('features', 'hr', 'components', 'ApprovalRequestDetailCard.tsx'), 'utf8'),
   ].join('\n')
@@ -219,7 +219,7 @@ test('SCR-HRM-04 summary reads scoped requests, create/cancel/review hit the rea
 
 test('SCR-HRM-04 UI places cancel + maker-checker controls and keeps ApprovalHistoryCard in the pending tab', () => {
   const pageSource = readFileSync(src('features', 'hr', 'pages', 'HrRequestsPage.tsx'), 'utf8')
-  const createSource = readFileSync(src('features', 'hr', 'components', 'CreateHrRequestCard.tsx'), 'utf8')
+  const createSource = readFileSync(src('features', 'hr', 'components', 'CreateHrRequestDialog.tsx'), 'utf8')
   const detailSource = readFileSync(src('features', 'hr', 'components', 'ApprovalRequestDetailCard.tsx'), 'utf8')
 
   assert.match(pageSource, /data-testid="hrm04-tab-mine"/)

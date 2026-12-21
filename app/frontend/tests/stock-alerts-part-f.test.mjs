@@ -84,7 +84,7 @@ test('StockAlerts UI removes fake supplier select, duplicate channel buttons, mi
   assert.match(form, /Nhà cung cấp nhập gần nhất/)
 
   assert.doesNotMatch(restock, /Thu mua sách cũ theo Bộ/)
-  assert.match(restock, /Lập Phiếu Nhập NCC cho ấn bản này/)
+  assert.match(restock, /Lập phiếu nhập/)
 
   assert.match(table, /Trang trước/)
   assert.match(table, /Trang sau/)

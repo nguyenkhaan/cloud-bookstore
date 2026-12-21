@@ -3,6 +3,7 @@ import type {
   BookEdition,
   BookTitle,
   CopyAvailability,
+  ConditionGrade,
   StockReceiptDetail,
   StockReceiptStatus,
 } from '../../catalog.type'
@@ -49,6 +50,7 @@ export type DraftReceiptLine = {
   sellingPrice: number
   rentalRate: number
   availability: CopyAvailability
+  conditionGrade: ConditionGrade
   firstBarcode?: string | null
   lastBarcode?: string | null
   barcodes: string[]
@@ -289,6 +291,7 @@ export function buildLineFromEdition(
     sellingPrice: 0,
     rentalRate: 0,
     availability: 'BOTH',
+    conditionGrade: 'A',
     barcodes: [],
     status: 'PENDING_BARCODE',
   }
@@ -335,6 +338,7 @@ export function mapReceiptDetailToDraftLines(detail: StockReceiptDetail): DraftR
       sellingPrice,
       rentalRate,
       availability: line.availability,
+      conditionGrade: line.conditionGrade,
       firstBarcode: line.firstBarcode,
       lastBarcode: line.lastBarcode,
       barcodes: line.barcodes,

@@ -33,7 +33,6 @@ export function ForbiddenPage({ currentPath = 'overview' }: ForbiddenPageProps) 
       }}
       pageTitle="Không có quyền truy cập"
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: workspacePath },
         { label: 'Hạn chế quyền (403)' },
       ]}
     >

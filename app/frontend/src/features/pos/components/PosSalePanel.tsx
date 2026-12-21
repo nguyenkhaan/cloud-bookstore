@@ -5,6 +5,7 @@ import { CheckCircle2, Printer, RefreshCw, Search, Trash2, UserRound, XCircle } 
 import { Badge, Button, Card, ConfirmationDialog, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import type { Customer } from '@/features/customers/customers.type'
+import { useMembershipPolicy } from '@/features/settings/settings.hook'
 import {
   useAddSaleLineMutation,
   useCancelSaleMutation,
@@ -97,6 +98,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
   const prevResetSignalRef = useRef<number>(resetSignal)
 
   const customerSearchQuery = usePosCustomerSearchQuery(customerSearch, isCustomerPickerOpen)
+  const { data: membershipPolicy } = useMembershipPolicy()
 
   const createSaleMutation = useCreateSaleMutation()
   const updateCustomerMutation = useUpdateSaleCustomerMutation()
@@ -184,15 +186,9 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
 
   const effectiveTierName: MembershipTierName =
     invoice?.appliedTierName ?? normalizeTierName(pendingCustomer?.tierName)
-  const effectiveDiscountPct =
-    invoice?.appliedDiscountPct ??
-    (pendingCustomer
-      ? pendingCustomer.tierName === 'GOLD'
-        ? 10
-        : pendingCustomer.tierName === 'SILVER'
-          ? 5
-          : 0
-      : 0)
+  const effectiveDiscountPct = invoice?.appliedDiscountPct ?? (pendingCustomer
+    ? membershipPolicy?.tiers.find(tier => tier.name === pendingCustomer.tierName)?.saleDiscountPct
+    : 0)
   const effectiveCustomerName = invoice
     ? invoice.customer?.fullName ?? 'Khách vãng lai'
     : pendingCustomer?.fullName ?? 'Khách vãng lai'
@@ -203,7 +199,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
 
   const statusMessage = isWalkIn
     ? 'Khách vãng lai · Không bắt buộc tạo hồ sơ'
-    : `Hạng ${TIER_LABELS[effectiveTierName]} · Giảm ${effectiveDiscountPct}% trên giá bán`
+    : `Hạng ${TIER_LABELS[effectiveTierName]} · ${effectiveDiscountPct === undefined ? 'Đang tải ưu đãi' : `Giảm ${effectiveDiscountPct}% trên giá bán`}`
 
   const paymentStatus: PaymentStatus = useMemo(() => {
     if (invoice?.status === 'PAID') return 'success'
@@ -460,7 +456,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
               ? invoice.invoiceNo
                 ? `Mã hóa đơn: ${invoice.invoiceNo} · ${invoice.status}`
                 : `Hóa đơn nháp · ${invoice.status}`
-              : 'Quét CopyBarcode để tự tạo hóa đơn nháp'
+              : undefined
           }
           headerClassName="flex-wrap"
           action={
@@ -670,7 +666,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
           </div>
         </Card>
 
-        <Card title="Xem trước hóa đơn" subtitle="">
+        <Card title="Xem trước hóa đơn">
           <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
             <div className="flex items-center justify-between font-bold text-slate-800">
               <span>NHÀ SÁCH MÂY</span>
@@ -685,7 +681,7 @@ export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
               <span>{formatVnd(subtotal)}</span>
             </div>
             <div className="flex justify-between">
-              <span>Giảm thành viên ({effectiveDiscountPct}%)</span>
+              <span>Giảm thành viên ({effectiveDiscountPct === undefined ? '—' : `${effectiveDiscountPct}%`})</span>
               <span>-{formatVnd(discount)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold text-slate-900">

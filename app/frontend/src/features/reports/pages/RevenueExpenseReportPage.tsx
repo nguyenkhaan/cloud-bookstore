@@ -90,7 +90,6 @@ export default function RevenueExpenseReportPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Báo cáo & thuế' },
         { label: 'Báo cáo Doanh thu & Chi phí đa nguồn' },
       ]}

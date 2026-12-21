@@ -43,6 +43,19 @@ test('approval limits come from the policy and a missing limit never flags', () 
   assert.equal(utils.exceedsLimit(5_000_000, undefined), false)
 })
 
+test('only completed buybacks expose real barcodes and preserve the line grade', () => {
+  const lines = [
+    { barcodePreview: 'Chờ chi tiền → Sinh mã', titleName: 'Sách A', expectedSellingPrice: 50_000, grade: 'A' },
+    { barcodePreview: 'BC-PREVIEW-0001', titleName: 'Sách B', expectedSellingPrice: 60_000, grade: 'B' },
+    { barcodePreview: 'BC-000123', titleName: 'Sách C', expectedSellingPrice: 70_000, grade: 'C' },
+  ]
+  assert.deepEqual(utils.printableBuybackLabels(lines, 'DRAFT'), [])
+  assert.deepEqual(utils.printableBuybackLabels(lines, 'PENDING'), [])
+  assert.deepEqual(utils.printableBuybackLabels(lines, 'COMPLETED'), [
+    { barcode: 'BC-000123', titleName: 'Sách C', sellingPrice: 70_000, grade: 'C', subtitle: 'Đã sinh trong kho' },
+  ])
+})
+
 test('no fabricated cash drawer, limits, quick-pick fixture or volume matrix remain', () => {
   const buybackUtils = read('features/pos/components/buyback/pos-buyback.utils.ts')
   assert.doesNotMatch(buybackUtils, /CASH_DRAWER_BEFORE|APPROVAL_LIMIT|6065000|200000|1000000/)
@@ -66,4 +79,12 @@ test('settings page resolves tabs from live permissions and exposes the buyback 
   assert.match(page, /<BuybackPolicySettings/)
   const component = read('features/settings/components/BuybackPolicySettings.tsx')
   assert.match(component, /can\('Settings\.UpdateBuybackPolicy'\)/)
+})
+
+test('approval screens read the buyback limit from the policy instead of hard-coding it', () => {
+  const table = read('features/approvals/components/BuybackApprovalsTable.tsx')
+  const drawer = read('features/approvals/components/BuybackDetailDrawer.tsx')
+  for (const source of [table, drawer]) assert.doesNotMatch(source, /200\.000|200000|200_000/)
+  assert.match(drawer, /useBuybackPolicy\(/)
+  assert.match(drawer, /singleItemApprovalLimit/)
 })

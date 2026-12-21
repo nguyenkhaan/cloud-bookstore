@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { Button, ConfirmationDialog } from '@/components/common'
+import { Button, ConfirmationDialog, Pagination } from '@/components/common'
 import {
   BarcodeLabelsPrintModal,
   type PrintableBarcodeLabelItem,
@@ -58,6 +58,8 @@ import {
   type ReceiptStage,
 } from '../components/stock-receipts/stock-receipts.utils'
 
+const RECENT_RECEIPTS_PAGE_SIZE = 20
+
 export default function StockReceiptsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const supplierFilterId = searchParams.get('supplierId')?.trim() || ''
@@ -104,6 +106,7 @@ export default function StockReceiptsPage() {
     () => Boolean(supplierFilterId && !restockEditionId),
   )
   const [recentFilterMode, setRecentFilterMode] = useState<RecentReceiptsFilterMode>('supplier')
+  const [recentReceiptsPage, setRecentReceiptsPage] = useState(1)
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
   const [isIsbnModalOpen, setIsIsbnModalOpen] = useState(false)
@@ -134,9 +137,11 @@ export default function StockReceiptsPage() {
   const receiptsQuery = useStockReceiptsQuery({
     supplierId: activeReceiptsSupplierId,
     sourceType: recentFilterMode === 'buyback' ? 'CUSTOMER_BUYBACK' : 'SUPPLIER',
-    pageSize: 20,
+    page: recentReceiptsPage,
+    pageSize: RECENT_RECEIPTS_PAGE_SIZE,
   })
-  const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
+  const recentReceipts = useMemo(() => receiptsQuery.data?.items ?? [], [receiptsQuery.data])
+  const recentReceiptsTotal = receiptsQuery.data?.totalCount ?? 0
 
   const activeSupplierLabel = useMemo(() => {
     if (!selectedModalSupplierId) return ''
@@ -243,6 +248,7 @@ export default function StockReceiptsPage() {
 
   const handleChangeRecentFilterMode = (mode: RecentReceiptsFilterMode) => {
     setRecentFilterMode(mode)
+    setRecentReceiptsPage(1)
     if (mode !== 'supplier' && supplierFilterId) handleClearSupplierFilter()
   }
 
@@ -449,7 +455,7 @@ export default function StockReceiptsPage() {
         editionId: line.editionId,
         quantity: line.quantity,
         unitCost: line.unitCost,
-        conditionGrade: 'A' as const,
+        conditionGrade: line.conditionGrade,
         availability: line.availability,
       })),
     }
@@ -590,7 +596,7 @@ export default function StockReceiptsPage() {
               role="status"
             >
               Đang định giá phiếu thu mua từ khách ({activeReceiptCode}
-              {activePartnerLabel ? ` — ${activePartnerLabel}` : ''}). Nhập giá bán, đơn giá thuê ở Bước 2 rồi nhấn &ldquo;Xác nhận giá bán → Chuyển Khả dụng&rdquo;.
+              {activePartnerLabel ? ` — ${activePartnerLabel}` : ''}).
             </div>
           )}
 
@@ -608,7 +614,7 @@ export default function StockReceiptsPage() {
             onOpenQuickSupplier={() => setIsQuickSupplierOpen(true)}
             onOpenRecentReceipts={() => setIsRecentReceiptsOpen(true)}
             receiptNote={receiptNote}
-            recentReceiptCount={recentReceipts.length}
+            recentReceiptCount={recentReceiptsTotal}
             supplierFilterId={supplierFilterId}
             supplierOptions={supplierOptions}
           />
@@ -701,7 +707,19 @@ export default function StockReceiptsPage() {
           onChangeFilterMode={handleChangeRecentFilterMode}
           onClose={() => setIsRecentReceiptsOpen(false)}
           onSelectReceipt={(receiptId) => void handleLoadReceipt(receiptId)}
+          pagination={receiptsQuery.data && (
+            <Pagination
+              entityLabel="phiếu nhập"
+              isFetching={receiptsQuery.isFetching}
+              onPageChange={setRecentReceiptsPage}
+              page={recentReceiptsPage}
+              pageSize={RECENT_RECEIPTS_PAGE_SIZE}
+              totalCount={recentReceiptsTotal}
+              totalPages={receiptsQuery.data.totalPages}
+            />
+          )}
           receipts={recentReceipts}
+          totalCount={recentReceiptsTotal}
         />
       )}
 
@@ -751,7 +769,7 @@ export default function StockReceiptsPage() {
               barcode: bc,
               titleName: line.titleName,
               sellingPrice: line.sellingPrice,
-              grade: 'A',
+              grade: line.conditionGrade,
               subtitle: 'Đã sinh mã trong DB',
             })),
           )}

@@ -368,7 +368,7 @@ export function PosRentalPanel() {
 
         <Card
           title={slip ? `Bản sách khách chọn · ${slip.slipNo}` : 'Bản sách khách chọn'}
-          subtitle={slip ? `${formatRentalStatus(slip.status)} · Cọc bằng 100% giá bán thực tế` : 'Chọn khách hàng ở cột phải để lập phiếu thuê nháp'}
+          subtitle={slip ? formatRentalStatus(slip.status) : undefined}
           action={
             slip && isDraft ? (
               <Button
@@ -462,7 +462,6 @@ export function PosRentalPanel() {
 
         <Card
           title={slip ? `Thời hạn thuê · Hạng ${formatTierName(slip.tier.name)}` : 'Thời hạn thuê & Hạn mức'}
-          subtitle="Phí thuê và phí gia hạn chỉ quyết toán theo số ngày giữ thực tế khi trả sách"
           bodyClassName="space-y-4"
         >
           <div className="grid gap-3 md:grid-cols-3">

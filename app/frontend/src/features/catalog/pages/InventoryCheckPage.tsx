@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ExternalLink, History, Search } from 'lucide-react'
-import { Button, SelectBox, StatCard } from '@/components/common'
+import { Button, SelectBox } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useApprovalsStatsQuery } from '@/features/approvals/approvals.hook'
@@ -115,8 +115,6 @@ export default function InventoryCheckPage() {
 
   const {
     data: stats,
-    isError: isStatsError,
-    refetch: refetchStats,
   } = useApprovalsStatsQuery()
 
   const currentUserId = session?.user?.id
@@ -267,55 +265,13 @@ export default function InventoryCheckPage() {
       action={
         canCreateRequest ? (
           <Button onClick={() => openModal()} type="button" variant="primary">
-            + Lập đề nghị điều chỉnh kho
+            Lập đề nghị điều chỉnh
           </Button>
         ) : undefined
       }
-      title="Kiểm kê kho định kỳ & Đối soát sai lệch"
+      title="Kiểm kê"
     >
       <div className="space-y-6">
-        {isStatsError ? (
-          <div
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-3"
-            role="alert"
-          >
-            <span>Không tải được số liệu tổng quan đề nghị điều chỉnh kho.</span>
-            <button
-              className="font-bold text-rose-700 underline hover:text-rose-900"
-              onClick={() => void refetchStats()}
-              type="button"
-            >
-              Thử lại
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatCard
-              description="Tất cả đề nghị điều chỉnh"
-              label="Tổng đề nghị"
-              value={stats?.total ?? 0}
-            />
-            <StatCard
-              description="Đang chờ quản lý duyệt"
-              label="Chờ duyệt"
-              value={stats?.pendingApproval ?? 0}
-              valueColor="amber"
-            />
-            <StatCard
-              description="Đã duyệt hoặc đã áp dụng vào kho"
-              label="Đã duyệt & Áp dụng"
-              value={(stats?.approved ?? 0) + (stats?.applied ?? 0)}
-              valueColor="emerald"
-            />
-            <StatCard
-              description="Từ chối hoặc người tạo hủy"
-              label="Từ chối / Đã hủy"
-              value={(stats?.rejected ?? 0) + (stats?.cancelled ?? 0)}
-              valueColor="rose"
-            />
-          </div>
-        )}
-
         <section
           aria-label="Danh mục kiểm kê toàn bộ kho sách"
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5"
@@ -324,7 +280,7 @@ export default function InventoryCheckPage() {
             <div>
               <h2 className="text-sm font-bold text-slate-900">Danh mục kiểm kê toàn bộ kho sách</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Người kiểm: <strong className="text-slate-800">{currentUserName}</strong> · Quét mã vạch để tự động tick chọn & nhảy đến đúng bản sách trên bảng; tồn kho chỉ thay đổi sau khi Quản lý duyệt đề nghị.
+                Người kiểm: <strong className="text-slate-800">{currentUserName}</strong>
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -334,7 +290,7 @@ export default function InventoryCheckPage() {
                 type="button"
                 variant="outline"
               >
-                Đề nghị đã lập ({stats?.total ?? 0})
+                Đề nghị điều chỉnh{stats?.pendingApproval ? ` · ${stats.pendingApproval} chờ duyệt` : ''}
               </Button>
               <Button
                 icon={<ExternalLink className="h-4 w-4" />}

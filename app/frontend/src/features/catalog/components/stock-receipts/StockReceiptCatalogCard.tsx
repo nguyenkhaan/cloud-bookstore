@@ -46,7 +46,7 @@ export function StockReceiptCatalogCard({
   return (
     <Card bodyClassName="space-y-5" padding="lg">
       <div>
-        <h2 className="text-sm font-bold text-slate-900">Bước 1 - Danh mục nhập từ nhà cung cấp</h2>
+        <h2 className="text-sm font-bold text-slate-900">Sách nhập</h2>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
@@ -130,7 +130,7 @@ export function StockReceiptCatalogCard({
             {lines.length === 0 ? (
               <tr>
                 <td className="px-4 py-8 text-center text-slate-400" colSpan={7}>
-                  Chưa có dòng sách nào trong phiếu. Hãy chọn ấn bản, tìm theo ISBN hoặc dùng &ldquo;Nhập theo Trọn bộ&rdquo; ở trên.
+                  Chưa có dòng sách.
                 </td>
               </tr>
             ) : (
@@ -198,7 +198,7 @@ export function StockReceiptCatalogCard({
 
       <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
         Tổng cộng <strong>{totalCopies} bản sách</strong> trên{' '}
-        <strong>{totalTitles} đầu sách</strong> — mỗi bản vật lý sẽ được cấp một mã CopyBarcode duy nhất khi xác nhận nhập kho.
+        <strong>{totalTitles} đầu sách</strong>
       </div>
     </Card>
   )

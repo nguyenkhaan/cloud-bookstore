@@ -34,7 +34,7 @@ export function WarehouseWorkspace({ action, children, title }: WarehouseWorkspa
     if (path) navigate(path)
   }
 
-  const currentUser = session?.user ?? { name: 'Khách', role: 'Chưa xác thực' }
+  const currentUser = session?.user
 
   const breadcrumbs: BreadcrumbItem[] = [
     { label: 'NCC & Kho', to: catalogPaths.suppliers },

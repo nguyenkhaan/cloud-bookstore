@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { Button } from '@/components/common'
 import { notify } from '@/components/common/Toast'
+import { useBuybackPolicy } from '@/features/settings/settings.hook'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useBuybackApprovalDetailQuery, useUpdateBuybackStatusMutation } from '../approvals.hook'
 import {
   approvalGeneralStatusMeta,
@@ -23,6 +25,9 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
   isAdmin,
 }) => {
   const { data: detail, isLoading, error } = useBuybackApprovalDetailQuery(requestId)
+  const { can } = usePermissions()
+  const { data: buybackPolicy } = useBuybackPolicy(can('Settings.GetBuybackPolicy'))
+  const singleItemLimit = buybackPolicy?.singleItemApprovalLimit
   const updateStatusMutation = useUpdateBuybackStatusMutation()
 
   const [adminReason, setAdminReason] = useState('')
@@ -90,7 +95,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
                 )}
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                Thẩm định & Duyệt giá thu mua sách cũ vượt hạn mức (&gt; 200.000đ/cuốn)
+                Duyệt giá thu mua vượt hạn mức{singleItemLimit !== undefined ? ` (> ${singleItemLimit.toLocaleString('vi-VN')}đ/cuốn)` : ''}
               </p>
             </div>
             <button
@@ -273,7 +278,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  ⚠️ Bạn là người lập yêu cầu thu mua này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
+                  Bạn là người lập yêu cầu thu mua này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

@@ -143,6 +143,11 @@ export function LoginPage({ search }: { search: string }) {
           </form>
         </Card>
 
+        <p className="mt-5 text-center text-xs text-slate-600">
+          Chưa có tài khoản?{' '}
+          <Link className="inline-flex min-h-11 items-center font-semibold text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" data-testid="auth-register-link" to="/register">Đăng ký nhân viên</Link>
+        </p>
+
         <p className="mt-6 text-center text-xs text-slate-500">
           Cần hỗ trợ? Liên hệ Quản trị viên cửa hàng.
         </p>

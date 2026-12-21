@@ -2,7 +2,7 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { reportsPaths } from '../reports.route'
 
-export type ReportsSubNavTab = 'revenue-expense' | 'deposit-reconciliation' | 'tax-declaration'
+export type ReportsSubNavTab = 'revenue-expense' | 'deposit-reconciliation' | 'tax-declaration' | 'sales' | 'rentals' | 'inventory' | 'staff-cash'
 
 export interface ReportsSubNavProps {
   active: ReportsSubNavTab
@@ -13,6 +13,10 @@ const TABS: Array<{
   label: string
   to: string
 }> = [
+  { id: 'sales', label: 'Bán sách', to: reportsPaths.sales },
+  { id: 'rentals', label: 'Thuê và trả', to: reportsPaths.rentals },
+  { id: 'inventory', label: 'Kho', to: reportsPaths.inventory },
+  { id: 'staff-cash', label: 'Nhân sự và két', to: reportsPaths.staffCash },
   {
     id: 'revenue-expense',
     label: 'Doanh thu & Chi phí',

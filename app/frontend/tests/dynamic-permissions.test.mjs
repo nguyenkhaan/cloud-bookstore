@@ -8,7 +8,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-let server, AuthContext, PermissionsProvider, usePermissions, SettingsHistory, ScrSys03RbacMatrix
+let server, AuthContext, PermissionsProvider, usePermissions, SettingsHistory, RbacMatrixSettings
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 before(async () => {
   server = await createServer({ appType: 'custom', server: { middlewareMode: true, hmr: false } })
@@ -16,7 +16,7 @@ before(async () => {
   ;({ PermissionsProvider } = await server.ssrLoadModule('/src/context/PermissionsProvider.tsx'))
   ;({ usePermissions } = await server.ssrLoadModule('/src/hooks/usePermissions.ts'))
   ;({ SettingsHistory } = await server.ssrLoadModule('/src/features/settings/components/SettingsHistory.tsx'))
-  ;({ ScrSys03RbacMatrix } = await server.ssrLoadModule('/src/features/settings/components/ScrSys03RbacMatrix.tsx'))
+  ;({ RbacMatrixSettings } = await server.ssrLoadModule('/src/features/settings/components/RbacMatrixSettings.tsx'))
 })
 after(async () => { await server?.close() })
 
@@ -59,7 +59,7 @@ test('matrix renders three roles and disables every protected grant', () => {
   const client = new QueryClient()
   client.setQueryData(['role-permissions', 'user-admin', 'staff@example.test', 'ADMIN'], ['Settings.UpdateRbacMatrix'])
   client.setQueryData(['settings', 'rbac'], { items: [{ permissionCode: 'Settings.UpdateRbacMatrix', permissionName: 'Quản trị quyền', moduleTitle: 'Cấu hình', adminOnly: true, cashierAllowed: false, warehouseAllowed: false, adminAllowed: true }] })
-  const html = render(client, React.createElement(ScrSys03RbacMatrix, { isAdmin: true }), 'ADMIN')
+  const html = render(client, React.createElement(RbacMatrixSettings, { isAdmin: true }), 'ADMIN')
   assert.equal((html.match(/type="checkbox"/g) ?? []).length, 3)
   for (const box of html.match(/<input[^>]+type="checkbox"[^>]*>/g)) assert.match(box, /disabled/)
   assert.match(html, /Thu ngân/)

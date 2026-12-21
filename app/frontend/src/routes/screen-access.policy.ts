@@ -54,6 +54,8 @@ const apiPolicy = (
 
 export const SCREEN_POLICIES = {
   login: policy('/login', access('N', 'N', 'N')),
+  register: policy('/register', access('N', 'N', 'N')),
+  verifyRegister: policy('/verify-register', access('N', 'N', 'N')),
   forgotPassword: policy('/forgot-password', access('N', 'N', 'N')),
   resetPassword: policy('/reset-password', access('N', 'N', 'N')),
   changePassword: policy('/change-password', access('U', 'U', 'U')),
@@ -168,9 +170,13 @@ export const SCREEN_POLICIES = {
 
   reports: policy('/reports', access('N', 'R', 'N'), {
     navId: 'reports',
-    children: ['reportsRevenueExpense', 'reportsDepositReconciliation', 'reportsTaxDeclaration'],
+    children: ['reportsRevenueExpense', 'reportsDepositReconciliation', 'reportsTaxDeclaration', 'reportsSales', 'reportsRentals', 'reportsInventory', 'reportsStaffCash'],
     protectedRoles: ['ADMIN'],
   }),
+  reportsSales: apiPolicy('/reports/sales', access('N', 'R', 'N'), ['Reports.GetSalesReport'], [], { protectedRoles: ['ADMIN'] }),
+  reportsRentals: apiPolicy('/reports/rentals', access('N', 'R', 'N'), ['Reports.GetRentalsReport'], [], { protectedRoles: ['ADMIN'] }),
+  reportsInventory: apiPolicy('/reports/inventory', access('N', 'R', 'N'), ['Reports.GetInventoryReport'], [], { protectedRoles: ['ADMIN'] }),
+  reportsStaffCash: apiPolicy('/reports/staff-cash', access('N', 'R', 'N'), ['Reports.GetStaffCashReport'], [], { protectedRoles: ['ADMIN'] }),
   reportsRevenueExpense: apiPolicy('/reports/revenue-expense', access('N', 'R', 'N'), ['Reports.GetRevenueExpense'], [], {
     protectedRoles: ['ADMIN'],
   }),

@@ -41,6 +41,7 @@ import {
   gradePriceRange,
   suggestBuyPrice,
   suggestedRangeLabel,
+  printableBuybackLabels,
   type BuybackApprovalStage,
   type BuybackGrade,
   type BuybackLineItem,
@@ -53,7 +54,8 @@ export type { BuybackLineItem }
 export function PosBuybackPanel() {
   const seqRef = useRef(1)
   const { can } = usePermissions()
-  const { data: buybackPolicy } = useBuybackPolicy(can('Settings.GetBuybackPolicy'))
+  const buybackPolicyQuery = useBuybackPolicy(can('Settings.GetBuybackPolicy'))
+  const buybackPolicy = buybackPolicyQuery.data
   const singleItemLimit = buybackPolicy?.singleItemApprovalLimit
   const slipTotalLimit = buybackPolicy?.slipTotalApprovalLimit
   const rangeFor = (grade: BuybackGrade) => gradePriceRange(buybackPolicy, grade)
@@ -192,6 +194,8 @@ export function PosBuybackPanel() {
       setApprovalStatus('COMPLETED')
     } else if (detail.status === 'APPROVED') {
       setApprovalStatus('APPROVED')
+    } else if (detail.status === 'DRAFT') {
+      setApprovalStatus('DRAFT')
     } else {
       setApprovalStatus('PENDING')
     }
@@ -470,7 +474,7 @@ export function PosBuybackPanel() {
 
       if (created.status === 'APPROVED') {
         notify.success(
-          `Đã lập phiếu ${created.code} và xác nhận phê duyệt giá thu mua! Nhấn "Lập phiếu thu mua & Chi tiền" để sinh mã vạch.`,
+          `Đã lập phiếu ${created.code}; giá thu mua đã được duyệt.`,
         )
       } else {
         notify.success(`Đã gửi phiếu thu mua ${created.code} sang Trung tâm Phê duyệt!`)
@@ -552,21 +556,7 @@ export function PosBuybackPanel() {
     }
   }
 
-  const printableLabels = useMemo<PrintableBarcodeLabelItem[]>(() => {
-    return lines.map((line, idx) => {
-      const hasRealBarcode = /^BC/i.test(line.barcodePreview)
-      const code = hasRealBarcode
-        ? line.barcodePreview
-        : `BC-PREVIEW-${String(idx + 1).padStart(4, '0')}`
-      return {
-        barcode: code,
-        titleName: line.titleName,
-        sellingPrice: line.expectedSellingPrice,
-        grade: line.grade,
-        subtitle: hasRealBarcode ? 'Đã sinh trong kho' : 'Mã xem trước (chờ chi tiền)',
-      }
-    })
-  }, [lines])
+  const printableLabels = useMemo<PrintableBarcodeLabelItem[]>(() => printableBuybackLabels(lines, approvalStatus), [lines, approvalStatus])
 
   return (
     <div className="space-y-6">
@@ -585,7 +575,7 @@ export function PosBuybackPanel() {
             Phiếu thu mua mới
           </Button>
           <Button
-            disabled={summary.totalCopies === 0}
+            disabled={approvalStatus !== 'COMPLETED' || printableLabels.length === 0}
             icon={<Printer className="h-4 w-4" />}
             onClick={() => setIsPrintModalOpen(true)}
             type="button"
@@ -679,6 +669,9 @@ export function PosBuybackPanel() {
           onRequestApproval={() => void handleRequestApproval()}
           payoutMethod={payoutMethod}
           requiresApproval={summary.requiresApproval}
+          policyAvailable={Boolean(buybackPolicy)}
+          singleItemLimit={singleItemLimit}
+          slipTotalLimit={slipTotalLimit}
           totalCopies={summary.totalCopies}
           totalPayout={summary.totalPayout}
         />
@@ -725,7 +718,7 @@ export function PosBuybackPanel() {
         />
       )}
 
-      {isPrintModalOpen && (
+      {isPrintModalOpen && approvalStatus === 'COMPLETED' && printableLabels.length > 0 && (
         <BarcodeLabelsPrintModal
           batchCode={activeBuybackCode}
           items={printableLabels}
@@ -733,40 +726,6 @@ export function PosBuybackPanel() {
           title={`In nhãn CopyBarcode sách thu mua (${printableLabels.length} tem)`}
         />
       )}
-
-      <section className="space-y-3 pt-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          QUY TẮC KIỂM SOÁT / NGOẠI LỆ THU MUA
-        </h3>
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card bodyClassName="space-y-2" padding="md">
-            <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
-              Thiếu người bán
-            </span>
-            <p className="text-xs text-slate-500">
-              Bắt buộc họ tên và số điện thoại; chưa được lập phiếu.
-            </p>
-          </Card>
-
-          <Card bodyClassName="space-y-2" padding="md">
-            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200">
-              Không tìm thấy ISBN
-            </span>
-            <p className="text-xs text-slate-500">
-              Cho phép nhập tay tên sách, tác giả, NXB và giá bìa.
-            </p>
-          </Card>
-
-          <Card bodyClassName="space-y-2" padding="md">
-            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
-              Tổng phiếu &gt; 1.000.000đ
-            </span>
-            <p className="text-xs text-slate-500">
-              Luôn gửi Admin duyệt dù mỗi cuốn dưới 200.000đ.
-            </p>
-          </Card>
-        </div>
-      </section>
     </div>
   )
 }

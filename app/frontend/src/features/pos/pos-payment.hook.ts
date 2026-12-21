@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { cashSessionKeys } from './cash-session.hook'
-import { createPayment, createPayOsLink, getPayment, getPaymentReconciliations, resolvePaymentReconciliation, syncPayOsPayment } from './pos-payment.service'
-import type { CreatePayOsLinkPayload, PaymentDetail, PaymentReconciliationFilter } from './pos-payment.service'
+import { createPayment, createPayOsLink, getPayment, getPaymentReconciliations, listPayments, requestPaymentReversal, resolvePaymentReconciliation, syncPayOsPayment } from './pos-payment.service'
+import type { CreatePayOsLinkPayload, PaymentDetail, PaymentListQuery, PaymentReconciliationFilter } from './pos-payment.service'
 
 export const paymentKeys = {
+  all: ['payments'] as const,
+  list: (query: PaymentListQuery) => ['payments', 'list', query] as const,
   detail: (id: string) => ['payments', id] as const,
   reconciliations: () => ['payment-reconciliations'] as const,
   reconciliationPage: (status: PaymentReconciliationFilter, page: number) => [...paymentKeys.reconciliations(), status, page] as const,
@@ -70,6 +72,26 @@ export function useSyncPayOsPaymentMutation() {
         void client.invalidateQueries({ queryKey: ['customers'] })
         void client.invalidateQueries({ queryKey: ['book-copies'] })
       }
+    },
+  })
+}
+
+export function usePaymentsListQuery(query: PaymentListQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: paymentKeys.list(query),
+    queryFn: () => listPayments(query),
+    enabled,
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useRequestPaymentReversalMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => requestPaymentReversal(id, reason),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: paymentKeys.all })
+      void client.invalidateQueries({ queryKey: ['approvals'] })
     },
   })
 }

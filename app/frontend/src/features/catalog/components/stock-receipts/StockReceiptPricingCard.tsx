@@ -62,7 +62,7 @@ export function StockReceiptPricingCard({
     <>
       <Card bodyClassName="space-y-5" padding="lg">
         <div>
-          <h2 className="text-sm font-bold text-slate-900">Bước 2 - Thiết lập giá bán & Sinh Barcode</h2>
+          <h2 className="text-sm font-bold text-slate-900">Giá bán & mã vạch</h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Giá bán thực tế là căn cứ thu cọc 100% trong giao dịch thuê; bản sách cho phép thuê bắt buộc có đơn giá thuê/ngày lớn hơn 0 (PDR-010).
           </p>
@@ -122,7 +122,7 @@ export function StockReceiptPricingCard({
               {lines.length === 0 ? (
                 <tr>
                   <td className="px-4 py-8 text-center text-slate-400" colSpan={6}>
-                    Thêm sách ở Bước 1 để thiết lập giá bán, đơn giá thuê và sinh CopyBarcode.
+                    Chưa có sách để định giá.
                   </td>
                 </tr>
               ) : (
@@ -232,7 +232,7 @@ export function StockReceiptPricingCard({
             type="button"
             variant="secondary"
           >
-            {isActivating ? 'Đang kích hoạt...' : 'Xác nhận giá bán → Chuyển Khả dụng'}
+            {isActivating ? 'Đang kích hoạt...' : 'Xác nhận giá bán'}
           </Button>
           <p className="text-xs text-slate-500 flex-1">
             Chỉ bật sau khi phiếu đã sinh Barcode. Xác nhận giá bán cho đủ {totalCopies} bản để mở bán / cho thuê.
@@ -254,7 +254,7 @@ export function StockReceiptPricingCard({
             type="button"
           >
             <Printer className="h-4 w-4" />
-            Chuyển sang In nhãn Barcode ngay →
+            In tem mã vạch
           </button>
         </div>
       )}

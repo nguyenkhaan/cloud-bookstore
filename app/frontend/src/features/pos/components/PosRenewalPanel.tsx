@@ -35,8 +35,8 @@ export function PosRenewalPanel() {
 
   const detail = detailQuery.data ?? null
   const activeSlips = activeListQuery.data?.items ?? []
-  const maxDaysPerRenewal = detail?.policy.extensionDaysPerTime ?? 7
-  const maxExtensions = detail?.policy.maxExtensions ?? 2
+  const maxDaysPerRenewal = detail?.policy.extensionDaysPerTime ?? 0
+  const maxExtensions = detail?.policy.maxExtensions ?? 0
   const currentExtensionCount = detail
     ? detail.lines.reduce((max, line) => Math.max(max, line.extensionCount), 0)
     : 0
@@ -280,11 +280,10 @@ export function PosRenewalPanel() {
       <div className="space-y-4">
         <Card
           title="Gia hạn tại quầy"
-          subtitle="Không thu tiền ngay; phí thực tế sẽ quyết toán khi khách trả sách"
           bodyClassName="space-y-4"
         >
           <SelectBox<string>
-            label={`Số ngày gia hạn thêm (tối đa ${maxDaysPerRenewal} ngày)`}
+            label={detail ? `Số ngày gia hạn thêm (tối đa ${maxDaysPerRenewal} ngày)` : 'Số ngày gia hạn thêm'}
             value={String(requestedDays)}
             options={dayOptions}
             onChange={(value) => {

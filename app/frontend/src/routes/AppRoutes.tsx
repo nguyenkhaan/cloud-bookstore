@@ -4,6 +4,8 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Banner } from '@/features/auth/components/Banner'
 import LoginPage from '@/features/auth/pages/LoginPage'
+import RegisterPage from '@/features/auth/pages/RegisterPage'
+import VerifyRegisterPage from '@/features/auth/pages/VerifyRegisterPage'
 import ForgotPasswordPage from '@/features/auth/pages/ForgotPasswordPage'
 import ResetPasswordPage from '@/features/auth/pages/ResetPasswordPage'
 import FirstChangePasswordPage from '@/features/auth/pages/FirstChangePasswordPage'
@@ -38,6 +40,7 @@ import ApprovalsPage from '@/features/approvals/pages/ApprovalsPage'
 import AuditPage from '@/features/audit/pages/AuditPage'
 import CopyLifecycleLookupPage from '@/features/audit/pages/CopyLifecycleLookupPage'
 import { auditPaths } from '@/features/audit/audit.route'
+import BusinessReportPage from '@/features/reports/pages/BusinessReportPage'
 import ReportsPage from '@/features/reports/pages/ReportsPage'
 import RevenueExpenseReportPage from '@/features/reports/pages/RevenueExpenseReportPage'
 import DepositReconciliationPage from '@/features/reports/pages/DepositReconciliationPage'
@@ -54,6 +57,11 @@ const LandingPage = lazy(() => import('@/features/landing/pages/LandingPage'))
 function LoginRoute() {
   const { search } = useLocation()
   return <LoginPage search={search} />
+}
+
+function VerifyRegisterRoute() {
+  const { search } = useLocation()
+  return <VerifyRegisterPage search={search} />
 }
 
 function ResetPasswordRoute() {
@@ -103,6 +111,8 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<Suspense fallback={null}><LandingPage /></Suspense>} />
       <Route path="/login" element={<GuestOnly><LoginRoute /></GuestOnly>} />
+      <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+      <Route path="/verify-register" element={<GuestOnly><VerifyRegisterRoute /></GuestOnly>} />
       <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
       <Route path="/reset-password" element={<GuestOnly><ResetPasswordRoute /></GuestOnly>} />
       <Route path="/change-password" element={<RequireSession><RoleGuard screenId="changePassword"><FirstChangePasswordPage /></RoleGuard></RequireSession>} />
@@ -125,6 +135,10 @@ export default function AppRoutes() {
       <Route path="/hr/payroll/adjustments/new" element={<RequireSession><RoleGuard screenId="hrPayrollAdjustment"><PayrollAdjustmentPage /></RoleGuard></RequireSession>} />
       <Route path="/hr/payslip" element={<RequireSession><RoleGuard screenId="hrPayslip"><PayslipPage /></RoleGuard></RequireSession>} />
       <Route path="/hr/payslip/:employeeId" element={<RequireSession><RoleGuard screenId="hrEmployeePayslip"><PayslipPage /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.sales} element={<RequireSession><RoleGuard screenId="reportsSales"><BusinessReportPage key="sales" kind="sales" /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.rentals} element={<RequireSession><RoleGuard screenId="reportsRentals"><BusinessReportPage key="rentals" kind="rentals" /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.inventory} element={<RequireSession><RoleGuard screenId="reportsInventory"><BusinessReportPage key="inventory" kind="inventory" /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.staffCash} element={<RequireSession><RoleGuard screenId="reportsStaffCash"><BusinessReportPage key="staff-cash" kind="staff-cash" /></RoleGuard></RequireSession>} />
       <Route path={workspacePaths.approvals} element={<RequireSession><RoleGuard screenId="approvals"><ApprovalsPage /></RoleGuard></RequireSession>} />
       <Route
         path={workspacePaths.audit}

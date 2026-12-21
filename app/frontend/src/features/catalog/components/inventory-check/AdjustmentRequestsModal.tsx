@@ -212,7 +212,7 @@ export function AdjustmentRequestsModal({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <Button onClick={onNavigateApprovals} type="button" variant="outline">
-            Mở Trung tâm Phê duyệt →
+            Mở Phê duyệt
           </Button>
           <Button onClick={onClose} type="button" variant="ghost">
             Đóng

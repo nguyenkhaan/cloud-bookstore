@@ -46,7 +46,7 @@ export default function PosWorkspacePage() {
   const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
   const canReconcile = role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations')
   const reconciliationQueue = usePaymentReconciliationsQuery(canReconcile)
-  const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
+  const currentUser = auth?.session?.user
   const canOpenCustomerDisplay = role !== null && canReadAccess(
     resolveEffectiveScreenAccess('posCustomerDisplay', role, permissions.permissionCodes, permissionStatus),
   )
@@ -55,6 +55,10 @@ export default function PosWorkspacePage() {
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
   const cashSessionQuery = useCurrentCashSessionQuery(canOpenShift)
+  const currentCashSession = cashSessionQuery.data?.session
+  const cashSessionLabel = !currentCashSession
+    ? (cashSessionQuery.isSuccess ? 'Mở ca két' : 'Ca két')
+    : currentCashSession.status === 'OPEN' ? 'Ca két · Đang mở' : 'Ca két · Chờ duyệt chênh lệch'
 
   const changeTab = (tab: PosTab) => {
     if (visibleTabs.some((candidate) => candidate.id === tab)) setSelectedTab(tab)
@@ -67,10 +71,18 @@ export default function PosWorkspacePage() {
       onNavigate={(item) => { const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
       pageTitle="Quầy giao dịch"
-      actionButton={(canOpenCustomerDisplay || canOpenShift || canStartSale) ? (
+      actionButton={(canOpenCustomerDisplay || canOpenShift || canStartSale || canReconcile) ? (
         <div className="flex flex-wrap gap-2">
           {canOpenShift && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => navigate(posPaths.shift)}>Ca làm việc & Két lương</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => navigate(posPaths.shift)}>{cashSessionLabel}</Button>
+          )}
+          {canReconcile && (
+            <Button type="button" size="sm" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>
+              Đối soát PayOS
+              {reconciliationQueue.data && reconciliationQueue.data.pendingCount > 0 && (
+                <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{reconciliationQueue.data.pendingCount}</span>
+              )}
+            </Button>
           )}
           {canOpenCustomerDisplay && (
             <a target="_blank" href={posPaths.customerDisplay}>
@@ -106,23 +118,8 @@ export default function PosWorkspacePage() {
       user={currentUser}
     >
       <div className="space-y-4">
-        <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              {canOpenShift && <button type="button" className="min-h-11 text-left font-semibold text-indigo-700 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={() => navigate(posPaths.shift)}>
-                {cashSessionQuery.isPending ? 'Đang tải ca két...' : cashSessionQuery.isError ? 'Không tải được ca két' : cashSessionQuery.data?.session ? `${cashSessionQuery.data.session.status === 'OPEN' ? 'Ca đang mở' : 'Ca chờ duyệt chênh lệch'} · ${cashSessionQuery.data.session.sessionCode}` : 'Chưa mở ca két'}
-              </button>}
-            </div>
-            <p className="mt-2 text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
-          </div>
-          <div className="text-left text-xs text-slate-500 sm:text-right"><div className="font-semibold text-slate-800">{currentUser.name}</div></div>
-        </div>
-
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
-        {canReconcile && (
-          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát PayOS{reconciliationQueue.data && <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">{reconciliationQueue.data.pendingCount}</span>}</Button></div>
-        )}
 
         {activeTab === 'sale' && <PosSalePanel key={search} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}

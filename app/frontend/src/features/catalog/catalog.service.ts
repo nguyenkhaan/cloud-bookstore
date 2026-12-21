@@ -535,7 +535,7 @@ export async function updateEditionThresholds(
   )
 }
 
-export async function listStockReceipts(filters: StockReceiptListFilters = {}): Promise<StockReceiptSummary[]> {
+export async function listStockReceipts(filters: StockReceiptListFilters = {}): Promise<PagedCatalogResult<StockReceiptSummary>> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<StockReceiptSummary>>(endpoints.stockReceipts, {
       params: params({
@@ -548,7 +548,7 @@ export async function listStockReceipts(filters: StockReceiptListFilters = {}): 
       }),
     }),
   )
-  return listFrom(response)
+  return normalizePagedResult(response, filters.page ?? 1, filters.pageSize ?? 20)
 }
 
 export async function getStockReceipt(receiptId: string): Promise<StockReceiptDetail> {
@@ -587,7 +587,7 @@ export async function cancelStockReceipt(receiptId: string): Promise<StockReceip
   )
 }
 
-export async function listStockOuts(filters: StockOutListFilters = {}): Promise<StockOutDetail[]> {
+export async function listStockOuts(filters: StockOutListFilters = {}): Promise<PagedCatalogResult<StockOutDetail>> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<StockOutDetail>>(endpoints.stockOut, {
       params: params({
@@ -598,7 +598,7 @@ export async function listStockOuts(filters: StockOutListFilters = {}): Promise<
       }),
     }),
   )
-  return listFrom(response)
+  return normalizePagedResult(response, filters.page ?? 1, filters.pageSize ?? 20)
 }
 
 export async function getStockOut(stockOutId: string): Promise<StockOutDetail> {
@@ -616,6 +616,30 @@ export async function createStockOut(request: CreateStockOutRequest): Promise<St
 export async function confirmStockOut(stockOutId: string): Promise<StockOutDetail> {
   return requestData(() =>
     privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/confirm`),
+  )
+}
+
+export async function approveStockOut(stockOutId: string, reason?: string | null): Promise<StockOutDetail> {
+  return requestData(() =>
+    privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/approve`, {
+      reason: reason?.trim() || null,
+    }),
+  )
+}
+
+export async function rejectStockOut(stockOutId: string, reason: string): Promise<StockOutDetail> {
+  return requestData(() =>
+    privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/reject`, {
+      reason: reason.trim(),
+    }),
+  )
+}
+
+export async function cancelStockOut(stockOutId: string, reason?: string | null): Promise<StockOutDetail> {
+  return requestData(() =>
+    privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/cancel`, {
+      reason: reason?.trim() || null,
+    }),
   )
 }
 
