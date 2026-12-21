@@ -1,5 +1,4 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, SelectBox, TextField } from '@/components/common'
@@ -14,8 +13,7 @@ import { EmptyState, ErrorState, LoadingRows } from './SeriesListPage'
 
 export default function TitleListPage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogTitles')
-  const canCreate = screenAccess.canUpdate && can('BookTitles.CreateTitle')
+  const canCreate = can('BookTitles.CreateTitle')
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState('')
   const [isEditorOpen, setIsEditorOpen] = useState(false)

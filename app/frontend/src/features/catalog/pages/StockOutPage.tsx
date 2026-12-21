@@ -8,7 +8,7 @@ import { notify } from '@/components/common/Toast'
 import { useAllBookCopiesQuery } from '@/features/approvals/approvals.hook'
 import { useAuth } from '@/features/auth/auth.hook'
 import { uploadImage } from '@/features/uploads/upload.service'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
+import { usePermissions } from '@/hooks/usePermissions'
 import {
   useConfirmStockOutMutation,
   useCreateStockOutMutation,
@@ -39,7 +39,9 @@ import {
 export default function StockOutPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
-  const { canUpdate } = useScreenAccess('stockOut')
+  const { can } = usePermissions()
+  const canCreateStockOut = can('StockOut.CreateStockOut')
+  const canConfirmPermission = can('StockOut.ConfirmStockOut')
   const actorName = session?.user?.name ?? 'Nhân viên kho'
   const seqRef = useRef(1)
 
@@ -82,9 +84,9 @@ export default function StockOutPage() {
     [lines],
   )
 
-  const canEditDraft = canUpdate && approvalStage === 'DRAFT'
-  const canSubmit = canSubmitStockOut(approvalStage, canUpdate, lines.length)
-  const canConfirm = canConfirmStockOut(approvalStage, canUpdate)
+  const canEditDraft = canCreateStockOut && approvalStage === 'DRAFT'
+  const canSubmit = canSubmitStockOut(approvalStage, canCreateStockOut, lines.length)
+  const canConfirm = canConfirmStockOut(approvalStage, canConfirmPermission)
 
   const applySlipDetail = (detail: StockOutDetail) => {
     setActiveSlip(detail)

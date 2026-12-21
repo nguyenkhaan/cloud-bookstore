@@ -98,8 +98,9 @@ test('SCR-HRM-01 and SCR-HRM-04 screen policies derive access from backend permi
   const policy = readFileSync(src('routes', 'screen-access.policy.ts'), 'utf8')
   const auth = readFileSync(src('context', 'AuthProvider.ts'), 'utf8')
 
-  assert.match(policy, /hrEmployees:[\s\S]*?permissionMode: 'api',[\s\S]*?readPermissions: \['Employees\.[^']+'\],[\s\S]*?updatePermissions: \[[^\]]*'Employees\.[^']+'[^\]]*\],[\s\S]*?protectedRoles: \['ADMIN'\]/)
-  assert.match(policy, /hrEmployeeDetail:[\s\S]*?permissionMode: 'api',[\s\S]*?readPermissions: \['Employees\.[^']+'\],[\s\S]*?protectedRoles: \['ADMIN'\]/)
-  assert.match(policy, /hrRequests:[\s\S]*?permissionMode: 'api',[\s\S]*?readPermissions: \['HrRequests\.[^']+'\],[\s\S]*?updatePermissions: \[[^\]]*'HrRequests\.[^']+'[^\]]*\]/)
+  // apiPolicy(path, baseline, readPermissions, updatePermissions, options)
+  assert.match(policy, /hrEmployees: apiPolicy\('[^']+', access\([^)]*\), \['Employees\.[^']+'\], \[[^\]]*'Employees\.[^']+'[^\]]*\], \{[^}]*protectedRoles: \['ADMIN'\]/)
+  assert.match(policy, /hrEmployeeDetail: apiPolicy\('[^']+', access\([^)]*\), \['Employees\.[^']+'\], \[[^\]]*\], \{[^}]*protectedRoles: \['ADMIN'\]/)
+  assert.match(policy, /hrRequests: apiPolicy\('[^']+', access\([^)]*\), \['HrRequests\.[^']+'\], \[[^\]]*'HrRequests\.[^']+'[^\]]*\]/)
   assert.match(auth, /employeeCode/)
 })

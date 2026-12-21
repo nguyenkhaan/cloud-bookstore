@@ -1,5 +1,4 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -15,8 +14,7 @@ import { SeriesVolumeMatrixPanel } from '../components/SeriesVolumeMatrixPanel'
 
 export default function SeriesListPage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogSeries')
-  const canCreate = screenAccess.canUpdate && can('BookSeries.CreateBookSeries')
+  const canCreate = can('BookSeries.CreateBookSeries')
   const [search, setSearch] = useState('')
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [name, setName] = useState('')

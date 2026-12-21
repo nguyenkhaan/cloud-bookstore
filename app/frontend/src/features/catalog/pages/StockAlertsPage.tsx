@@ -5,7 +5,6 @@ import { Button, StatCard } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import {
   useEditionStockAlertsQuery,
@@ -29,8 +28,7 @@ import {
 export default function StockAlertsPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('stockAlerts')
-  const canConfigureThresholds = screenAccess.canUpdate && can('Editions.UpdateEditionThresholds')
+  const canConfigureThresholds = can('Editions.UpdateEditionThresholds')
 
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity>('ALL')

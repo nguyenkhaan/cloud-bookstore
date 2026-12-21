@@ -1,3 +1,4 @@
+using backend.src.Configurations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using backend.src.Dto.AuditLogDto;
@@ -15,13 +16,13 @@ namespace backend.src.Controllers;
 public class StockOutController(StockOutService stockOutService) : ControllerBase
 {
     private const string ReadRoles =
-        $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}";
+        $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
 
     private const string WriteRoles =
         $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
 
     [HttpGet]
-    [Authorize(Roles = ReadRoles)]
+    [Permission(ReadRoles)]
     [ProducesResponseType<PagedResult<StockOutDetailResponse>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<StockOutDetailResponse>>> GetStockOuts(
         [FromQuery] StockOutQuery query,
@@ -32,7 +33,7 @@ public class StockOutController(StockOutService stockOutService) : ControllerBas
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = ReadRoles)]
+    [Permission(ReadRoles)]
     [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<StockOutDetailResponse>> GetStockOutById(
@@ -44,7 +45,7 @@ public class StockOutController(StockOutService stockOutService) : ControllerBas
     }
 
     [HttpPost]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -62,7 +63,7 @@ public class StockOutController(StockOutService stockOutService) : ControllerBas
     }
 
     [HttpPost("{id:guid}/confirm")]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

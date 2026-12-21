@@ -20,17 +20,27 @@ after(async () => {
 
 const source = (relativePath) => readFileSync(new URL(`../src/${relativePath}`, import.meta.url), 'utf8')
 
-test('catalog and customer action ceilings match the role matrix', () => {
+test('catalog and customer baselines mirror the backend RBAC defaults', () => {
   for (const screenId of ['catalogCategories', 'catalogSeries', 'catalogTitles', 'catalogTitleDetail', 'catalogEditionDetail', 'catalogCopyDetail']) {
     assert.equal(policy.getEffectiveAccess(screenId, 'CASHIER'), 'R')
     assert.equal(policy.getEffectiveAccess(screenId, 'ADMIN'), 'U')
     assert.equal(policy.getEffectiveAccess(screenId, 'INVENTORY_MANAGER'), 'U')
   }
 
-  assert.equal(policy.getEffectiveAccess('customers', 'CASHIER'), 'U')
-  assert.equal(policy.getEffectiveAccess('customerDetail', 'CASHIER'), 'R')
-  assert.equal(policy.getEffectiveAccess('customerDetail', 'ADMIN'), 'U')
-  assert.equal(policy.getEffectiveAccess('customerDetail', 'INVENTORY_MANAGER'), 'R')
+  // Customers.UpdateCustomer is granted to all three roles by default.
+  for (const role of ['CASHIER', 'ADMIN', 'INVENTORY_MANAGER']) {
+    assert.equal(policy.getEffectiveAccess('customers', role), 'U')
+    assert.equal(policy.getEffectiveAccess('customerDetail', role), 'U')
+  }
+})
+
+test('screen access follows server grants with no static ceiling', () => {
+  const ready = (screenId, role, codes) => policy.resolveEffectiveScreenAccess(screenId, role, new Set(codes), 'ready')
+  assert.equal(ready('customerDetail', 'CASHIER', ['Customers.GetCustomerById', 'Customers.UpdateCustomer']), 'U')
+  assert.equal(ready('customerDetail', 'CASHIER', ['Customers.GetCustomerById']), 'R')
+  assert.equal(ready('catalogTitles', 'CASHIER', ['BookTitles.GetTitles', 'BookTitles.CreateTitle']), 'U')
+  assert.equal(ready('suppliers', 'CASHIER', ['Suppliers.GetSuppliers']), 'R')
+  assert.equal(ready('suppliers', 'INVENTORY_MANAGER', []), 'N')
 })
 
 test('catalog action screens use screen access and exact permissions', () => {
@@ -47,19 +57,20 @@ test('catalog action screens use screen access and exact permissions', () => {
 
   for (const [file, permissions] of files) {
     const content = source(file)
-    assert.match(content, /useScreenAccess\(/, `${file} must use the shared screen policy`)
+    assert.doesNotMatch(content, /screenAccess\.canUpdate/, `${file} must gate each action by its own permission`)
     assert.match(content, /usePermissions\(/, `${file} must use live permissions`)
     for (const permission of permissions) assert.match(content, new RegExp(`can\\(['"]${permission.replace('.', '\\.')}`), `${file} is missing ${permission}`)
     assert.doesNotMatch(content, /\[['"]ADMIN['"],\s*['"]INVENTORY_MANAGER['"]\]\.?includes\(/, `${file} still gates actions by raw role`)
   }
 
-  for (const file of [
-    'features/catalog/pages/SuppliersPage.tsx',
-    'features/catalog/pages/StockReceiptsPage.tsx',
-    'features/catalog/pages/StockOutPage.tsx',
+  for (const [file, permissions] of [
+    ['features/catalog/pages/SuppliersPage.tsx', ['Suppliers.CreateSupplier', 'Suppliers.UpdateSupplier', 'Suppliers.UpdateSupplierStatus', 'Suppliers.DeleteSupplier']],
+    ['features/catalog/pages/StockReceiptsPage.tsx', ['StockReceipts.CreateStockReceipt', 'StockReceipts.UpdateStockReceipt', 'StockReceipts.CompleteStockReceipt', 'StockReceipts.CancelStockReceipt', 'StockReceipts.ActivateReceiptCopies']],
+    ['features/catalog/pages/StockOutPage.tsx', ['StockOut.CreateStockOut', 'StockOut.ConfirmStockOut']],
   ]) {
     const content = source(file)
-    assert.match(content, /useScreenAccess\(/, `${file} must use the shared screen policy`)
+    assert.doesNotMatch(content, /useScreenAccess\(/, `${file} must gate actions by exact permission, not screen level`)
+    for (const permission of permissions) assert.match(content, new RegExp(`can\\(['"]${permission.replace('.', '\\.')}`), `${file} is missing ${permission}`)
     assert.doesNotMatch(content, /\[['"]ADMIN['"],\s*['"]INVENTORY_MANAGER['"]\]\.?includes\(/, `${file} still gates actions by raw role`)
   }
 })
@@ -67,9 +78,9 @@ test('catalog action screens use screen access and exact permissions', () => {
 test('customer actions and settings writes are permission-gated', () => {
   const customerList = source('features/customers/pages/CustomerListPage.tsx')
   const customerDetail = source('features/customers/pages/CustomerDetailPage.tsx')
-  assert.match(customerList, /useScreenAccess\(['"]customers['"]\)/)
+  assert.doesNotMatch(customerList, /screenAccess\.canUpdate/)
   assert.match(customerList, /can\(['"]Customers\.CreateCustomer['"]\)/)
-  assert.match(customerDetail, /useScreenAccess\(['"]customerDetail['"]\)/)
+  assert.doesNotMatch(customerDetail, /screenAccess\.canUpdate/)
   assert.match(customerDetail, /can\(['"]Customers\.UpdateCustomer['"]\)/)
 
   for (const file of [

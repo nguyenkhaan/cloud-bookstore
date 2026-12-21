@@ -88,7 +88,9 @@ public sealed class RolePermissionService(AppDbContext db)
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
             ["Rentals"] = "Cho thuê sách",
-            ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt", ["Payments"] = "Thanh toán & PayOS"
+            ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt", ["Payments"] = "Thanh toán & PayOS",
+            ["Suppliers"] = "Nhà cung cấp", ["StockReceipts"] = "Phiếu nhập kho", ["StockOut"] = "Phiếu xuất kho",
+            ["CustomerBuybacks"] = "Thu mua sách cũ", ["Reports"] = "Báo cáo"
         };
         var result = new List<RbacMatrixItemDto>();
         foreach (var controller in typeof(RolePermissionService).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t)))

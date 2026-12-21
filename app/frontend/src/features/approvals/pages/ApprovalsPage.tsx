@@ -86,7 +86,7 @@ export default function ApprovalsPage() {
   const isAdmin = role === 'ADMIN'
 
   const navigateFromSidebar = (item: string) => {
-    const path = workspacePathFor(item, roleCode)
+    const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus)
     if (path) navigate(path)
   }
 

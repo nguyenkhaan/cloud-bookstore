@@ -11,7 +11,6 @@ import { CreateAdjustmentModal } from '@/features/approvals/components/CreateAdj
 import type { DiscrepancyRow } from '@/features/approvals/components/CreateAdjustmentModal'
 import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useBookCopiesPageQuery,
   useCategoriesQuery,
@@ -67,9 +66,8 @@ export default function InventoryCheckPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('inventoryCheck')
-  const canCreateRequest = screenAccess.canUpdate && can('InventoryAdjustmentRequests.CreateRequest')
-  const canDecideRequest = screenAccess.canUpdate && can('InventoryAdjustmentRequests.UpdateRequestStatus')
+  const canCreateRequest = can('InventoryAdjustmentRequests.CreateRequest')
+  const canDecideRequest = can('InventoryAdjustmentRequests.UpdateRequestStatus')
 
   const [scanInput, setScanInput] = useState('')
   const [scanning, setScanning] = useState(false)

@@ -85,7 +85,7 @@ export default function PosShiftPage() {
   return <AppLayout
     breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Quầy giao dịch', to: posPaths.root }, { label: 'Ca làm việc & Két tiền mặt' }]}
     currentPath="pos"
-    onNavigate={(item) => { const path = workspacePathFor(item, auth?.session?.user?.roleCode); if (path) navigate(path) }}
+    onNavigate={(item) => { const path = workspacePathFor(item, auth?.session?.user?.roleCode, permissions.permissionCodes, permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'); if (path) navigate(path) }}
     onSignOut={auth?.signOut}
     pageTitle={<span className="flex flex-col items-start gap-1"><Button aria-label="Quay lại Quầy giao dịch" className="-ml-2 size-11 p-0" icon={<ArrowLeft aria-hidden="true" className="size-4" />} onClick={() => navigate(posPaths.root)} size="sm" variant="ghost" /><span>Ca làm việc & Két tiền mặt</span></span>}
     actionButton={<Button onClick={() => window.print()} variant="secondary">In biên bản bàn giao</Button>}

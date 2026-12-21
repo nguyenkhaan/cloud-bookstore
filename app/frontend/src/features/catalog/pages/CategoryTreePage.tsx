@@ -5,7 +5,6 @@ import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/compon
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useCategoriesQuery,
   useCreateCategoryMutation,
@@ -63,11 +62,10 @@ const MIN_STOCK_OPTIONS: SelectOption<string>[] = [
 
 export default function CategoryTreePage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogCategories')
-  const canCreate = screenAccess.canUpdate && can('Categories.CreateCategory')
-  const canUpdate = screenAccess.canUpdate && can('Categories.UpdateCategory')
-  const canUpdateStatus = screenAccess.canUpdate && can('Categories.UpdateCategoryStatus')
-  const canDelete = screenAccess.canUpdate && can('Categories.DeleteCategory')
+  const canCreate = can('Categories.CreateCategory')
+  const canUpdate = can('Categories.UpdateCategory')
+  const canUpdateStatus = can('Categories.UpdateCategoryStatus')
+  const canDelete = can('Categories.DeleteCategory')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')

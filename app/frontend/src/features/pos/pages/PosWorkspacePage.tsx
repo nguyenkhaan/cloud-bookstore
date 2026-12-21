@@ -65,7 +65,7 @@ export default function PosWorkspacePage() {
     <AppLayout
       breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Quầy giao dịch', to: posPaths.root }]}
       currentPath="pos"
-      onNavigate={(item) => { const path = workspacePathFor(item, roleCode); if (path) navigate(path) }}
+      onNavigate={(item) => { const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
       pageTitle="Quầy giao dịch"
       actionButton={(canOpenCustomerDisplay || canOpenShift || canStartSale) ? (

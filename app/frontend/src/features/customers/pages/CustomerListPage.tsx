@@ -1,5 +1,4 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useState, useTransition } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
@@ -28,8 +27,7 @@ import type { Customer } from '../customers.type'
 
 export default function CustomerListPage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('customers')
-  const canCreateCustomer = screenAccess.canUpdate && can('Customers.CreateCustomer')
+  const canCreateCustomer = can('Customers.CreateCustomer')
   const navigate = useNavigate()
   const { session, signOut } = useAuth()
   const [, startTransition] = useTransition()

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, Card, ConfirmationDialog } from '@/components/common'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import { useAvailableReceiptLinesQuery, useCopiesQuery, useCreateCopyMutation, useDeleteEditionMutation, useEditionQuery, useTitleQuery, useUpdateEditionMutation, useUpdateEditionStatusMutation } from '../catalog.hook'
 import { availabilityLabel, formatVnd } from '../catalog.presentation'
@@ -19,11 +18,10 @@ export default function EditionDetailPage() {
   const { editionId = '' } = useParams()
   const navigate = useNavigate()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogEditionDetail')
-  const canUpdateEdition = screenAccess.canUpdate && can('Editions.UpdateEdition')
-  const canDeleteEdition = screenAccess.canUpdate && can('Editions.DeleteEdition')
-  const canUpdateStatus = screenAccess.canUpdate && can('Editions.UpdateEditionStatus')
-  const canCreateCopy = screenAccess.canUpdate && can('BookCopies.CreateBookCopy')
+  const canUpdateEdition = can('Editions.UpdateEdition')
+  const canDeleteEdition = can('Editions.DeleteEdition')
+  const canUpdateStatus = can('Editions.UpdateEditionStatus')
+  const canCreateCopy = can('BookCopies.CreateBookCopy')
   const [dialog, setDialog] = useState<'edit' | 'create-copy' | 'delete' | null>(null)
   const [lifecycleCopyId, setLifecycleCopyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')

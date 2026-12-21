@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, Card } from '@/components/common'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import { useCreateEditionMutation, useEditionsQuery, useSeriesQuery, useTitleQuery, useUpdateTitleMutation } from '../catalog.hook'
 import { formatVnd } from '../catalog.presentation'
@@ -16,9 +15,8 @@ import { ErrorState, LoadingRows } from './SeriesListPage'
 
 export default function TitleDetailPage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogTitleDetail')
-  const canUpdateTitle = screenAccess.canUpdate && can('BookTitles.UpdateTitle')
-  const canCreateEdition = screenAccess.canUpdate && can('Editions.CreateEdition')
+  const canUpdateTitle = can('BookTitles.UpdateTitle')
+  const canCreateEdition = can('Editions.CreateEdition')
   const { titleId = '' } = useParams()
   const [isTitleEditorOpen, setIsTitleEditorOpen] = useState(false)
   const [isEditionEditorOpen, setIsEditionEditorOpen] = useState(false)

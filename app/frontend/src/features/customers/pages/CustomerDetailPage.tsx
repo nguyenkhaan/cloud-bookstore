@@ -1,5 +1,4 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useId, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -43,8 +42,7 @@ export default function CustomerDetailPage() {
   const navigate = useNavigate()
   const { session, signOut } = useAuth()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('customerDetail')
-  const canUpdateCustomer = screenAccess.canUpdate && can('Customers.UpdateCustomer')
+  const canUpdateCustomer = can('Customers.UpdateCustomer')
   const tabsBaseId = useId()
 
   const { data: customer, isLoading, isError, error } = useCustomer(id)

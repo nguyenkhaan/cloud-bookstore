@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
 import { getFirstAllowedWorkspacePath } from '@/features/workspace/workspace.route'
+import { usePermissions } from '@/hooks/usePermissions'
 import type { AppRole } from '@/features/auth/role'
 
 export type ForbiddenPageProps = {
@@ -11,8 +12,12 @@ export type ForbiddenPageProps = {
 export function ForbiddenPage({ currentPath = 'overview' }: ForbiddenPageProps) {
   const navigate = useNavigate()
   const { session, signOut } = useAuth()
+  const permissions = usePermissions()
   const role = session?.user?.roleCode as AppRole | undefined
-  const workspacePath = role ? getFirstAllowedWorkspacePath(role) : '/login'
+  const permissionStatus = permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'
+  const workspacePath = role
+    ? getFirstAllowedWorkspacePath(role, permissions.permissionCodes, permissionStatus)
+    : '/login'
   const user = session?.user
 
   return (

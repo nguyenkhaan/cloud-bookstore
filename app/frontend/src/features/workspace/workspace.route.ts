@@ -13,9 +13,9 @@ import {
   StaffIcon,
   WarehouseIcon,
 } from '@/components/common/Icons'
-import { canReadAccess, getEffectiveAccess } from '@/routes/screen-access.policy'
+import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
 import type { AppRole } from '@/features/auth/role'
-import type { ScreenId } from '@/routes/screen-access.policy'
+import type { PermissionStatus, ScreenId } from '@/routes/screen-access.policy'
 
 export const workspacePaths = {
   overview: '/dashboard',
@@ -64,7 +64,23 @@ export const workspaceScreenIds: Record<WorkspaceItem, readonly ScreenId[]> = {
   settings: ['settings'],
 }
 
-export function workspacePathFor(item: string, roleCode?: string | null): string | undefined {
+function canReadWorkspace(
+  workspace: WorkspaceItem,
+  role: AppRole,
+  permissionCodes: ReadonlySet<string>,
+  permissionStatus: PermissionStatus,
+): boolean {
+  return workspaceScreenIds[workspace].some((screenId) =>
+    canReadAccess(resolveEffectiveScreenAccess(screenId, role, permissionCodes, permissionStatus)),
+  )
+}
+
+export function workspacePathFor(
+  item: string,
+  roleCode?: string | null,
+  permissionCodes: ReadonlySet<string> = new Set<string>(),
+  permissionStatus: PermissionStatus = 'loading',
+): string | undefined {
   if (!Object.hasOwn(workspacePaths, item)) return undefined
 
   const workspaceItem = item as WorkspaceItem
@@ -74,17 +90,18 @@ export function workspacePathFor(item: string, roleCode?: string | null): string
   const role = normalizeRoleCode(roleCode) as AppRole | null
   if (!role) return undefined
 
-  const readable = workspaceScreenIds[workspaceItem].some((screenId) =>
-    canReadAccess(getEffectiveAccess(screenId, role)),
-  )
-  return readable ? path : undefined
+  return canReadWorkspace(workspaceItem, role, permissionCodes, permissionStatus) ? path : undefined
 }
 
 const preferredWorkspaces: readonly WorkspaceItem[] = ['overview', 'pos', 'customers', 'hr', 'settings']
 
-export function getFirstAllowedWorkspacePath(role: AppRole): string {
+export function getFirstAllowedWorkspacePath(
+  role: AppRole,
+  permissionCodes: ReadonlySet<string> = new Set<string>(),
+  permissionStatus: PermissionStatus = 'loading',
+): string {
   const allowedWorkspace = preferredWorkspaces.find((workspace) =>
-    workspaceScreenIds[workspace].some((screenId) => canReadAccess(getEffectiveAccess(screenId, role))),
+    canReadWorkspace(workspace, role, permissionCodes, permissionStatus),
   )
   return allowedWorkspace ? workspacePaths[allowedWorkspace] : '/login'
 }

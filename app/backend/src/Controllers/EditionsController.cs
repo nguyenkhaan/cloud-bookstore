@@ -34,7 +34,7 @@ public class EditionsController(
     }
 
     [HttpGet("stock-alerts")]
-    [Authorize(Roles = $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]
+    [Permission(WriteRoles)]
     [ProducesResponseType<EditionStockAlertDashboardResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<EditionStockAlertDashboardResponse>> GetStockAlerts(
         [FromQuery] EditionStockAlertQuery query,
@@ -45,7 +45,7 @@ public class EditionsController(
     }
 
     [HttpPatch("{id:guid}/thresholds")]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<EditionStockAlertItemResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

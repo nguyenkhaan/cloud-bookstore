@@ -1,3 +1,4 @@
+using backend.src.Configurations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using backend.src.Dto.Common;
@@ -14,7 +15,7 @@ namespace backend.src.Controllers;
 public class ReportsController(ReportsService reportsService) : ControllerBase
 {
     [HttpGet("overview")]
-    [Authorize]
+    [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.CASHIER)},{nameof(RoleName.INVENTORY_MANAGER)}")]
     [ProducesResponseType<OverviewReportResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<OverviewReportResponse>> GetOverview(
         [FromQuery] DateOnly? date = null,

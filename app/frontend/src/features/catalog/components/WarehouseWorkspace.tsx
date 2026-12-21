@@ -30,7 +30,7 @@ export function WarehouseWorkspace({ action, children, title }: WarehouseWorkspa
   const visibleTabs = getVisibleWarehouseTabs(roleCode, permissions.permissionCodes, permissionStatus)
 
   const navigateFromSidebar = (item: string) => {
-    const path = workspacePathFor(item, roleCode)
+    const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus)
     if (path) navigate(path)
   }
 

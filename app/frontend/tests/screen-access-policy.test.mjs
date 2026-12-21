@@ -37,7 +37,7 @@ const matrix = {
   posCustomerDisplay: ['R', 'R', 'N'],
   posShift: ['R,U', 'R,U', 'N'],
   customers: ['R,U', 'R,U', 'R,U'],
-  customerDetail: ['R', 'R,U', 'R'],
+  customerDetail: ['R,U', 'R,U', 'R,U'],
   hr: ['R', 'R', 'R'],
   hrEmployees: ['N', 'R,U', 'N'],
   hrEmployeeDetail: ['N', 'R,U', 'N'],
