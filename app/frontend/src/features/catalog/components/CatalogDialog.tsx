@@ -4,11 +4,12 @@ import type { ReactNode, RefObject } from 'react'
 type CatalogDialogProps = {
   children: ReactNode
   onClose: () => void
+  size?: 'md' | 'lg'
   title: string
   triggerRef?: RefObject<HTMLButtonElement | null>
 }
 
-export function CatalogDialog({ children, onClose, title, triggerRef }: CatalogDialogProps) {
+export function CatalogDialog({ children, onClose, size = 'md', title, triggerRef }: CatalogDialogProps) {
   const dialogRef = useRef<HTMLElement>(null)
   const handleClose = useCallback(() => {
     onClose()
@@ -39,7 +40,9 @@ export function CatalogDialog({ children, onClose, title, triggerRef }: CatalogD
       <section
         aria-label={title}
         aria-modal="true"
-        className="relative z-10 max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className={`relative z-10 max-h-[calc(100vh-2rem)] w-full ${
+          size === 'lg' ? 'max-w-4xl' : 'max-w-2xl'
+        } overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl`}
         ref={dialogRef}
         role="dialog"
         tabIndex={-1}

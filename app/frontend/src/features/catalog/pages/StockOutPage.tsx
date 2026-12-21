@@ -1,25 +1,36 @@
 import { useMemo, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
-import { Button, Card, SelectBox, TextField } from '@/components/common'
+import { History, Plus } from 'lucide-react'
+import { Button, Card, ConfirmationDialog, SelectBox } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useAllBookCopiesQuery } from '@/features/approvals/approvals.hook'
 import { useAuth } from '@/features/auth/auth.hook'
+import { uploadImage } from '@/features/uploads/upload.service'
+import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useConfirmStockOutMutation,
   useCreateStockOutMutation,
   useStockOutsQuery,
 } from '../catalog.hook'
+import { getCopyByBarcode } from '../catalog.service'
 import type { StockOutDetail, StockOutType } from '../catalog.type'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
+import { RecentStockOutsModal } from '../components/stock-out/RecentStockOutsModal'
 import { StockOutApprovalSidebar } from '../components/stock-out/StockOutApprovalSidebar'
 import { StockOutBookLinesCard } from '../components/stock-out/StockOutBookLinesCard'
 import { StockOutHistoryTableCard } from '../components/stock-out/StockOutHistoryTableCard'
 import {
   STOCK_OUT_TYPE_OPTIONS,
+  canConfirmStockOut,
+  canSubmitStockOut,
   formatDateTimeVi,
   formatVnd,
+  isBlockedStockOutStatus,
+  isEvidenceImageUrl,
+  resolveCopyCostPrice,
+  resolveStockOutStage,
   type StockOutApprovalStage,
   type StockOutBookLine,
   type StockOutHistoryLog,
@@ -28,65 +39,42 @@ import {
 export default function StockOutPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
+  const { canUpdate } = useScreenAccess('stockOut')
   const actorName = session?.user?.name ?? 'Nhân viên kho'
   const seqRef = useRef(1)
 
   const { data: allCopies = [] } = useAllBookCopiesQuery(true)
-  const stockOutsQuery = useStockOutsQuery({ pageSize: 15 })
+  const stockOutsQuery = useStockOutsQuery({ pageSize: 20 })
   const createStockOutMutation = useCreateStockOutMutation()
   const confirmStockOutMutation = useConfirmStockOutMutation()
 
-  const [activeSlipId, setActiveSlipId] = useState<string | null>(null)
+  const [activeSlip, setActiveSlip] = useState<StockOutDetail | null>(null)
   const [stockOutType, setStockOutType] = useState<StockOutType>('DISPOSAL_DAMAGED')
-  const [createdDate, setCreatedDate] = useState(() => new Date().toLocaleDateString('vi-VN'))
-  const [warehouseCreator, setWarehouseCreator] = useState(`Kho chính - ${actorName}`)
-  const [approverName, setApproverName] = useState('Quản trị viên')
-  const [businessReason, setBusinessReason] = useState(
-    'Sách bị ẩm sau sự cố rò nước kệ B1; không còn đủ điều kiện lưu hành.',
-  )
+  const [businessReason, setBusinessReason] = useState('')
   const [scanBarcodeInput, setScanBarcodeInput] = useState('')
   const [selectedDropdownBarcode, setSelectedDropdownBarcode] = useState('')
-  const [customLines, setCustomLines] = useState<StockOutBookLine[] | null>(null)
+  const [lines, setLines] = useState<StockOutBookLine[]>([])
   const [approvalStage, setApprovalStage] = useState<StockOutApprovalStage>('DRAFT')
+  const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false)
 
-  const [evidenceFileName, setEvidenceFileName] = useState('hien-trang-ke-B1.jpg - 1,2 MB')
-  const [evidenceTime, setEvidenceTime] = useState('Đã đính kèm biên bản kiểm tra hiện trạng')
+  const [evidenceValue, setEvidenceValue] = useState<string | null>(null)
+  const [evidenceLabel, setEvidenceLabel] = useState('')
   const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string | null>(null)
+  const [isUploadingEvidence, setIsUploadingEvidence] = useState(false)
 
-  const [historyLogs, setHistoryLogs] = useState<StockOutHistoryLog[]>([
-    {
-      id: 'log-init',
-      timestamp: 'Khởi tạo phiếu',
-      actor: `${actorName} - Thủ kho`,
-      action: 'Tạo phiếu xuất nháp',
-      note: 'Chọn bản sách cần xuất ngoài bán hàng',
-    },
-  ])
-
-  const eligibleCopies = useMemo(() => {
-    const blockedStatuses = new Set(['RENTED', 'SOLD', 'DISPOSED', 'INVENTORY_LOCKED'])
-    return allCopies.filter((c) => !blockedStatuses.has(c.status))
-  }, [allCopies])
+  const [historyLogs, setHistoryLogs] = useState<StockOutHistoryLog[]>([])
+  const [isRecentSlipsOpen, setIsRecentSlipsOpen] = useState(false)
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
 
   const selectableCopyOptions = useMemo<SelectOption<string>[]>(() => {
-    return eligibleCopies.map((c) => ({
-      value: c.copyBarcode,
-      label: `${c.copyBarcode} - ${c.titleName} (${c.status})`,
-    }))
-  }, [eligibleCopies])
+    return allCopies
+      .filter((copy) => !isBlockedStockOutStatus(copy.status))
+      .map((copy) => ({
+        value: copy.copyBarcode,
+        label: `${copy.copyBarcode} - ${copy.titleName} (${copy.status})`,
+      }))
+  }, [allCopies])
 
-  const defaultLines = useMemo<StockOutBookLine[]>(() => {
-    return eligibleCopies.slice(0, 2).map((c, idx) => ({
-      id: `out-init-${idx + 1}`,
-      copyBarcode: c.copyBarcode,
-      titleName: c.titleName,
-      conditionText: 'Hư hỏng / Cần xuất hủy',
-      originalCost: c.sellingPrice ? Math.round(c.sellingPrice * 0.65) : 45000,
-      lineReason: 'Ẩm mốc / Hư hỏng không đủ điều kiện lưu hành',
-    }))
-  }, [eligibleCopies])
-
-  const lines = customLines ?? defaultLines
   const recentSlips = useMemo(() => stockOutsQuery.data ?? [], [stockOutsQuery.data])
 
   const totalCost = useMemo(
@@ -94,141 +82,165 @@ export default function StockOutPage() {
     [lines],
   )
 
+  const canEditDraft = canUpdate && approvalStage === 'DRAFT'
+  const canSubmit = canSubmitStockOut(approvalStage, canUpdate, lines.length)
+  const canConfirm = canConfirmStockOut(approvalStage, canUpdate)
+
   const applySlipDetail = (detail: StockOutDetail) => {
-    setActiveSlipId(detail.id)
+    setActiveSlip(detail)
     setStockOutType(detail.stockOutType)
     setBusinessReason(detail.reason)
-    if (detail.evidenceFileName) {
-      setEvidenceFileName(detail.evidenceFileName)
-    }
+    setApprovalStage(resolveStockOutStage(detail.status))
 
-    if (detail.status === 'COMPLETED') {
-      setApprovalStage('COMPLETED')
-    } else if (detail.status === 'APPROVED') {
-      setApprovalStage('APPROVED')
+    const storedEvidence = detail.evidenceFileName?.trim() || null
+    setEvidenceValue(storedEvidence)
+    if (isEvidenceImageUrl(storedEvidence)) {
+      setEvidencePreviewUrl(storedEvidence)
+      setEvidenceLabel('Ảnh bằng chứng đã lưu')
     } else {
-      setApprovalStage('PENDING_APPROVAL')
+      setEvidencePreviewUrl(null)
+      setEvidenceLabel(storedEvidence ?? '')
     }
 
-    setCustomLines(
-      detail.lines.map((l) => ({
-        id: l.copyId || l.copyBarcode,
-        copyBarcode: l.copyBarcode,
-        titleName: l.titleName,
-        conditionText: `Grade ${l.conditionGrade} (${l.currentStatus})`,
-        originalCost: l.costPrice,
-        lineReason: l.lineReason ?? detail.reason,
+    setLines(
+      detail.lines.map((line) => ({
+        id: line.copyId || line.copyBarcode,
+        copyBarcode: line.copyBarcode,
+        titleName: line.titleName,
+        conditionText: `Grade ${line.conditionGrade} (${line.currentStatus})`,
+        originalCost: line.costPrice,
+        lineReason: line.lineReason ?? detail.reason,
       })),
     )
 
     setHistoryLogs(
-      detail.history.map((h) => ({
-        id: h.id,
-        timestamp: formatDateTimeVi(h.occurredAt),
-        actor: h.actorName,
-        action: h.action,
-        note: h.note ?? '-',
+      detail.history.map((item) => ({
+        id: item.id,
+        timestamp: formatDateTimeVi(item.occurredAt),
+        actor: item.actorName,
+        action: item.action,
+        note: item.note ?? '—',
       })),
     )
+
+    setIsRecentSlipsOpen(false)
   }
 
   const handleResetNewDraft = () => {
-    setActiveSlipId(null)
+    setActiveSlip(null)
+    setStockOutType('DISPOSAL_DAMAGED')
+    setBusinessReason('')
+    setScanBarcodeInput('')
+    setSelectedDropdownBarcode('')
+    setLines([])
     setApprovalStage('DRAFT')
-    setCustomLines(defaultLines)
-    setHistoryLogs([
-      {
-        id: 'log-reset',
-        timestamp: new Date().toLocaleString('vi-VN'),
-        actor: `${actorName} - Thủ kho`,
-        action: 'Khởi tạo phiếu xuất nháp mới',
-        note: 'Sẵn sàng quét CopyBarcode',
-      },
-    ])
-    notify.success('Đã khởi tạo biểu mẫu phiếu xuất kho mới.')
+    setEvidenceValue(null)
+    setEvidenceLabel('')
+    setEvidencePreviewUrl(null)
+    setHistoryLogs([])
+    notify.success('Đã khởi tạo phiếu xuất kho mới.')
   }
 
-  const addBarcodeToSlip = (barcode: string) => {
+  const addBarcodeToSlip = async (barcode: string) => {
+    if (!canEditDraft) return
     const trimmed = barcode.trim()
     if (!trimmed) return
 
-    if (lines.some((l) => l.copyBarcode.toLowerCase() === trimmed.toLowerCase())) {
+    if (lines.some((line) => line.copyBarcode.toLowerCase() === trimmed.toLowerCase())) {
       notify.error(`Mã vạch ${trimmed} đã có trong danh sách xuất kho.`)
       return
     }
 
-    const foundCopy = allCopies.find((c) => c.copyBarcode.toLowerCase() === trimmed.toLowerCase())
-    if (!foundCopy) {
-      notify.error(`Không tìm thấy bản sách vật lý có CopyBarcode "${trimmed}".`)
-      return
-    }
+    setIsLookingUpBarcode(true)
+    try {
+      const foundCopy = await getCopyByBarcode(trimmed)
+      if (isBlockedStockOutStatus(foundCopy.status)) {
+        notify.error(
+          `Không thể chọn ${foundCopy.copyBarcode}: Bản sách đang ở trạng thái ${foundCopy.status}.`,
+        )
+        return
+      }
 
-    if (['RENTED', 'SOLD', 'DISPOSED', 'INVENTORY_LOCKED'].includes(foundCopy.status)) {
-      notify.error(`Không thể chọn ${foundCopy.copyBarcode}: Bản sách đang ở trạng thái ${foundCopy.status}.`)
-      return
-    }
+      const seq = seqRef.current++
+      const titleLabel = foundCopy.titleName
+        ? `${foundCopy.titleName}${foundCopy.volumeLabel ? ` - ${foundCopy.volumeLabel}` : ''}`
+        : 'Đầu sách'
 
-    const seq = seqRef.current++
-    const newLine: StockOutBookLine = {
-      id: `out-${seq}`,
-      copyBarcode: foundCopy.copyBarcode,
-      titleName: foundCopy.titleName,
-      conditionText: `Hiện trạng: ${foundCopy.status}`,
-      originalCost: foundCopy.sellingPrice ? Math.round(foundCopy.sellingPrice * 0.65) : 45000,
-      lineReason: 'Hư hỏng không đủ điều kiện lưu hành',
-    }
+      const newLine: StockOutBookLine = {
+        id: foundCopy.id || `out-${seq}`,
+        copyBarcode: foundCopy.copyBarcode,
+        titleName: titleLabel,
+        conditionText: `Grade ${foundCopy.conditionGrade} (${foundCopy.status})`,
+        originalCost: resolveCopyCostPrice(foundCopy),
+        lineReason: '',
+      }
 
-    setCustomLines([...lines, newLine])
-    setHistoryLogs((prev) => [
-      ...prev,
-      {
-        id: `log-${seq}`,
-        timestamp: new Date().toLocaleString('vi-VN'),
-        actor: `${actorName} - Thủ kho`,
-        action: `Quét thêm ${newLine.copyBarcode}`,
-        note: newLine.titleName,
-      },
-    ])
-    notify.success(`Đã thêm bản sách ${newLine.copyBarcode} vào phiếu xuất.`)
+      setLines((prev) => [...prev, newLine])
+      setSelectedDropdownBarcode('')
+      notify.success(`Đã thêm bản sách ${newLine.copyBarcode} vào phiếu xuất.`)
+    } catch (err) {
+      notify.error(
+        err instanceof Error
+          ? err.message
+          : `Không tìm thấy bản sách vật lý có CopyBarcode "${trimmed}".`,
+      )
+    } finally {
+      setIsLookingUpBarcode(false)
+    }
   }
 
-  const handleScanSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!scanBarcodeInput.trim()) return
-    addBarcodeToSlip(scanBarcodeInput)
+  const handleScanSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!scanBarcodeInput.trim() || isLookingUpBarcode) return
+    const value = scanBarcodeInput
     setScanBarcodeInput('')
+    void addBarcodeToSlip(value)
   }
 
   const handleRemoveLine = (id: string) => {
-    if (lines.length <= 1) {
-      notify.error('Phiếu xuất cần ít nhất 1 bản sách.')
-      return
-    }
-    setCustomLines(lines.filter((l) => l.id !== id))
+    if (!canEditDraft) return
+    setLines((prev) => prev.filter((line) => line.id !== id))
   }
 
   const handleChangeLineReason = (lineId: string, reason: string) => {
-    setCustomLines(
-      lines.map((item) => (item.id === lineId ? { ...item, lineReason: reason } : item)),
+    if (!canEditDraft) return
+    setLines((prev) =>
+      prev.map((item) => (item.id === lineId ? { ...item, lineReason: reason } : item)),
     )
   }
 
-  const handleFileSelected = (file: File | null) => {
-    if (!file) return
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace('.', ',')
-    setEvidenceFileName(`${file.name} - ${sizeMb} MB`)
-    setEvidenceTime(`Ảnh ngày ${new Date().toLocaleString('vi-VN')}`)
-    setEvidencePreviewUrl(URL.createObjectURL(file))
-    notify.success(`Đã đính kèm ảnh bằng chứng "${file.name}".`)
+  const handleFileSelected = async (file: File | null) => {
+    if (!file || !canEditDraft) return
+    setIsUploadingEvidence(true)
+    try {
+      const uploaded = await uploadImage('BOOK_COPY_IMAGE', file)
+      const uploadedUrl = uploaded.previewUrl
+      if (!uploadedUrl) {
+        notify.error('Không nhận được đường dẫn ảnh sau khi tải lên.')
+        return
+      }
+      setEvidenceValue(uploadedUrl)
+      setEvidencePreviewUrl(uploadedUrl)
+      setEvidenceLabel(file.name)
+      notify.success(`Đã tải ảnh bằng chứng "${file.name}" lên hệ thống.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể tải ảnh bằng chứng lên hệ thống.')
+    } finally {
+      setIsUploadingEvidence(false)
+    }
+  }
+
+  const handleClearEvidence = () => {
+    if (!canEditDraft) return
+    setEvidenceValue(null)
+    setEvidenceLabel('')
+    setEvidencePreviewUrl(null)
   }
 
   const handleSendForApproval = async () => {
+    if (!canSubmit) return
     if (!businessReason.trim()) {
       notify.error('Vui lòng nhập Lý do nghiệp vụ trước khi gửi phê duyệt.')
-      return
-    }
-    if (lines.length === 0) {
-      notify.error('Vui lòng chọn ít nhất một bản sách cần xuất.')
       return
     }
 
@@ -236,10 +248,10 @@ export default function StockOutPage() {
       const created = await createStockOutMutation.mutateAsync({
         stockOutType,
         reason: businessReason.trim(),
-        evidenceFileName,
-        lines: lines.map((l) => ({
-          copyBarcode: l.copyBarcode,
-          lineReason: l.lineReason,
+        evidenceFileName: evidenceValue,
+        lines: lines.map((line) => ({
+          copyBarcode: line.copyBarcode,
+          lineReason: line.lineReason.trim() || null,
         })),
       })
 
@@ -251,14 +263,12 @@ export default function StockOutPage() {
   }
 
   const handleConfirmStockOut = async () => {
-    if (!activeSlipId) {
-      notify.error('Vui lòng gửi phiếu xuất kho trước khi xác nhận xuất kho.')
-      return
-    }
+    if (!canConfirm || !activeSlip) return
 
     try {
-      const confirmed = await confirmStockOutMutation.mutateAsync(activeSlipId)
+      const confirmed = await confirmStockOutMutation.mutateAsync(activeSlip.id)
       applySlipDetail(confirmed)
+      setIsConfirmModalOpen(false)
       notify.success(`Đã xác nhận xuất kho hoàn tất cho ${confirmed.copyCount} bản sách (${confirmed.code})!`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể xác nhận xuất kho.')
@@ -268,25 +278,16 @@ export default function StockOutPage() {
   return (
     <WarehouseWorkspace
       action={
-        <div className="flex items-center gap-2">
-          {activeSlipId && (
-            <Button
-              icon={<Plus className="h-4 w-4" />}
-              onClick={handleResetNewDraft}
-              type="button"
-              variant="ghost"
-            >
-              Tạo phiếu mới
-            </Button>
-          )}
+        activeSlip ? (
           <Button
-            disabled={approvalStage !== 'DRAFT'}
-            onClick={() => notify.success(`Đã lưu tạm cấu hình phiếu xuất (${lines.length} cuốn).`)}
+            icon={<Plus className="h-4 w-4" />}
+            onClick={handleResetNewDraft}
+            type="button"
             variant="outline"
           >
-            Lưu nháp
+            Tạo phiếu mới
           </Button>
-        </div>
+        ) : undefined
       }
       title="Lập Phiếu xuất kho ngoài bán hàng"
     >
@@ -302,39 +303,63 @@ export default function StockOutPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
         <div className="space-y-6">
           <Card bodyClassName="space-y-5" padding="lg">
-            <h2 className="text-sm font-bold text-slate-900">Thông tin phiếu xuất</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">Thông tin phiếu xuất</h2>
+              <Button
+                icon={<History className="h-4 w-4" />}
+                onClick={() => setIsRecentSlipsOpen(true)}
+                type="button"
+                variant="outline"
+              >
+                Phiếu xuất gần đây ({recentSlips.length})
+              </Button>
+            </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <span className="block text-[11px] font-medium text-slate-500">Mã phiếu</span>
+                <span className="mt-0.5 block font-mono font-bold text-slate-900">
+                  {activeSlip?.code ?? 'Tự sinh khi gửi'}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-medium text-slate-500">Ngày lập</span>
+                <span className="mt-0.5 block font-semibold text-slate-800">
+                  {activeSlip ? formatDateTimeVi(activeSlip.createdAt) : new Date().toLocaleDateString('vi-VN')}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-medium text-slate-500">Người lập</span>
+                <span className="mt-0.5 block font-semibold text-slate-800">
+                  {activeSlip?.createdByName ?? actorName}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-medium text-slate-500">Người phê duyệt</span>
+                <span className="mt-0.5 block font-semibold text-slate-800">
+                  {activeSlip?.approvedByName ?? 'Chờ Quản trị viên duyệt'}
+                </span>
+              </div>
+            </div>
+
+            <div className="max-w-md">
               <SelectBox
+                disabled={!canEditDraft}
                 label="Loại xuất kho *"
                 onChange={(val) => setStockOutType(val)}
                 options={STOCK_OUT_TYPE_OPTIONS}
                 searchable={false}
                 value={stockOutType}
               />
-              <TextField
-                label="Ngày lập"
-                onChange={(e) => setCreatedDate(e.target.value)}
-                value={createdDate}
-              />
-              <TextField
-                label="Kho / Người lập"
-                onChange={(e) => setWarehouseCreator(e.target.value)}
-                value={warehouseCreator}
-              />
-              <TextField
-                label="Người phê duyệt"
-                onChange={(e) => setApproverName(e.target.value)}
-                value={approverName}
-              />
             </div>
 
             <label className="block rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 focus-within:border-indigo-600 focus-within:ring-3 focus-within:ring-indigo-600/15">
               <span className="block text-xs font-semibold text-slate-500">Lý do nghiệp vụ *</span>
               <textarea
-                className="mt-1 block w-full resize-y bg-transparent text-xs text-slate-900 outline-hidden"
-                disabled={approvalStage !== 'DRAFT'}
+                className="mt-1 block w-full resize-y bg-transparent text-xs text-slate-900 outline-hidden disabled:opacity-60"
+                disabled={!canEditDraft}
                 onChange={(e) => setBusinessReason(e.target.value)}
+                placeholder="Mô tả rõ lý do xuất hủy / hoàn trả nhà cung cấp / thất lạc..."
                 rows={2}
                 value={businessReason}
               />
@@ -342,9 +367,10 @@ export default function StockOutPage() {
           </Card>
 
           <StockOutBookLinesCard
-            approvalStage={approvalStage}
+            canEditDraft={canEditDraft}
+            isLookingUpBarcode={isLookingUpBarcode}
             lines={lines}
-            onAddBarcode={addBarcodeToSlip}
+            onAddBarcode={(barcode) => void addBarcodeToSlip(barcode)}
             onChangeLineReason={handleChangeLineReason}
             onChangeScanInput={setScanBarcodeInput}
             onChangeSelectedDropdownBarcode={setSelectedDropdownBarcode}
@@ -356,27 +382,59 @@ export default function StockOutPage() {
             totalCost={totalCost}
           />
 
-          <StockOutHistoryTableCard
-            activeSlipId={activeSlipId}
-            historyLogs={historyLogs}
-            onSelectSlip={applySlipDetail}
-            recentSlips={recentSlips}
-          />
+          <StockOutHistoryTableCard historyLogs={historyLogs} />
         </div>
 
         <StockOutApprovalSidebar
           approvalStage={approvalStage}
-          evidenceFileName={evidenceFileName}
+          canConfirm={canConfirm}
+          canEditDraft={canEditDraft}
+          canSubmit={canSubmit}
+          evidenceLabel={evidenceLabel}
           evidencePreviewUrl={evidencePreviewUrl}
-          evidenceTime={evidenceTime}
           isConfirming={confirmStockOutMutation.isPending}
           isSubmittingApproval={createStockOutMutation.isPending}
-          onConfirmStockOut={() => void handleConfirmStockOut()}
-          onFileSelected={handleFileSelected}
+          isUploadingEvidence={isUploadingEvidence}
+          onClearEvidence={handleClearEvidence}
+          onConfirmStockOut={() => setIsConfirmModalOpen(true)}
+          onFileSelected={(file) => void handleFileSelected(file)}
           onNavigateApprovals={() => navigate('/approvals')}
           onSendForApproval={() => void handleSendForApproval()}
         />
       </div>
+
+      {isRecentSlipsOpen && (
+        <RecentStockOutsModal
+          activeSlipId={activeSlip?.id ?? null}
+          isLoading={stockOutsQuery.isLoading}
+          onClose={() => setIsRecentSlipsOpen(false)}
+          onSelectSlip={applySlipDetail}
+          slips={recentSlips}
+        />
+      )}
+
+      {isConfirmModalOpen && activeSlip && (
+        <ConfirmationDialog
+          actions={
+            <>
+              <Button onClick={() => setIsConfirmModalOpen(false)} type="button" variant="ghost">
+                Quay lại
+              </Button>
+              <Button
+                loading={confirmStockOutMutation.isPending}
+                onClick={() => void handleConfirmStockOut()}
+                type="button"
+                variant="danger"
+              >
+                {confirmStockOutMutation.isPending ? 'Đang xác nhận...' : 'Xác nhận xuất kho'}
+              </Button>
+            </>
+          }
+          message={`Bạn có chắc muốn xác nhận xuất kho phiếu ${activeSlip.code} (${activeSlip.copyCount} bản sách)? Trạng thái các bản sách sẽ được chuyển sang xuất hủy / rời kho và không thể hoàn tác.`}
+          onClose={() => setIsConfirmModalOpen(false)}
+          title="Xác nhận hoàn tất xuất kho"
+        />
+      )}
     </WarehouseWorkspace>
   )
 }

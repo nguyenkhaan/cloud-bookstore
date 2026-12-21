@@ -1,41 +1,85 @@
 import { useRef } from 'react'
-import { Paperclip } from 'lucide-react'
+import { Image as ImageIcon, Paperclip, X } from 'lucide-react'
 import { Button, Card } from '@/components/common'
 import type { StockOutApprovalStage } from './stock-out.utils'
 
 type StockOutApprovalSidebarProps = {
   approvalStage: StockOutApprovalStage
-  evidenceFileName: string
+  canConfirm: boolean
+  canEditDraft: boolean
+  canSubmit: boolean
+  evidenceLabel: string
   evidencePreviewUrl: string | null
-  evidenceTime: string
   isConfirming: boolean
   isSubmittingApproval: boolean
+  isUploadingEvidence: boolean
+  onClearEvidence: () => void
   onConfirmStockOut: () => void
   onFileSelected: (file: File | null) => void
   onNavigateApprovals: () => void
   onSendForApproval: () => void
 }
 
+const STAGE_BADGE: Record<StockOutApprovalStage, { label: string; className: string }> = {
+  COMPLETED: {
+    label: 'Đã hoàn tất xuất kho',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  APPROVED: {
+    label: 'Đã được Quản lý duyệt',
+    className: 'bg-blue-50 text-blue-700 border-blue-200',
+  },
+  PENDING_APPROVAL: {
+    label: 'Đang chờ Quản lý duyệt',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  REJECTED: {
+    label: 'Đã từ chối',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  DRAFT: {
+    label: 'Đang soạn phiếu xuất',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+}
+
 export function StockOutApprovalSidebar({
   approvalStage,
-  evidenceFileName,
+  canConfirm,
+  canEditDraft,
+  canSubmit,
+  evidenceLabel,
   evidencePreviewUrl,
-  evidenceTime,
   isConfirming,
   isSubmittingApproval,
+  isUploadingEvidence,
+  onClearEvidence,
   onConfirmStockOut,
   onFileSelected,
   onNavigateApprovals,
   onSendForApproval,
 }: StockOutApprovalSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const badge = STAGE_BADGE[approvalStage]
 
   return (
     <div className="space-y-6">
       <Card bodyClassName="space-y-4" padding="lg">
-        <h2 className="text-sm font-bold text-slate-900">Bằng chứng hiện trạng</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">Bằng chứng hiện trạng</h2>
+          {canEditDraft && (evidencePreviewUrl || evidenceLabel) && (
+            <button
+              aria-label="Gỡ ảnh đính kèm"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              onClick={onClearEvidence}
+              type="button"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 aspect-16/10 flex items-center justify-center">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 aspect-16/10 flex items-center justify-center">
           {evidencePreviewUrl ? (
             <img
               alt="Bằng chứng hiện trạng sách xuất kho"
@@ -44,35 +88,45 @@ export function StockOutApprovalSidebar({
             />
           ) : (
             <div className="p-4 text-center">
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700 font-bold text-xs">
-                IMG
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-200/80 text-slate-500">
+                <ImageIcon className="h-5 w-5" />
               </div>
-              <p className="mt-2 text-xs font-semibold text-slate-700">Ảnh hiện trạng kệ B1</p>
-              <p className="text-[11px] text-slate-500">Bằng chứng sách hư hỏng / ẩm mốc</p>
+              <p className="mt-2 text-xs font-semibold text-slate-700">
+                {evidenceLabel ? 'Tệp đính kèm hiện trạng' : 'Chưa đính kèm ảnh'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {evidenceLabel || 'Hỗ trợ ảnh JPEG, PNG, WebP (tối đa 10 MB)'}
+              </p>
             </div>
           )}
         </div>
 
-        <div className="text-[11px] text-slate-500 space-y-0.5">
-          <p className="font-semibold text-slate-700">{evidenceFileName}</p>
-          <p>{evidenceTime}</p>
-        </div>
+        {evidencePreviewUrl && evidenceLabel && (
+          <p className="truncate text-[11px] font-medium text-slate-600" title={evidenceLabel}>
+            {evidenceLabel}
+          </p>
+        )}
 
         <input
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp"
           className="hidden"
-          onChange={(e) => onFileSelected(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            onFileSelected(e.target.files?.[0] ?? null)
+            e.target.value = ''
+          }}
           ref={fileInputRef}
           type="file"
         />
 
         <Button
+          disabled={!canEditDraft || isUploadingEvidence}
           icon={<Paperclip className="h-3.5 w-3.5" />}
+          loading={isUploadingEvidence}
           onClick={() => fileInputRef.current?.click()}
           type="button"
           variant="outline"
         >
-          Đính kèm ảnh / Biên bản
+          {isUploadingEvidence ? 'Đang tải ảnh lên...' : 'Tải ảnh bằng chứng'}
         </Button>
       </Card>
 
@@ -80,33 +134,21 @@ export function StockOutApprovalSidebar({
         <h2 className="text-sm font-bold text-slate-900">Trạng thái phê duyệt</h2>
 
         <div>
-          {approvalStage === 'COMPLETED' ? (
-            <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-              Đã hoàn tất xuất kho
-            </span>
-          ) : approvalStage === 'APPROVED' ? (
-            <span className="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 border border-blue-200">
-              Đã được Quản lý duyệt
-            </span>
-          ) : approvalStage === 'PENDING_APPROVAL' ? (
-            <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 border border-indigo-200">
-              Đang chờ Quản lý duyệt
-            </span>
-          ) : (
-            <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
-              Bản nháp - Chưa xuất
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${badge.className}`}
+          >
+            {badge.label}
+          </span>
         </div>
 
         <p className="text-xs leading-relaxed text-slate-600">
-          Thủ kho lập phiếu → Quản lý xem bằng chứng → Phê duyệt → Kho ghi nhận xuất hủy.
+          Thủ kho lập phiếu → Quản lý xem bằng chứng → Phê duyệt → Kho xác nhận xuất hủy.
         </p>
 
         <div className="space-y-2.5">
           <Button
             className="w-full justify-center"
-            disabled={approvalStage !== 'DRAFT' || isSubmittingApproval}
+            disabled={!canSubmit || isSubmittingApproval || isUploadingEvidence}
             loading={isSubmittingApproval}
             onClick={onSendForApproval}
             type="button"
@@ -117,7 +159,7 @@ export function StockOutApprovalSidebar({
 
           <Button
             className="w-full justify-center"
-            disabled={approvalStage === 'DRAFT' || approvalStage === 'COMPLETED' || isConfirming}
+            disabled={!canConfirm || isConfirming}
             loading={isConfirming}
             onClick={onConfirmStockOut}
             type="button"
@@ -126,7 +168,7 @@ export function StockOutApprovalSidebar({
             Xác nhận xuất kho
           </Button>
 
-          {approvalStage === 'PENDING_APPROVAL' && (
+          {(approvalStage === 'PENDING_APPROVAL' || approvalStage === 'REJECTED') && (
             <button
               className="block w-full text-center text-xs font-semibold text-indigo-600 hover:underline pt-1"
               onClick={onNavigateApprovals}
@@ -138,7 +180,7 @@ export function StockOutApprovalSidebar({
         </div>
 
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          Chỉ được xác nhận sau khi được duyệt. Mọi điều chỉnh lưu nhật ký kiểm toán.
+          Chỉ được xác nhận xuất kho sau khi phiếu đã ở trạng thái Đã duyệt. Mọi thao tác được lưu nhật ký kiểm toán.
         </p>
       </Card>
     </div>

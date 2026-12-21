@@ -38,6 +38,7 @@ import {
   getSupplierStats,
   getTitle,
   listAllEditions,
+  listBookCopiesPage,
   listCategories,
   listCopies,
   listAvailableReceiptLines,
@@ -46,6 +47,7 @@ import {
   listStockOuts,
   listStockReceipts,
   listSuppliers,
+  listSuppliersPage,
   listTitles,
   replaceCopyImage,
   replaceEditionImage,
@@ -70,6 +72,7 @@ import {
 import { catalogPaths } from './catalog.route'
 import type {
   ActivateStockReceiptCopiesRequest,
+  BookCopyListFilters,
   BookEdition,
   CompleteStockReceiptRequest,
   CreateCategoryRequest,
@@ -102,6 +105,7 @@ export const catalogQueryKeys = {
   categories: (search: string) => ['catalog', 'categories', search] as const,
   category: (categoryId: string) => ['catalog', 'categories', 'detail', categoryId] as const,
   copies: (editionId: string) => ['catalog', 'editions', editionId, 'copies'] as const,
+  copiesPage: (filters: BookCopyListFilters = {}) => ['catalog', 'copies', 'page', filters] as const,
   copy: (copyId: string) => ['catalog', 'copies', copyId] as const,
   copyByBarcode: (barcode: string) => ['catalog', 'copies', 'by-barcode', barcode] as const,
   copyHistory: (copyId: string) => ['catalog', 'copies', copyId, 'history'] as const,
@@ -111,6 +115,7 @@ export const catalogQueryKeys = {
   series: (search: string) => ['catalog', 'series', search] as const,
   seriesDetail: (seriesId: string) => ['catalog', 'series', 'detail', seriesId] as const,
   suppliers: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', filters] as const,
+  suppliersPage: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', 'page', filters] as const,
   supplierStats: () => ['catalog', 'suppliers', 'stats'] as const,
   supplierDetail: (supplierId: string) => ['catalog', 'suppliers', 'detail', supplierId] as const,
   stockReceipts: (filters: StockReceiptListFilters = {}) => ['catalog', 'stock-receipts', filters] as const,
@@ -211,6 +216,13 @@ export function useSuppliersQuery(filters: SupplierListFilters = {}) {
   })
 }
 
+export function useSuppliersPageQuery(filters: SupplierListFilters = {}) {
+  return useQuery({
+    queryKey: catalogQueryKeys.suppliersPage(filters),
+    queryFn: () => listSuppliersPage(filters),
+  })
+}
+
 export function useSupplierStatsQuery() {
   return useQuery({
     queryKey: catalogQueryKeys.supplierStats(),
@@ -268,6 +280,14 @@ export function useEditionQuery(editionId: string) {
 
 export function useCopiesQuery(editionId: string) {
   return useQuery({ queryKey: catalogQueryKeys.copies(editionId), queryFn: () => listCopies(editionId), enabled: Boolean(editionId) })
+}
+
+export function useBookCopiesPageQuery(filters: BookCopyListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.copiesPage(filters),
+    queryFn: () => listBookCopiesPage(filters),
+    enabled,
+  })
 }
 
 export function useAvailableReceiptLinesQuery(editionId: string) {

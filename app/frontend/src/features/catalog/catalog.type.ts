@@ -144,10 +144,32 @@ export type BookCopy = {
   imageUrl?: string | null
   editionImageUrl?: string | null
   receiptLineId?: string
+  isbn?: string | null
+  publisher?: string | null
+  titleId?: string
   titleName?: string | null
   volumeLabel?: string | null
+  author?: string | null
+  seriesId?: string | null
+  seriesName?: string | null
+  categoryId?: string | null
+  categoryName?: string | null
   editionStatement?: string | null
   publishYear?: number | null
+  createdAt?: string | null
+}
+
+export type BookCopyListFilters = {
+  copyBarcode?: string
+  name?: string
+  categoryId?: string
+  seriesId?: string
+  titleId?: string
+  editionId?: string
+  status?: CopyStatus
+  availability?: CopyAvailability
+  page?: number
+  pageSize?: number
 }
 
 export type CreateSeriesRequest = Pick<BookSeries, 'name' | 'description'> & {
@@ -486,6 +508,16 @@ export type StockOutDetail = {
   approvedAt?: string | null
   lines: StockOutLineItem[]
   history: StockOutHistoryItem[]
+}
+
+export type PagedCatalogResult<T> = {
+  items: T[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
+  hasPreviousPage: boolean
+  hasNextPage: boolean
 }
 
 export type StockOutListFilters = {

@@ -9,6 +9,7 @@ import type {
   BookCopy,
   BookCopyHistoryItem,
   BookCopyLabelResponse,
+  BookCopyListFilters,
   AvailableReceiptLine,
   BookEdition,
   BookSeries,
@@ -19,6 +20,7 @@ import type {
   CreateSeriesRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
+  PagedCatalogResult,
   SaveTitleRequest,
   StockReceiptDetail,
   StockReceiptListFilters,
@@ -47,7 +49,18 @@ import type {
 } from './catalog.type'
 
 type QueryValue = string | number | boolean | null | undefined
-type CatalogListResponse<T> = T[] | { items?: T[]; data?: T[]; results?: T[] }
+type PagedResponseShape<T> = {
+  items?: T[]
+  data?: T[]
+  results?: T[]
+  totalCount?: number
+  page?: number
+  pageSize?: number
+  totalPages?: number
+  hasPreviousPage?: boolean
+  hasNextPage?: boolean
+}
+type CatalogListResponse<T> = T[] | PagedResponseShape<T>
 type TitleResponse = BookTitle & { editionsCount?: number; imageUrl?: string | null }
 type EditionResponse = BookEdition & { imageUrl?: string | null }
 type SeriesResponse = BookSeries & { titlesCount?: number; imageUrl?: string | null }
@@ -97,6 +110,48 @@ async function requestData<T>(request: () => Promise<AxiosResponse<T>>): Promise
 function listFrom<T>(response: CatalogListResponse<T>): T[] {
   if (Array.isArray(response)) return response
   return response.items ?? response.data ?? response.results ?? []
+}
+
+export function normalizePagedResult<T>(
+  response: CatalogListResponse<T>,
+  fallbackPage = 1,
+  fallbackPageSize = 10,
+): PagedCatalogResult<T> {
+  const items = listFrom(response)
+  if (Array.isArray(response)) {
+    const totalCount = items.length
+    const totalPages = totalCount > 0 ? 1 : 0
+    return {
+      items,
+      totalCount,
+      page: fallbackPage,
+      pageSize: fallbackPageSize,
+      totalPages,
+      hasPreviousPage: false,
+      hasNextPage: false,
+    }
+  }
+
+  const page = typeof response.page === 'number' && response.page > 0 ? response.page : fallbackPage
+  const pageSize =
+    typeof response.pageSize === 'number' && response.pageSize > 0 ? response.pageSize : fallbackPageSize
+  const totalCount = typeof response.totalCount === 'number' ? response.totalCount : items.length
+  const totalPages =
+    typeof response.totalPages === 'number'
+      ? response.totalPages
+      : pageSize > 0
+        ? Math.ceil(totalCount / pageSize)
+        : 0
+
+  return {
+    items,
+    totalCount,
+    page,
+    pageSize,
+    totalPages,
+    hasPreviousPage: typeof response.hasPreviousPage === 'boolean' ? response.hasPreviousPage : page > 1,
+    hasNextPage: typeof response.hasNextPage === 'boolean' ? response.hasNextPage : page < totalPages,
+  }
 }
 
 function params(input: Record<string, QueryValue>): Record<string, string | number | boolean> {
@@ -175,19 +230,32 @@ export async function deleteCategory(categoryId: string): Promise<void> {
   )
 }
 
-export async function listSuppliers(filters: SupplierListFilters = {}): Promise<SupplierItem[]> {
+export async function listSuppliersPage(
+  filters: SupplierListFilters = {},
+): Promise<PagedCatalogResult<SupplierItem>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 10
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<SupplierItem>>(endpoints.suppliers, {
       params: params({
         Search: filters.search,
         IsActive: filters.isActive,
         HasPending: filters.hasPending,
-        Page: filters.page ?? 1,
-        PageSize: filters.pageSize ?? 50,
+        Page: page,
+        PageSize: pageSize,
       }),
     }),
   )
-  return listFrom(response)
+  return normalizePagedResult(response, page, pageSize)
+}
+
+export async function listSuppliers(filters: SupplierListFilters = {}): Promise<SupplierItem[]> {
+  const paged = await listSuppliersPage({
+    ...filters,
+    page: filters.page ?? 1,
+    pageSize: filters.pageSize ?? 50,
+  })
+  return paged.items
 }
 
 export async function getSupplierStats(): Promise<SupplierStats> {
@@ -521,6 +589,31 @@ export async function deleteEditionImage(editionId: string): Promise<void> {
 // ----------------------------------------------------------------------
 // BOOK COPIES APIS
 // ----------------------------------------------------------------------
+
+export async function listBookCopiesPage(
+  filters: BookCopyListFilters = {},
+): Promise<PagedCatalogResult<BookCopy>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<CopyResponse>>(endpoints.copies, {
+      params: params({
+        CopyBarcode: filters.copyBarcode,
+        Name: filters.name,
+        CategoryId: filters.categoryId,
+        SeriesId: filters.seriesId,
+        TitleId: filters.titleId,
+        EditionId: filters.editionId,
+        Status: filters.status,
+        Availability: filters.availability,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(copyForView) }
+}
 
 export async function listCopies(editionId: string): Promise<BookCopy[]> {
   const response = await requestData(() =>
