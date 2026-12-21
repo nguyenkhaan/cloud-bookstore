@@ -139,4 +139,33 @@ public sealed class DynamicPermissionTests
         Assert.True(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "ADMIN"));
         Assert.False(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "CASHIER"));
     }
+
+    [Fact]
+    public async Task Admin_cannot_revoke_own_permissions_and_is_always_allowed()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var service = new SystemSettingsService(db, TimeProvider.System, new EphemeralDataProtectionProvider(), new(db));
+        var items = (await service.GetRbacMatrixAsync()).Items;
+        var nonAdminOnly = items.First(x => !x.AdminOnly);
+        var revokedAdmin = items.Select(x => x.PermissionCode == nonAdminOnly.PermissionCode
+            ? x with { AdminAllowed = false }
+            : x).ToArray();
+
+        await Assert.ThrowsAsync<BadRequestException>(() => service.UpdateRbacMatrixAsync(new(revokedAdmin, "disable admin"), null));
+        Assert.False(db.ChangeTracker.HasChanges());
+        Assert.Empty(await db.AuditLogs.ToListAsync());
+
+        // Even if legacy stored data had AdminAllowed = false, Admin remains allowed and read normalizes AdminAllowed = true
+        db.SystemSettings.Add(new backend.src.Models.SystemSettingModel
+        {
+            Key = RolePermissionService.SettingKey,
+            Description = System.Text.Json.JsonSerializer.Serialize(revokedAdmin, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+        });
+        await db.SaveChangesAsync();
+
+        var roleService = new RolePermissionService(db);
+        Assert.True(await roleService.IsAllowedAsync(nonAdminOnly.PermissionCode, "ADMIN"));
+        Assert.All(await roleService.GetItemsAsync(), item => Assert.True(item.AdminAllowed));
+        Assert.Contains(nonAdminOnly.PermissionCode, await service.GetGrantedPermissionCodesAsync("ADMIN"));
+    }
 }
