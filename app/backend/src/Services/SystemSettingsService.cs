@@ -426,6 +426,47 @@ public sealed class SystemSettingsService(
         => !IsSecretPlaceholder(value) &&
            value is not null && !value.TrimStart().StartsWith("DEMO", StringComparison.OrdinalIgnoreCase);
 
+    public async Task<(string? GoogleBooksApiKey, string? OpenLibraryEndpoint)> GetBookMetadataFallbackConfigAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var setting = await dbContext.SystemSettings
+                .AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Key == "integrations.config_json", cancellationToken);
+
+            if (setting is null || string.IsNullOrWhiteSpace(setting.Description))
+            {
+                return (null, null);
+            }
+
+            var stored = setting.Description;
+            var json = stored.StartsWith(ProtectedConfigPrefix, StringComparison.Ordinal)
+                ? integrationProtector.Unprotect(stored[ProtectedConfigPrefix.Length..])
+                : stored;
+
+            var parsed = JsonSerializer.Deserialize<IntegrationsConfigDto>(json, JsonOptions);
+            if (parsed?.BookMetadata is null)
+            {
+                return (null, null);
+            }
+
+            var apiKey = IsConfiguredPayOsCredential(parsed.BookMetadata.GoogleBooksApiKey)
+                ? parsed.BookMetadata.GoogleBooksApiKey.Trim()
+                : null;
+            var openLibraryEndpoint = IsConfiguredPayOsCredential(parsed.BookMetadata.OpenLibraryEndpoint)
+                ? parsed.BookMetadata.OpenLibraryEndpoint.Trim()
+                : null;
+
+            return (apiKey, openLibraryEndpoint);
+        }
+        catch (Exception)
+        {
+            // Optional fallback only; never block ISBN lookup if DB settings cannot be read/unprotected.
+            return (null, null);
+        }
+    }
+
     private static string MergeSecret(string? incoming, string? existing)
         => IsSecretPlaceholder(incoming) ? (IsSecretPlaceholder(existing) ? "" : existing!) : incoming!;
 

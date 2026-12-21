@@ -124,6 +124,7 @@ public sealed class RolePermissionService(AppDbContext db)
                     "GetEntries" => "sổ quỹ", "CreateAdjustment" => "đề nghị điều chỉnh két",
                     "ListAdjustments" => "điều chỉnh két", "DecideAdjustment" => "duyệt điều chỉnh két",
                     "DecideVariance" => "duyệt chênh lệch ca két",
+                    "LookupEditionByIsbn" => "tra cứu ISBN",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
                         var t when t.Contains("image") => "ảnh", var t when t.Contains("status") => "trạng thái",

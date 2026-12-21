@@ -9,6 +9,7 @@ import {
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useActivateStockReceiptCopiesMutation,
@@ -24,7 +25,9 @@ import {
   useUpdateStockReceiptMutation,
 } from '../catalog.hook'
 import { getStockReceipt } from '../catalog.service'
-import type { StockReceiptDetail } from '../catalog.type'
+import type { BookEdition, BookTitle, StockReceiptDetail } from '../catalog.type'
+import { isLikelyIsbn, normalizeIsbnInput } from '../isbn-lookup.utils'
+import { IsbnEditionRegisterModal } from '../components/IsbnEditionRegisterModal'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import {
   BatchSeriesImportModal,
@@ -55,6 +58,8 @@ export default function StockReceiptsPage() {
   const supplierFilterId = searchParams.get('supplierId')?.trim() || ''
   const restockEditionId = searchParams.get('editionId')?.trim() || ''
   const restockQuantity = Math.max(1, Number.parseInt(searchParams.get('quantity') ?? '1', 10) || 1)
+  const { can } = usePermissions()
+  const canCreateTitle = can('BookTitles.CreateTitle')
   const { canUpdate } = useScreenAccess('stockReceipts')
   const lineSeqRef = useRef(1)
   const prefilledRestockKeyRef = useRef('')
@@ -88,6 +93,8 @@ export default function StockReceiptsPage() {
   const [showAllSuppliersInModal, setShowAllSuppliersInModal] = useState(false)
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+  const [isIsbnModalOpen, setIsIsbnModalOpen] = useState(false)
+  const [isbnModalInitialQuery, setIsbnModalInitialQuery] = useState('')
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
   const titles = useMemo(() => titlesQuery.data ?? [], [titlesQuery.data])
@@ -258,23 +265,33 @@ export default function StockReceiptsPage() {
     )
   }
 
-  const addEditionToLines = (editionId: string, quantity = 1, customCost?: number) => {
-    const edition = editions.find((e) => e.id === editionId)
-    if (!edition) return
+  const addEditionRecordToLines = (
+    edition: BookEdition,
+    title?: BookTitle,
+    quantity = 1,
+    customCost?: number,
+  ) => {
+    const resolvedTitle = title ?? titlesById.get(edition.titleId)
     const built = buildLineFromEdition(
       edition,
-      titlesById.get(edition.titleId),
+      resolvedTitle,
       `line-${lineSeqRef.current++}`,
       quantity,
       customCost,
     )
-    const existed = lines.some((l) => l.editionId === editionId)
+    const existed = lines.some((l) => l.editionId === edition.id)
     setLines((prev) => mergeReceiptLines(prev, [built]))
     notify.success(
       existed
         ? `Đã cộng thêm ${quantity} cuốn cho "${built.titleName}".`
         : `Đã thêm "${built.titleName}" vào phiếu nhập.`,
     )
+  }
+
+  const addEditionToLines = (editionId: string, quantity = 1, customCost?: number) => {
+    const edition = editions.find((e) => e.id === editionId)
+    if (!edition) return
+    addEditionRecordToLines(edition, titlesById.get(edition.titleId), quantity, customCost)
   }
 
   const handleAddSelectedEdition = () => {
@@ -290,12 +307,30 @@ export default function StockReceiptsPage() {
     event.preventDefault()
     if (!canEditDraft) return
 
-    const term = quickSearch.trim().toLowerCase()
-    if (!term) {
+    const raw = quickSearch.trim()
+    if (!raw) {
       handleAddSelectedEdition()
       return
     }
 
+    if (isLikelyIsbn(raw)) {
+      const normalized = normalizeIsbnInput(raw)
+      const isbnMatches = editions.filter(
+        (ed) => ed.isbn && normalizeIsbnInput(ed.isbn) === normalized,
+      )
+
+      if (isbnMatches.length === 1) {
+        addEditionRecordToLines(isbnMatches[0], titlesById.get(isbnMatches[0].titleId), 1)
+        setQuickSearch('')
+        return
+      }
+
+      setIsbnModalInitialQuery(normalized)
+      setIsIsbnModalOpen(true)
+      return
+    }
+
+    const term = raw.toLowerCase()
     const normalizedTerm = term.replace(/-/g, '')
     const matchedEdition = editions.find((ed) => {
       const title = titlesById.get(ed.titleId)
@@ -507,8 +542,8 @@ export default function StockReceiptsPage() {
       }
       title="Lập & Quản lý Phiếu nhập kho từ NCC"
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
+        <div className="min-w-0 space-y-6">
           <StockReceiptSupplierCard
             activeSupplierLabel={activeSupplierLabel}
             canEditDraft={canEditDraft}
@@ -536,6 +571,10 @@ export default function StockReceiptsPage() {
             onAddSelectedEdition={handleAddSelectedEdition}
             onChangeQuickSearch={setQuickSearch}
             onChangeSelectedEdition={setSelectedEditionId}
+            onOpenIsbnModal={() => {
+              setIsbnModalInitialQuery(quickSearch.trim())
+              setIsIsbnModalOpen(true)
+            }}
             onOpenSeriesModal={() => setIsSeriesModalOpen(true)}
             onQuickAddSubmit={handleQuickAddTitle}
             onRemoveLine={(id) => setLines((prev) => prev.filter((line) => line.id !== id))}
@@ -577,6 +616,26 @@ export default function StockReceiptsPage() {
         <QuickSupplierModal
           onClose={() => setIsQuickSupplierOpen(false)}
           onCreated={(created) => setSupplierId(created.id)}
+        />
+      )}
+
+      {isIsbnModalOpen && (
+        <IsbnEditionRegisterModal
+          canCreateTitle={canCreateTitle}
+          initialIsbn={isbnModalInitialQuery}
+          onClose={() => {
+            setIsIsbnModalOpen(false)
+            setIsbnModalInitialQuery('')
+          }}
+          onEditionRegistered={(createdEdition, resolvedTitle) => {
+            addEditionRecordToLines(createdEdition, resolvedTitle, 1)
+            setQuickSearch('')
+          }}
+          onSelectLocalEdition={(selectedEdition) => {
+            addEditionRecordToLines(selectedEdition, titlesById.get(selectedEdition.titleId), 1)
+            setQuickSearch('')
+          }}
+          titles={titles}
         />
       )}
 

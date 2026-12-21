@@ -2,21 +2,34 @@ import type { FormEvent } from 'react'
 import { BookOpen } from 'lucide-react'
 import { Button, Card, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
+import { IsbnCandidateList } from '@/features/catalog/components/IsbnCandidateList'
+import type {
+  BookEdition,
+  IsbnLookupCandidate,
+  IsbnLookupResponse,
+  MetadataSource,
+} from '@/features/catalog/catalog.type'
+import { metadataSourceLabel } from '@/features/catalog/isbn-lookup.utils'
 import { formatVnd } from '../../pos-transaction.utils'
 import { GRADE_META, type BuybackGrade } from './pos-buyback.utils'
 
 type PosBuybackEvaluatorCardProps = {
   agreedBuyPrice: number
+  canRegisterCatalogEdition: boolean
   currentAuthorPublisher: string
   currentCoverPrice: number
   currentTitle: string
   editionOptions: SelectOption<string>[]
   expectedSalePrice: number
+  externalLookupResult: IsbnLookupResponse | null
+  externalSourceBadge: MetadataSource | null
   isbnQuery: string
   isCurrentItemOverLimit: boolean
   isLookingUp: boolean
   isManualEntry: boolean
+  localIsbnMatches: BookEdition[]
   onAddEvaluatedBook: () => void
+  onApplyExternalCandidate: (candidate: IsbnLookupCandidate) => void
   onChangeAgreedBuyPrice: (price: number) => void
   onChangeAuthorPublisher: (value: string) => void
   onChangeCoverPrice: (price: number) => void
@@ -25,6 +38,7 @@ type PosBuybackEvaluatorCardProps = {
   onChangeTitle: (value: string) => void
   onIsbnLookup: (event: FormEvent<HTMLFormElement>) => void
   onOpenQuickPicker: () => void
+  onRegisterExternalCandidate: (candidate: IsbnLookupCandidate) => void
   onSelectEditionOption: (editionId: string) => void
   onSelectGrade: (grade: BuybackGrade) => void
   onToggleManualEntry: () => void
@@ -35,16 +49,21 @@ type PosBuybackEvaluatorCardProps = {
 
 export function PosBuybackEvaluatorCard({
   agreedBuyPrice,
+  canRegisterCatalogEdition,
   currentAuthorPublisher,
   currentCoverPrice,
   currentTitle,
   editionOptions,
   expectedSalePrice,
+  externalLookupResult,
+  externalSourceBadge,
   isbnQuery,
   isCurrentItemOverLimit,
   isLookingUp,
   isManualEntry,
+  localIsbnMatches,
   onAddEvaluatedBook,
+  onApplyExternalCandidate,
   onChangeAgreedBuyPrice,
   onChangeAuthorPublisher,
   onChangeCoverPrice,
@@ -53,6 +72,7 @@ export function PosBuybackEvaluatorCard({
   onChangeTitle,
   onIsbnLookup,
   onOpenQuickPicker,
+  onRegisterExternalCandidate,
   onSelectEditionOption,
   onSelectGrade,
   onToggleManualEntry,
@@ -68,7 +88,7 @@ export function PosBuybackEvaluatorCard({
         </Button>
 
         {editionOptions.length > 0 && (
-          <div className="w-72">
+          <div className="w-full min-w-0 sm:w-72">
             <SelectBox
               hideLabel
               label="Chọn nhanh ấn bản từ danh mục"
@@ -82,9 +102,15 @@ export function PosBuybackEvaluatorCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-slate-900">Tra cứu & Định giá sách</h3>
-        <span className="text-xs text-slate-400">---</span>
+        {externalSourceBadge && externalSourceBadge !== 'MANUAL' ? (
+          <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+            Gợi ý: {metadataSourceLabel(externalSourceBadge)}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">---</span>
+        )}
       </div>
 
       <form onSubmit={onIsbnLookup}>
@@ -107,19 +133,102 @@ export function PosBuybackEvaluatorCard({
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          Máy quét đang lắng nghe - Quét ISBN hoặc gõ tên sách để tra cứu từ DB
+          Máy quét đang lắng nghe - Quét ISBN để tra cứu danh mục nội bộ & Google Books / Open Library
         </p>
       </form>
 
+      {localIsbnMatches.length > 1 && (
+        <section
+          aria-labelledby="buyback-local-isbn-heading"
+          className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5"
+        >
+          <h4 className="text-xs font-bold text-emerald-900" id="buyback-local-isbn-heading">
+            Tìm thấy {localIsbnMatches.length} ấn bản nội bộ trùng ISBN - Vui lòng chọn đúng ấn bản:
+          </h4>
+          <ul className="space-y-2">
+            {localIsbnMatches.map((ed) => {
+              const isActive = selectedEditionId === ed.id
+              return (
+                <li
+                  className={`flex flex-col gap-2 rounded-lg border p-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
+                    isActive
+                      ? 'border-indigo-300 bg-indigo-50/60'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                  key={ed.id}
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 break-words">
+                      {ed.titleName || 'Ấn bản'} {ed.editionStatement ? `- ${ed.editionStatement}` : ''}
+                    </p>
+                    <p className="text-slate-600">
+                      {[ed.publisher, ed.publishYear, ed.format].filter(Boolean).join(' · ') || 'Chưa rõ NXB'} · Giá bìa {formatVnd(ed.coverPrice)}
+                    </p>
+                  </div>
+                  <Button
+                    className="min-h-11 sm:shrink-0"
+                    onClick={() => onSelectEditionOption(ed.id)}
+                    size="sm"
+                    type="button"
+                    variant={isActive ? 'primary' : 'outline'}
+                  >
+                    {isActive ? 'Đang chọn' : 'Chọn ấn bản'}
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {externalLookupResult && (
+        <section
+          aria-labelledby="buyback-external-isbn-heading"
+          className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5"
+        >
+          <h4 className="text-xs font-bold uppercase tracking-wide text-slate-600" id="buyback-external-isbn-heading">
+            Gợi ý từ Google Books / Open Library ({externalLookupResult.candidates.length})
+          </h4>
+          <IsbnCandidateList
+            compact
+            renderActions={(candidate) => (
+              <>
+                <Button
+                  className="min-h-11"
+                  onClick={() => onApplyExternalCandidate(candidate)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Áp dụng để định giá
+                </Button>
+                {canRegisterCatalogEdition && (
+                  <Button
+                    className="min-h-11"
+                    onClick={() => onRegisterExternalCandidate(candidate)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Đăng ký vào danh mục
+                  </Button>
+                )}
+              </>
+            )}
+            result={externalLookupResult}
+          />
+        </section>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md bg-indigo-900 text-white shadow-2xs">
             <BookOpen className="h-4 w-4" />
           </div>
-          <div>
-            <p className="text-xs font-bold text-slate-900">{currentTitle}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {currentAuthorPublisher} - Giá bìa {formatVnd(currentCoverPrice)}
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-900 break-words">{currentTitle || 'Chưa chọn đầu sách'}</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 break-words">
+              {currentAuthorPublisher || 'Chưa cập nhật tác giả / NXB'} - Giá bìa {formatVnd(currentCoverPrice)}
             </p>
           </div>
         </div>

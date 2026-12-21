@@ -12,6 +12,7 @@ type StockReceiptCatalogCardProps = {
   onAddSelectedEdition: () => void
   onChangeQuickSearch: (value: string) => void
   onChangeSelectedEdition: (editionId: string) => void
+  onOpenIsbnModal: () => void
   onOpenSeriesModal: () => void
   onQuickAddSubmit: (event: FormEvent) => void
   onRemoveLine: (lineId: string) => void
@@ -29,6 +30,7 @@ export function StockReceiptCatalogCard({
   onAddSelectedEdition,
   onChangeQuickSearch,
   onChangeSelectedEdition,
+  onOpenIsbnModal,
   onOpenSeriesModal,
   onQuickAddSubmit,
   onRemoveLine,
@@ -64,7 +66,7 @@ export function StockReceiptCatalogCard({
       </div>
 
       <form className="flex flex-wrap gap-2" onSubmit={onQuickAddSubmit}>
-        <div className="relative flex-1 min-w-60">
+        <div className="relative min-w-0 flex-1 basis-full sm:basis-60">
           <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
           <input
             aria-label="Tìm đầu sách hoặc ISBN để thêm vào phiếu"
@@ -78,6 +80,14 @@ export function StockReceiptCatalogCard({
         </div>
         <Button disabled={!canEditDraft} type="submit" variant="outline">
           Tìm & Thêm
+        </Button>
+        <Button
+          disabled={!canEditDraft}
+          onClick={onOpenIsbnModal}
+          type="button"
+          variant="secondary"
+        >
+          Tra cứu ISBN / Google Books
         </Button>
       </form>
 

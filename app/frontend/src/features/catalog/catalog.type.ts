@@ -113,9 +113,14 @@ export type BookTitle = {
   editionCount?: number
 }
 
+export type MetadataSource = NonNullable<components['schemas']['MetadataSource']>
+export type IsbnLookupCandidate = components['schemas']['IsbnLookupCandidateDto']
+export type IsbnLookupResponse = components['schemas']['IsbnLookupResponse']
+
 export type BookEdition = {
   id: string
   titleId: string
+  titleName?: string | null
   isbn: string | null
   editionStatement: string | null
   printingStatement: string | null
@@ -126,6 +131,7 @@ export type BookEdition = {
   minStockSale?: number
   minStockRental?: number
   coverImageUrl: string | null
+  metadataSource?: MetadataSource | null
   isActive: boolean
 }
 
@@ -179,12 +185,14 @@ export type CreateSeriesRequest = Pick<BookSeries, 'name' | 'description'> & {
 export type UpdateSeriesRequest = Pick<components['schemas']['UpdateBookSeriesRequest'], 'name' | 'description'>
 
 export type SaveTitleRequest = Pick<BookTitle, 'name' | 'seriesId' | 'volumeLabel' | 'author' | 'description'> & {
+  originalPublishYear?: number | null
   imageUpload?: CloudinaryUploadResultRequest | null
 }
 export type CreateTitleRequest = SaveTitleRequest
 export type UpdateTitleRequest = SaveTitleRequest
 
 export type CreateEditionRequest = Pick<BookEdition, 'titleId' | 'isbn' | 'editionStatement' | 'printingStatement' | 'format' | 'publisher' | 'publishYear' | 'coverPrice'> & {
+  metadataSource?: MetadataSource | null
   imageUpload?: CloudinaryUploadResultRequest | null
 }
 export type UpdateEditionRequest = {
@@ -197,6 +205,7 @@ export type UpdateEditionRequest = {
   coverPrice?: number
   minStockSale?: number
   minStockRental?: number
+  metadataSource?: MetadataSource | null
   isActive?: boolean
   imageUpload?: CloudinaryUploadResultRequest | null
 }
