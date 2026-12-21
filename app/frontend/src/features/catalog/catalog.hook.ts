@@ -47,6 +47,7 @@ import {
   listStockReceipts,
   listSuppliers,
   listTitles,
+  lookupEditionByIsbn,
   replaceCopyImage,
   replaceEditionImage,
   replaceSeriesImage,
@@ -260,6 +261,12 @@ export function useTitleQuery(titleId: string) {
 
 export function useEditionsQuery(titleId: string) {
   return useQuery({ queryKey: catalogQueryKeys.editions(titleId), queryFn: () => listEditions(titleId), enabled: Boolean(titleId) })
+}
+
+export function useLookupEditionByIsbnMutation() {
+  return useMutation({
+    mutationFn: (isbn: string) => lookupEditionByIsbn(isbn),
+  })
 }
 
 export function useEditionQuery(editionId: string) {

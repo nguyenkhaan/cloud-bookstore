@@ -14,10 +14,24 @@ namespace backend.src.Controllers;
 
 [ApiController]
 [Route("api/editions")]
-public class EditionsController(EditionService editionService) : ControllerBase
+public class EditionsController(
+    EditionService editionService,
+    BookMetadataLookupService bookMetadataLookupService) : ControllerBase
 {
     private const string WriteRoles =
         $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
+
+    [HttpGet("isbn-lookup/{isbn}")]
+    [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]
+    [ProducesResponseType<IsbnLookupResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IsbnLookupResponse>> LookupEditionByIsbn(
+        [FromRoute] string isbn,
+        CancellationToken cancellationToken)
+    {
+        var result = await bookMetadataLookupService.LookupByIsbnAsync(isbn, cancellationToken);
+        return Ok(result);
+    }
 
     [HttpGet("stock-alerts")]
     [Authorize(Roles = $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]

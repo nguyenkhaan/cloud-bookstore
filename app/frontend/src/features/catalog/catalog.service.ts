@@ -13,6 +13,7 @@ import type {
   BookEdition,
   BookSeries,
   BookTitle,
+  IsbnLookupResponse,
   CreateCategoryRequest,
   CreateCopyRequest,
   CreateEditionRequest,
@@ -359,6 +360,23 @@ export async function listAllEditions(): Promise<BookEdition[]> {
     }),
   )
   return listFrom(response).map(editionForView)
+}
+
+export async function listEditionsByIsbn(isbn: string): Promise<BookEdition[]> {
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<EditionResponse>>(endpoints.editions, {
+      params: params({ Isbn: isbn, IsActive: true, PageSize: 50 }),
+    }),
+  )
+  return listFrom(response).map(editionForView)
+}
+
+export async function lookupEditionByIsbn(isbn: string): Promise<IsbnLookupResponse> {
+  return requestData(() =>
+    privateClient.get<IsbnLookupResponse>(
+      `${endpoints.editions}/isbn-lookup/${encodeURIComponent(isbn)}`,
+    ),
+  )
 }
 
 export async function getEditionStockAlerts(filters: EditionStockAlertFilters = {}): Promise<EditionStockAlertDashboard> {

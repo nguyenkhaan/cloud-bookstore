@@ -7,8 +7,22 @@ import {
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { listAllEditions, listTitles } from '@/features/catalog/catalog.service'
-import type { BookEdition, BookTitle } from '@/features/catalog/catalog.type'
+import { usePermissions } from '@/hooks/usePermissions'
+import { IsbnEditionRegisterModal } from '@/features/catalog/components/IsbnEditionRegisterModal'
+import {
+  listAllEditions,
+  listEditionsByIsbn,
+  listTitles,
+  lookupEditionByIsbn,
+} from '@/features/catalog/catalog.service'
+import type {
+  BookEdition,
+  BookTitle,
+  IsbnLookupCandidate,
+  IsbnLookupResponse,
+  MetadataSource,
+} from '@/features/catalog/catalog.type'
+import { isLikelyIsbn, normalizeIsbnInput } from '@/features/catalog/isbn-lookup.utils'
 import type { QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
 import { PosBuybackConfirmDialog } from './buyback/PosBuybackConfirmDialog'
@@ -48,6 +62,9 @@ export function PosBuybackPanel({
   onConsumeQuickPickerBatch,
 }: PosBuybackPanelProps) {
   const seqRef = useRef(1)
+  const { can } = usePermissions()
+  const canRegisterCatalogEdition = can('Editions.CreateEdition')
+  const canCreateTitle = can('BookTitles.CreateTitle')
 
   const [editions, setEditions] = useState<BookEdition[]>([])
   const [titles, setTitles] = useState<BookTitle[]>([])
@@ -65,6 +82,10 @@ export function PosBuybackPanel({
   const [currentCoverPrice, setCurrentCoverPrice] = useState(0)
   const [isManualEntry, setIsManualEntry] = useState(false)
   const [isLookingUp, setIsLookingUp] = useState(false)
+  const [localIsbnMatches, setLocalIsbnMatches] = useState<BookEdition[]>([])
+  const [externalLookupResult, setExternalLookupResult] = useState<IsbnLookupResponse | null>(null)
+  const [externalSourceBadge, setExternalSourceBadge] = useState<MetadataSource | null>(null)
+  const [candidateToRegister, setCandidateToRegister] = useState<IsbnLookupCandidate | null>(null)
 
   const [selectedGrade, setSelectedGrade] = useState<BuybackGrade>('B')
   const [agreedBuyPrice, setAgreedBuyPrice] = useState(0)
@@ -222,27 +243,70 @@ export function PosBuybackPanel({
     setCurrentCoverPrice(0)
     setAgreedBuyPrice(0)
     setExpectedSalePrice(0)
+    setLocalIsbnMatches([])
+    setExternalLookupResult(null)
+    setExternalSourceBadge(null)
+    setCandidateToRegister(null)
     setManagerPin('')
     setApprovalStatus('DRAFT')
     setLines([])
     notify.success('Đã tạo phiếu thu mua mới (trống). Hãy quét ISBN hoặc chọn sách để định giá.')
   }
 
-  const handleSelectEditionOption = (editionId: string) => {
-    setSelectedEditionId(editionId)
-    const ed = editions.find((e) => e.id === editionId)
-    if (!ed) return
-    const t = titlesById.get(ed.titleId)
+  const populateFromLocalEdition = (ed: BookEdition, titleOverride?: BookTitle | null) => {
+    const t = titleOverride ?? titlesById.get(ed.titleId)
     const cover = ed.coverPrice > 0 ? ed.coverPrice : 80000
     const meta = GRADE_META[selectedGrade]
     const suggested = Math.round((cover * meta.defaultPct) / 1000) * 1000
 
-    setCurrentTitle(t ? `${t.name}${t.volumeLabel ? ` - ${t.volumeLabel}` : ''}` : 'Đầu sách')
+    setSelectedEditionId(ed.id)
+    setCurrentTitle(
+      t ? `${t.name}${t.volumeLabel ? ` - ${t.volumeLabel}` : ''}` : ed.titleName || 'Đầu sách',
+    )
     setCurrentAuthorPublisher([t?.author, ed.publisher].filter(Boolean).join(' - ') || 'NXB')
     setCurrentCoverPrice(cover)
     setIsbnQuery(ed.isbn ?? '')
     setAgreedBuyPrice(suggested)
     setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
+    setExternalSourceBadge(ed.metadataSource ?? null)
+  }
+
+  const handleSelectEditionOption = (editionId: string) => {
+    setSelectedEditionId(editionId)
+    const ed =
+      editions.find((e) => e.id === editionId) ??
+      localIsbnMatches.find((e) => e.id === editionId)
+    if (!ed) return
+    populateFromLocalEdition(ed)
+  }
+
+  const handleApplyExternalCandidate = (candidate: IsbnLookupCandidate) => {
+    const cover =
+      candidate.suggestedCoverPriceVnd != null && candidate.suggestedCoverPriceVnd > 0
+        ? candidate.suggestedCoverPriceVnd
+        : 0
+    const meta = GRADE_META[selectedGrade]
+    const suggested = cover > 0 ? Math.round((cover * meta.defaultPct) / 1000) * 1000 : 0
+
+    setSelectedEditionId('')
+    setIsbnQuery(candidate.isbn13 || candidate.isbn10 || isbnQuery.trim())
+    setCurrentTitle(candidate.title)
+    setCurrentAuthorPublisher(
+      [candidate.authors.join(', '), candidate.publisher, candidate.publishYear]
+        .filter(Boolean)
+        .join(' - '),
+    )
+    setCurrentCoverPrice(cover)
+    setAgreedBuyPrice(suggested)
+    setExpectedSalePrice(suggested > 0 ? Math.round((suggested * 1.4) / 1000) * 1000 : 0)
+    setExternalSourceBadge(candidate.source)
+
+    if (cover === 0) {
+      setIsManualEntry(true)
+      notify.success('Đã điền thông tin từ nguồn ngoài. Chưa có giá bìa VNĐ, vui lòng nhập giá bìa tham chiếu.')
+    } else {
+      notify.success(`Đã áp dụng gợi ý "${candidate.title}" (Giá bìa ${formatVnd(cover)}).`)
+    }
   }
 
   const handleSelectGrade = (grade: BuybackGrade) => {
@@ -259,7 +323,52 @@ export function PosBuybackPanel({
     if (!clean) return
 
     setIsLookingUp(true)
+    setExternalSourceBadge(null)
     try {
+      if (isLikelyIsbn(clean)) {
+        const normalized = normalizeIsbnInput(clean)
+        const [localMatches, external] = await Promise.all([
+          listEditionsByIsbn(normalized).catch(() => [] as BookEdition[]),
+          lookupEditionByIsbn(normalized).catch(
+            (): IsbnLookupResponse => ({
+              isbn: clean,
+              normalizedIsbn: normalized,
+              source: null,
+              fallbackUsed: true,
+              providerUnavailable: true,
+              warningMessage:
+                'Dịch vụ tra cứu Google Books / Open Library tạm thời không khả dụng. Vui lòng nhập thông tin thủ công.',
+              candidates: [],
+            }),
+          ),
+        ])
+
+        setLocalIsbnMatches(localMatches)
+        setExternalLookupResult(external)
+
+        if (localMatches.length === 1) {
+          populateFromLocalEdition(localMatches[0])
+          notify.success(`Đã tìm thấy ấn bản nội bộ khớp ISBN ${normalized}.`)
+        } else if (localMatches.length > 1) {
+          setSelectedEditionId('')
+          notify.success(
+            `Tìm thấy ${localMatches.length} ấn bản nội bộ trùng ISBN ${normalized}. Vui lòng chọn đúng ấn bản.`,
+          )
+        } else if (external.candidates.length > 0) {
+          setSelectedEditionId('')
+          notify.success(
+            `Chưa có trong kho. Tìm thấy ${external.candidates.length} gợi ý từ Google Books / Open Library.`,
+          )
+        } else {
+          setSelectedEditionId('')
+          setIsManualEntry(true)
+          notify.success('Không tìm thấy sách khớp ISBN này. Đã mở form nhập tay để định giá.')
+        }
+        return
+      }
+
+      setLocalIsbnMatches([])
+      setExternalLookupResult(null)
       const found = await lookupBuybackIsbn(clean)
       setSelectedEditionId(found.editionId)
       setCurrentTitle(found.titleName)
@@ -480,8 +589,8 @@ export function PosBuybackPanel({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_330px] items-start">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px] items-start">
+        <div className="min-w-0 space-y-6">
           <Card bodyClassName="space-y-4" padding="lg">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Thông tin người bán bắt buộc</h3>
@@ -508,16 +617,21 @@ export function PosBuybackPanel({
 
           <PosBuybackEvaluatorCard
             agreedBuyPrice={agreedBuyPrice}
+            canRegisterCatalogEdition={canRegisterCatalogEdition}
             currentAuthorPublisher={currentAuthorPublisher}
             currentCoverPrice={currentCoverPrice}
             currentTitle={currentTitle}
             editionOptions={editionOptions}
             expectedSalePrice={expectedSalePrice}
+            externalLookupResult={externalLookupResult}
+            externalSourceBadge={externalSourceBadge}
             isbnQuery={isbnQuery}
             isCurrentItemOverLimit={isCurrentItemOverLimit}
             isLookingUp={isLookingUp}
             isManualEntry={isManualEntry}
+            localIsbnMatches={localIsbnMatches}
             onAddEvaluatedBook={handleAddEvaluatedBook}
+            onApplyExternalCandidate={handleApplyExternalCandidate}
             onChangeAgreedBuyPrice={setAgreedBuyPrice}
             onChangeAuthorPublisher={setCurrentAuthorPublisher}
             onChangeCoverPrice={setCurrentCoverPrice}
@@ -526,6 +640,7 @@ export function PosBuybackPanel({
             onChangeTitle={setCurrentTitle}
             onIsbnLookup={(e) => void handleIsbnLookup(e)}
             onOpenQuickPicker={onOpenQuickPicker}
+            onRegisterExternalCandidate={(candidate) => setCandidateToRegister(candidate)}
             onSelectEditionOption={handleSelectEditionOption}
             onSelectGrade={handleSelectGrade}
             onToggleManualEntry={() => setIsManualEntry((prev) => !prev)}
@@ -561,6 +676,30 @@ export function PosBuybackPanel({
           totalPayout={summary.totalPayout}
         />
       </div>
+
+      {candidateToRegister && canRegisterCatalogEdition && (
+        <IsbnEditionRegisterModal
+          canCreateTitle={canCreateTitle}
+          initialCandidate={candidateToRegister}
+          initialIsbn={isbnQuery.trim()}
+          onClose={() => setCandidateToRegister(null)}
+          onEditionRegistered={(createdEdition, resolvedTitle) => {
+            setTitles((prev) =>
+              prev.some((t) => t.id === resolvedTitle.id) ? prev : [resolvedTitle, ...prev],
+            )
+            setEditions((prev) =>
+              prev.some((ed) => ed.id === createdEdition.id) ? prev : [createdEdition, ...prev],
+            )
+            setLocalIsbnMatches([createdEdition])
+            setExternalLookupResult(null)
+            populateFromLocalEdition(createdEdition, resolvedTitle)
+            notify.success(
+              `Đã đăng ký ấn bản "${resolvedTitle.name}" vào danh mục và liên kết để thu mua.`,
+            )
+          }}
+          titles={titles}
+        />
+      )}
 
       {isConfirmDialogOpen && (
         <PosBuybackConfirmDialog

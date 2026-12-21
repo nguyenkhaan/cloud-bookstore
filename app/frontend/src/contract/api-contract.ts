@@ -5071,6 +5071,56 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/editions/isbn-lookup/{isbn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    isbn: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["IsbnLookupResponse"];
+                        "application/json": components["schemas"]["IsbnLookupResponse"];
+                        "text/json": components["schemas"]["IsbnLookupResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/editions/stock-alerts": {
         parameters: {
             query?: never;
@@ -12192,6 +12242,36 @@ export interface components {
         InventoryAdjustmentStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "APPLIED" | "CANCELLED";
         /** @enum {unknown} */
         InventoryVarianceType: "MISSING" | "UNEXPECTED_STATUS" | "DAMAGED" | "NONE" | null;
+        IsbnLookupCandidateDto: {
+            source: components["schemas"]["MetadataSource"];
+            externalId: null | string;
+            title: string;
+            subtitle: null | string;
+            authors: string[];
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            isbn10: null | string;
+            isbn13: null | string;
+            format: null | string;
+            /** Format: int32 */
+            pageCount: null | number;
+            language: null | string;
+            description: null | string;
+            categories: string[];
+            coverThumbnailUrl: null | string;
+            /** Format: int64 */
+            suggestedCoverPriceVnd: null | number;
+        };
+        IsbnLookupResponse: {
+            isbn: string;
+            normalizedIsbn: string;
+            source: null | components["schemas"]["MetadataSource"];
+            fallbackUsed: boolean;
+            providerUnavailable: boolean;
+            warningMessage: null | string;
+            candidates: components["schemas"]["IsbnLookupCandidateDto"][];
+        };
         LoginRequest: {
             email: string;
             password: string;

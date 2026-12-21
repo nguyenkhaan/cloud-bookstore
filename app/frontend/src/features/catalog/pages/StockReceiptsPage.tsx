@@ -8,6 +8,7 @@ import {
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
+import { usePermissions } from '@/hooks/usePermissions'
 import { catalogPaths } from '../catalog.route'
 import {
   useActivateStockReceiptCopiesMutation,
@@ -21,8 +22,10 @@ import {
   useUpdateStockReceiptMutation,
 } from '../catalog.hook'
 import { getStockReceipt } from '../catalog.service'
-import type { CopyAvailability, StockReceiptDetail } from '../catalog.type'
+import type { BookEdition, BookTitle, CopyAvailability, StockReceiptDetail } from '../catalog.type'
+import { isLikelyIsbn, normalizeIsbnInput } from '../isbn-lookup.utils'
 import { CatalogDialog } from '../components/CatalogDialog'
+import { IsbnEditionRegisterModal } from '../components/IsbnEditionRegisterModal'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 
 type ReceiptLineItem = {
@@ -109,6 +112,8 @@ function StockReceiptStepTabs({ step, onSelect }: { step: 1 | 2; onSelect: (step
 
 export default function StockReceiptsPage() {
   const navigate = useNavigate()
+  const { can } = usePermissions()
+  const canCreateTitle = can('BookTitles.CreateTitle')
   const lineSeqRef = useRef(1)
 
   const suppliersQuery = useSuppliersQuery({ isActive: true })
@@ -145,6 +150,8 @@ export default function StockReceiptsPage() {
   const [batchUnitCost, setBatchUnitCost] = useState('25000')
 
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+  const [isIsbnModalOpen, setIsIsbnModalOpen] = useState(false)
+  const [isbnModalInitialQuery, setIsbnModalInitialQuery] = useState('')
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
   const titles = useMemo(() => titlesQuery.data ?? [], [titlesQuery.data])
@@ -376,10 +383,13 @@ export default function StockReceiptsPage() {
     setLines((prev) => recomputeBarcodes((prev ?? defaultLines).filter((l) => l.id !== id)))
   }
 
-  const buildLineFromEdition = (editionId: string, quantity = 5, customCost?: number): ReceiptLineItem | null => {
-    const ed = editions.find((e) => e.id === editionId)
-    if (!ed) return null
-    const title = titlesById.get(ed.titleId)
+  const buildLineFromEditionRecord = (
+    ed: BookEdition,
+    title?: BookTitle | null,
+    quantity = 5,
+    customCost?: number,
+  ): ReceiptLineItem => {
+    const resolvedTitle = title ?? titlesById.get(ed.titleId)
     const cover = ed.coverPrice > 0 ? ed.coverPrice : 60000
     const cost = customCost ?? Math.round(cover * 0.65)
     const selling = cover
@@ -389,9 +399,9 @@ export default function StockReceiptsPage() {
     return {
       id: `line-${seq}`,
       editionId: ed.id,
-      titleName: title
-        ? `${title.name}${title.volumeLabel ? ` - ${title.volumeLabel}` : ''}`
-        : 'Đầu sách',
+      titleName: resolvedTitle
+        ? `${resolvedTitle.name}${resolvedTitle.volumeLabel ? ` - ${resolvedTitle.volumeLabel}` : ''}`
+        : ed.titleName ?? 'Đầu sách',
       isbn: ed.isbn ?? 'Chưa có ISBN',
       editionInfo: [ed.publisher ?? 'NXB', ed.publishYear ?? 2025].join(' - '),
       formatInfo: ed.format ?? ed.editionStatement ?? '11 x 18 cm',
@@ -407,6 +417,24 @@ export default function StockReceiptsPage() {
       barcodeEnd: quantity,
       status: 'PENDING_BARCODE',
     }
+  }
+
+  const buildLineFromEdition = (editionId: string, quantity = 5, customCost?: number): ReceiptLineItem | null => {
+    const ed = editions.find((e) => e.id === editionId)
+    if (!ed) return null
+    return buildLineFromEditionRecord(ed, titlesById.get(ed.titleId), quantity, customCost)
+  }
+
+  const appendOrIncrementEditionLine = (ed: BookEdition, title?: BookTitle | null) => {
+    const existing = activeLines.find((l) => l.editionId === ed.id)
+    if (existing) {
+      handleUpdateLine(existing.id, { quantity: existing.quantity + 5 })
+      notify.success(`Đã cộng thêm 5 cuốn cho "${existing.titleName}".`)
+      return
+    }
+    const newLine = buildLineFromEditionRecord(ed, title, 5)
+    setLines((prev) => recomputeBarcodes([...(prev ?? defaultLines), newLine]))
+    notify.success(`Đã thêm "${newLine.titleName}" vào phiếu nhập.`)
   }
 
   const handleAddSelectedEdition = () => {
@@ -428,12 +456,31 @@ export default function StockReceiptsPage() {
 
   const handleQuickAddTitle = (e: React.FormEvent) => {
     e.preventDefault()
-    const term = quickSearch.trim().toLowerCase()
-    if (!term) {
+    const raw = quickSearch.trim()
+    if (!raw) {
       handleAddSelectedEdition()
       return
     }
 
+    if (isLikelyIsbn(raw)) {
+      const normalized = normalizeIsbnInput(raw)
+      const isbnMatches = editions.filter((ed) => {
+        if (!ed.isbn) return false
+        return normalizeIsbnInput(ed.isbn) === normalized
+      })
+
+      if (isbnMatches.length === 1) {
+        appendOrIncrementEditionLine(isbnMatches[0], titlesById.get(isbnMatches[0].titleId))
+        setQuickSearch('')
+        return
+      }
+
+      setIsbnModalInitialQuery(normalized)
+      setIsIsbnModalOpen(true)
+      return
+    }
+
+    const term = raw.toLowerCase()
     const matchedEdition = editions.find((ed) => {
       const title = titlesById.get(ed.titleId)
       const isbnMatch = ed.isbn?.toLowerCase().replace(/-/g, '').includes(term.replace(/-/g, ''))
@@ -446,12 +493,8 @@ export default function StockReceiptsPage() {
       return
     }
 
-    const newLine = buildLineFromEdition(matchedEdition.id, 5)
-    if (!newLine) return
-
-    setLines((prev) => recomputeBarcodes([...(prev ?? defaultLines), newLine]))
+    appendOrIncrementEditionLine(matchedEdition, titlesById.get(matchedEdition.titleId))
     setQuickSearch('')
-    notify.success(`Đã thêm "${newLine.titleName}" vào phiếu nhập.`)
   }
 
   const handleBatchSeriesImport = (e: React.FormEvent) => {
@@ -640,8 +683,8 @@ export default function StockReceiptsPage() {
       pageHeaderContent={<StockReceiptStepTabs onSelect={setStep} step={step} />}
       title="Lập & Quản lý Phiếu nhập kho từ NCC"
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
+        <div className="min-w-0 space-y-6">
           <Card bodyClassName="space-y-5" padding="lg">
             <h2 className="text-sm font-bold text-slate-900">Thông tin nhà cung cấp</h2>
 
@@ -711,7 +754,7 @@ export default function StockReceiptsPage() {
             </div>
 
             <form className="flex flex-wrap gap-2" onSubmit={handleQuickAddTitle}>
-              <div className="relative flex-1 min-w-60">
+              <div className="relative min-w-0 flex-1 basis-full sm:basis-60">
                 <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                 <input
                   aria-label="Tìm đầu sách hoặc ISBN để thêm vào phiếu"
@@ -724,6 +767,17 @@ export default function StockReceiptsPage() {
               </div>
               <Button disabled={receiptStage !== 'DRAFT'} type="submit" variant="outline">
                 Tìm & Thêm
+              </Button>
+              <Button
+                disabled={receiptStage !== 'DRAFT'}
+                onClick={() => {
+                  setIsbnModalInitialQuery(quickSearch.trim())
+                  setIsIsbnModalOpen(true)
+                }}
+                type="button"
+                variant="secondary"
+              >
+                Tra cứu ISBN / Google Books
               </Button>
             </form>
 
@@ -1166,6 +1220,26 @@ export default function StockReceiptsPage() {
             </div>
           </form>
         </CatalogDialog>
+      )}
+
+      {isIsbnModalOpen && (
+        <IsbnEditionRegisterModal
+          canCreateTitle={canCreateTitle}
+          initialIsbn={isbnModalInitialQuery}
+          onClose={() => {
+            setIsIsbnModalOpen(false)
+            setIsbnModalInitialQuery('')
+          }}
+          onEditionRegistered={(createdEdition, resolvedTitle) => {
+            appendOrIncrementEditionLine(createdEdition, resolvedTitle)
+            setQuickSearch('')
+          }}
+          onSelectLocalEdition={(selectedEdition) => {
+            appendOrIncrementEditionLine(selectedEdition, titlesById.get(selectedEdition.titleId))
+            setQuickSearch('')
+          }}
+          titles={titles}
+        />
       )}
 
       {isPrintModalOpen && (
