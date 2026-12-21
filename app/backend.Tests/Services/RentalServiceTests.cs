@@ -722,4 +722,30 @@ public sealed class RentalServiceTests
         Assert.Equal(25_000L, summary.RentalSpend);
         Assert.Equal(summary.ComputedEligibleSpend, summary.StoredEligibleSpend);
     }
+
+    [Fact]
+    public async Task OverdueBlock_RespectsConfiguredGracePeriodHours_BeforeBlockingNewRental()
+    {
+        await using var db = NewDb();
+        var start = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (service, actorId, regular, _, clock) = CreateSutWithClock(db, start);
+        var customer = AddCustomer(db, regular);
+        var copy1 = AddCopy(db, "BC-GRACE-01", sellingPrice: 80_000, rentalRate: 2_000);
+
+        var activeSlip = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        await service.AddLineAsync(activeSlip.Id, new AddRentalLineRequest(copy1.CopyBarcode, 3));
+        await service.CompleteAsync(activeSlip.Id, new CompleteRentalRequest(PaymentMethod.CASH, "dep-grace-1"), ActorContext(actorId));
+
+        // DueAt is start + 3 days. Default GracePeriodHours is 2 hours.
+        // At +1 hour past DueAt (still inside 2h grace period), customer is NOT blocked from creating a new rental draft.
+        clock.Current = start.AddDays(3).AddHours(1);
+        var allowedDraft = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        Assert.Equal(RentalSlipStatus.DRAFT, allowedDraft.Status);
+        await service.CancelDraftAsync(allowedDraft.Id, new CancelRentalRequest("cleanup"), ActorContext(actorId));
+
+        // At +2 hours + 1 minute past DueAt (outside grace period), customer IS blocked as overdue.
+        clock.Current = start.AddDays(3).AddHours(2).AddMinutes(1);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId)));
+    }
 }

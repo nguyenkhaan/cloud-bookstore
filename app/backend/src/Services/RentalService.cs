@@ -57,9 +57,10 @@ public sealed class RentalService(
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var rentalPolicy = await systemSettingsService.GetRentalPolicyAsync(cancellationToken);
         await RentalValidator.EnsureCustomerEligibleForRentalAsync(
             dbContext,
-            new RentalValidator.CustomerEligibilityCheck(customer, tier, AdditionalBooks: 1, now),
+            new RentalValidator.CustomerEligibilityCheck(customer, tier, AdditionalBooks: 1, now, rentalPolicy.GracePeriodHours),
             cancellationToken);
 
         var slip = new RentalSlipModel
@@ -297,9 +298,10 @@ public sealed class RentalService(
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var rentalPolicy = await systemSettingsService.GetRentalPolicyAsync(cancellationToken);
         await RentalValidator.EnsureCustomerEligibleForRentalAsync(
             dbContext,
-            new RentalValidator.CustomerEligibilityCheck(customer, tier, lines.Count, now),
+            new RentalValidator.CustomerEligibilityCheck(customer, tier, lines.Count, now, rentalPolicy.GracePeriodHours),
             cancellationToken);
 
         var totalDeposit = lines.Sum(l => l.DepositAmount);
