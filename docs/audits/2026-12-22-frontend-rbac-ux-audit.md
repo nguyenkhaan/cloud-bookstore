@@ -61,7 +61,7 @@
 | 🟡 | Y3 | Code mock còn sót | |
 | 🟡 | Y4 | Nhãn "Ca làm việc & Két lương" sai nghĩa | |
 | 🟡 | Y5 | Screen code trong tên file | |
-| 🟡 | Y6 | `HealthController` chặn Admin | |
+| 🟡 | Y6 | `HealthController` chặn Admin | ✅ Đã xử lý |
 | 🟡 | Y7 | Đọc lại ma trận quyền từ DB mỗi request | |
 | 🟡 | Y8 | 20 migration chắp vá | |
 | 🟡 | Y9 | Hiệu ứng tuyết rơi trên toàn app | |
@@ -239,7 +239,9 @@ File có nhiều badge/pill nhất: `customers/components/CustomerHistoryRows.ts
 - `features/settings/components/ScrSys01RentalPolicy.tsx` … `ScrSys04Integrations.tsx` mang screen code trong tên.
 - ~~4 bản trùng chưa track (`RbacMatrixSettings.tsx`, …)~~ đã bị xoá cùng R1.
 
-### Y6. Endpoint chặn Admin
+### Y6. Endpoint chặn Admin — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Đổi `[Authorize(Roles ="CASHIER")]` thành `[Authorize]` tại `HealthController.TestAuthorization` để yêu cầu đăng nhập nhưng không chặn `ADMIN`; bổ sung unit test `HealthControllerAuthTests`.
 
 - `app/backend/src/Controllers/HealthController.cs:55`: `[Authorize(Roles ="CASHIER")]` — Admin bị chặn.
 
@@ -557,7 +559,7 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
   - [x] **R2** — Quyền mới chưa có trong ma trận đã lưu lấy giá trị mặc định thay vì `false`.
   - [x] **R3** — Backend: Admin luôn được phép trong `IsAllowedAsync` & không cho tắt `AdminAllowed`; UI: khoá cột Admin trong ma trận.
   - [ ] **R4** — Frontend: toàn bộ màn hình và nút lấy quyền từ API (`my-permissions`), bỏ bảng quyền tĩnh lệch backend.
-  - [ ] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
+  - [x] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
 - [ ] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
 - [ ] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
 - [ ] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
