@@ -1,3 +1,4 @@
+import type { SelectOption } from '@/components/common'
 import type {
   BookEdition,
   BookTitle,
@@ -7,6 +8,31 @@ import type {
 } from '../../catalog.type'
 
 export type ReceiptStage = 'DRAFT' | 'BARCODE_READY' | 'AVAILABLE' | 'CANCELLED'
+
+export const AVAILABILITY_OPTIONS: SelectOption<CopyAvailability>[] = [
+  { value: 'BOTH', label: 'Bán & Cho thuê' },
+  { value: 'SALE_ONLY', label: 'Chỉ bán' },
+  { value: 'RENTAL_ONLY', label: 'Chỉ cho thuê' },
+]
+
+export const RECEIPT_STAGE_BADGE_MAP: Record<ReceiptStage, { label: string; className: string }> = {
+  DRAFT: {
+    label: 'Bản nháp - Chờ xác nhận nhập kho',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  BARCODE_READY: {
+    label: 'Đã sinh Barcode - Chờ mở bán',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  AVAILABLE: {
+    label: 'Đã hoàn tất & mở bán (AVAILABLE)',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  CANCELLED: {
+    label: 'Phiếu đã hủy',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+}
 
 export type DraftReceiptLine = {
   id: string
@@ -254,6 +280,45 @@ export function canPrintReceiptBarcodes(
 
 export function canEditReceiptDraft(stage: ReceiptStage, canUpdate: boolean): boolean {
   return canUpdate && stage === 'DRAFT'
+}
+
+export function mapReceiptDetailToDraftLines(detail: StockReceiptDetail): DraftReceiptLine[] {
+  return detail.lines.map((line) => {
+    const coverPrice = line.coverPrice > 0 ? line.coverPrice : Math.max(line.unitCost, 50000)
+    const sellingPrice =
+      line.sellingPrice && line.sellingPrice > 0 ? line.sellingPrice : coverPrice
+    const rentalRate =
+      line.rentalRate && line.rentalRate > 0
+        ? line.rentalRate
+        : suggestRentalRate(sellingPrice)
+    const lineStatus: DraftReceiptLine['status'] =
+      line.copyStatus === 'AVAILABLE'
+        ? 'AVAILABLE'
+        : line.generatedCopyCount > 0
+          ? 'BARCODE_GENERATED'
+          : 'PENDING_BARCODE'
+
+    return {
+      id: line.id,
+      lineId: line.id,
+      editionId: line.editionId,
+      titleName: `${line.titleName}${line.volumeLabel ? ` - ${line.volumeLabel}` : ''}`,
+      isbn: line.isbn ?? 'Chưa có ISBN',
+      editionInfo: [line.publisher ?? 'NXB', line.publishYear ?? ''].filter(Boolean).join(' - ') || '—',
+      formatInfo: line.format ?? line.editionStatement ?? 'Bìa mềm',
+      discountPct: computeDiscountPct(coverPrice, line.unitCost),
+      quantity: line.quantity,
+      unitCost: line.unitCost,
+      coverPrice,
+      sellingPrice,
+      rentalRate,
+      availability: line.availability,
+      firstBarcode: line.firstBarcode,
+      lastBarcode: line.lastBarcode,
+      barcodes: line.barcodes,
+      status: lineStatus,
+    }
+  })
 }
 
 export function canEditReceiptPricing(stage: ReceiptStage, canUpdate: boolean): boolean {

@@ -59,9 +59,10 @@ test('SuppliersPage uses paged supplier query and renders real pagination contro
 
 test('StockReceiptsPage reads supplierId query param to filter receipts and preselect supplier', () => {
   const page = readSource('features', 'catalog', 'pages', 'StockReceiptsPage.tsx')
+  const supplierCard = readSource('features', 'catalog', 'components', 'stock-receipts', 'StockReceiptSupplierCard.tsx')
 
   assert.match(page, /useSearchParams/)
   assert.match(page, /searchParams\.get\(['"]supplierId['"]\)/)
   assert.match(page, /useStockReceiptsQuery\(\{[\s\S]*supplierId:/)
-  assert.match(page, /Bỏ lọc/)
+  assert.match(supplierCard, /Bỏ lọc/)
 })
