@@ -179,3 +179,10 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | ID | Việc | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
 | `A6-REPORT-001-004` | [Báo cáo nghiệp vụ chi tiết](./phase-13-bao-cao-cau-hinh-van-hanh.md) | Codex | IN_REVIEW | [Spec](../specs/REPORT-001-004-operational-reports.md). 4 API/4 trang, 11 view; lọc và tổng/phân trang server, chi tiết nguồn theo quyền, ngày Việt Nam. Backend build 0 warning/error; 708 test đạt, 15 tích hợp ngoài A6 bỏ qua; riêng A6 10/10 gồm PostgreSQL 17 tạm. Frontend 426/426, lint/build đạt (cảnh báo chunk >500 kB). Chrome API mô phỏng 390/768/1440: lọc/trang/nguồn, rỗng/lỗi/thử lại, Tab/Escape/focus và chặn Cashier đạt. Chưa UAT dữ liệu thật. Không migration, không commit theo yêu cầu. |
+
+## Gỡ dữ liệu giả trên UI và giữ đăng ký nhân viên
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `CONFIG-001-SALE-004-UI-DATA` | [Dùng chính sách thật trên hồ sơ/POS, bỏ fallback giả và dọn mã chết](../specs/UI-DATA-2026-12-22-no-fake-fallbacks.md) | Codex | IN_REVIEW | Quyền lợi thành viên, giảm giá bán và hạn mức thu mua lấy từ API; tem chỉ in barcode thật, giữ Grade theo dòng phiếu; cấu hình/báo cáo/dashboard không bịa dữ liệu, landing/404/sidebar bỏ placeholder. Backend 715 đạt, 16 test tích hợp bỏ qua; frontend 436/436 đạt, lint/build đạt. Chrome mock: đăng ký, landing, 404 tại 390/768/1440 và hồ sơ khách khi có/thiếu chính sách đạt. Chưa UAT dữ liệu thật. |
+| `AUTH-003-PDR-011` | Giữ đăng ký và xác minh email song song với Admin mời nhân viên | Codex | IN_REVIEW | [PDR-011](../decisions/PDR-011-employee-email-registration.md). Khôi phục 3 endpoint, 2 route và link đăng ký; OpenAPI sinh lại từ backend. AuthServiceTests 93 đạt, 1 test tích hợp bỏ qua; frontend test route/đăng ký đạt. Chờ UAT SMTP và miền email triển khai. |
