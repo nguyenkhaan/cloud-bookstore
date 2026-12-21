@@ -668,14 +668,16 @@ export default function CategoryTreePage() {
                   ) : (
                     activeSelectedNode && (
                       <>
-                        <Button
-                          disabled={!canUpdateStatus || updateCategoryStatus.isPending}
-                          onClick={() => void handleToggleStatus()}
-                          type="button"
-                          variant="outline"
-                        >
-                          {activeSelectedNode.isActive ? 'Ngừng sử dụng' : 'Kích hoạt lại'}
-                        </Button>
+                        {canUpdateStatus && (
+                          <Button
+                            disabled={updateCategoryStatus.isPending}
+                            onClick={() => void handleToggleStatus()}
+                            type="button"
+                            variant="outline"
+                          >
+                            {activeSelectedNode.isActive ? 'Ngừng sử dụng' : 'Kích hoạt lại'}
+                          </Button>
+                        )}
 
                         {!hasSubCategoriesOrTitles && !isUsingFallback && canDelete && (
                           <Button

@@ -223,11 +223,12 @@ export function StockReceiptPricingCard({
         </div>
       </Card>
 
+      {canActivate && (
       <Card bodyClassName="space-y-3.5" padding="lg">
         <h2 className="text-sm font-bold text-slate-900">Hoàn tất giá bán niêm yết</h2>
         <div className="flex flex-wrap items-center gap-4">
           <Button
-            disabled={!canActivate || isBusy || receiptStage !== 'BARCODE_READY'}
+            disabled={isBusy || receiptStage !== 'BARCODE_READY'}
             onClick={onActivateAvailable}
             type="button"
             variant="secondary"
@@ -239,6 +240,7 @@ export function StockReceiptPricingCard({
           </p>
         </div>
       </Card>
+      )}
 
       {canPrintBarcodes && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">

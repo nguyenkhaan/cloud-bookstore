@@ -39,8 +39,9 @@ test('attendance page presents the integrated Figma workspace', () => {
   assert.match(workspace, /records\.hasNextPage/)
   assert.match(workspace, /useShifts\(yesterday, today\)/)
   assert.match(workspace, /useShiftPunch\(shifts\.queryKey\)/)
-  assert.match(workspace, /disabled=\{!canCheckIn \|\| punch\.isPending/)
-  assert.match(workspace, /disabled=\{!canCheckOut \|\| punch\.isPending/)
+  // Without the grant the button is not rendered at all.
+  assert.match(workspace, /\{canCheckIn && <Button className="min-h-11" disabled=\{punch\.isPending/)
+  assert.match(workspace, /\{canCheckOut && <Button className="min-h-11" disabled=\{punch\.isPending/)
   assert.doesNotMatch(source, /attendanceRows|attendanceDemoPunchFor|Dữ liệu mẫu/)
   assert.match(page, /IntegratedAttendanceWorkspace/)
   assert.match(page, /const isAdminView =\s*currentUser\??\.roleCode === 'ADMIN'/)

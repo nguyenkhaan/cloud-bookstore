@@ -167,12 +167,6 @@ export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
           />
         </div>
       </div>
-
-      {!isAdminView && (
-        <p className="text-xs text-slate-500">
-          Chỉ hiển thị ca làm của bạn. Liên hệ quản lý nếu lịch cần điều chỉnh.
-        </p>
-      )}
       {access.isResolving || (query.allowed && query.isPending) ? (
         <p role="status">Đang tải lịch làm việc…</p>
       ) : !query.allowed ? (

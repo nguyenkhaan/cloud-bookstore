@@ -79,7 +79,6 @@ export default function PayslipPage() {
       currentPath="hr"
       onNavigate={navigateFromSidebar}
       onSignOut={signOut}
-      pageSubtitle={pageSubtitle}
       pageTitle={routeEmployeeId ? 'Chi tiết phiếu lương' : 'Phiếu lương cá nhân'}
       user={headerUser}
     >

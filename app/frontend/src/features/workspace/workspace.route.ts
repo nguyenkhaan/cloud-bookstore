@@ -13,7 +13,7 @@ import {
   StaffIcon,
   WarehouseIcon,
 } from '@/components/common/Icons'
-import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
+import { SCREEN_POLICIES, canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
 import type { AppRole } from '@/features/auth/role'
 import type { PermissionStatus, ScreenId } from '@/routes/screen-access.policy'
 
@@ -90,7 +90,40 @@ export function workspacePathFor(
   const role = normalizeRoleCode(roleCode) as AppRole | null
   if (!role) return undefined
 
-  return canReadWorkspace(workspaceItem, role, permissionCodes, permissionStatus) ? path : undefined
+  return firstReadablePathIn(workspaceItem, role, permissionCodes, permissionStatus)
+}
+
+/**
+ * Entry path of a workspace for this user: its default screen when readable, otherwise the first
+ * screen of the group the user can read, so a nav item never lands on a screen they cannot open.
+ */
+function firstReadablePathIn(
+  workspace: WorkspaceItem,
+  role: AppRole,
+  permissionCodes: ReadonlySet<string>,
+  permissionStatus: PermissionStatus,
+): string | undefined {
+  const readable = workspaceScreenIds[workspace].filter((screenId) =>
+    canReadAccess(resolveEffectiveScreenAccess(screenId, role, permissionCodes, permissionStatus)),
+  )
+  if (readable.length === 0) return undefined
+  const defaultPath = workspacePaths[workspace]
+  return readable.some((screenId) => SCREEN_POLICIES[screenId].path === defaultPath)
+    ? defaultPath
+    : SCREEN_POLICIES[readable[0]].path
+}
+
+/** Readable sibling screen in the same workspace, used to redirect away from a screen the user cannot open. */
+export function readableSiblingPathFor(
+  screenId: ScreenId,
+  role: AppRole | null,
+  permissionCodes: ReadonlySet<string>,
+  permissionStatus: PermissionStatus,
+): string | undefined {
+  if (!role || permissionStatus !== 'ready') return undefined
+  const workspace = (Object.keys(workspaceScreenIds) as WorkspaceItem[])
+    .find((item) => workspaceScreenIds[item].includes(screenId))
+  return workspace ? firstReadablePathIn(workspace, role, permissionCodes, permissionStatus) : undefined
 }
 
 const preferredWorkspaces: readonly WorkspaceItem[] = ['overview', 'pos', 'customers', 'hr', 'settings']
@@ -103,5 +136,7 @@ export function getFirstAllowedWorkspacePath(
   const allowedWorkspace = preferredWorkspaces.find((workspace) =>
     canReadWorkspace(workspace, role, permissionCodes, permissionStatus),
   )
-  return allowedWorkspace ? workspacePaths[allowedWorkspace] : '/login'
+  return allowedWorkspace
+    ? firstReadablePathIn(allowedWorkspace, role, permissionCodes, permissionStatus) ?? '/login'
+    : '/login'
 }

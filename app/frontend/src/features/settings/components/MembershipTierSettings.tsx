@@ -361,16 +361,18 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
               ? `Cập nhật gần nhất: ${new Date(policy.lastUpdatedAt).toLocaleDateString('vi-VN')}${policy.lastUpdatedByName ? ` · ${policy.lastUpdatedByName}` : ''}`
               : 'Chưa thay đổi'}
           </div>
+          {canEdit && (
           <div className="flex justify-end pt-2">
             <button
               type="button"
-              disabled={!canEdit || updateMutation.isPending}
+              disabled={updateMutation.isPending}
               onClick={() => void handleOpenConfirm()}
               className="min-h-11 py-2.5 px-4 bg-indigo-600 text-white font-semibold text-xs rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-xs"
             >
               {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi hạng'}
             </button>
           </div>
+          )}
         </div>
       </div>
 

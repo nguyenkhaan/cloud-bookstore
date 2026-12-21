@@ -73,15 +73,7 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
         </div>
       }
     >
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          {data?.isCashierScoped && (
-            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
-              Phạm vi ca thu ngân hiện tại
-            </span>
-          )}
-        </div>
-
+      <div className="space-y-4">
         {overviewQuery.isError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
             {overviewQuery.error instanceof Error

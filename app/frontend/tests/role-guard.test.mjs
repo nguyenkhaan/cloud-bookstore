@@ -67,11 +67,15 @@ test('RoleGuard mounts the protected child for a readable role', () => {
   assert.doesNotMatch(html, /Không có quyền truy cập trang này/)
 })
 
-test('RoleGuard renders shared 403 and does not mount the protected child for N', () => {
+test('RoleGuard renders nothing for N while grants load, then redirects instead of showing the screen', () => {
   const html = renderGuard('CASHIER', 'reportsRevenueExpense')
   assert.doesNotMatch(html, /data-testid="protected-child"/)
-  assert.match(html, /403/)
-  assert.doesNotMatch(html, /ADMIN|CASHIER|INVENTORY_MANAGER/)
+  assert.doesNotMatch(html, /403/, 'no 403 flash before the server grants are known')
+  assert.equal(html, '')
+  const guard = readFileSync(resolve(import.meta.dirname, '..', 'src', 'routes', 'RoleGuard.tsx'), 'utf8')
+  assert.match(guard, /readableSiblingPathFor\(/)
+  assert.match(guard, /getFirstAllowedWorkspacePath\(/)
+  assert.match(guard, /<Navigate replace to=\{target\} \/>/)
 })
 
 test('RoleGuard fails closed for an invalid role', () => {

@@ -338,10 +338,11 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
               <p>Phiếu đang lưu hành và phiếu lịch sử giữ nguyên chính sách đã chốt khi tạo.</p>
             </div>
 
+            {canEdit && (
             <div className="flex flex-col gap-2 pt-2">
               <button
                 type="button"
-                disabled={!canEdit || updateMutation.isPending}
+                disabled={updateMutation.isPending}
                 onClick={() => setShowConfirmModal(true)}
                 className="w-full py-2.5 px-4 bg-indigo-600 text-white font-semibold text-xs rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
               >
@@ -350,13 +351,13 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
 
               <button
                 type="button"
-                disabled={!canEdit}
                 onClick={handleResetDefaults}
                 className="w-full py-2.5 px-4 bg-white border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-50"
               >
                 Khôi phục mặc định
               </button>
             </div>
+            )}
           </div>
 
         </div>

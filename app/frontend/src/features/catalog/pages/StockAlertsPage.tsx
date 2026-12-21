@@ -29,6 +29,7 @@ export default function StockAlertsPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canConfigureThresholds = can('Editions.UpdateEditionThresholds')
+  const canCreateReceipt = can('StockReceipts.CreateStockReceipt')
 
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity>('ALL')
@@ -135,11 +136,11 @@ export default function StockAlertsPage() {
 
   return (
     <WarehouseWorkspace
-      action={
+      action={canCreateReceipt ? (
         <Button onClick={() => navigate(catalogPaths.stockReceipts)} type="button" variant="primary">
           + Lập Phiếu Nhập NCC
         </Button>
-      }
+      ) : undefined}
       title="Giám sát Cảnh báo tồn kho chạm min"
     >
       {alertsQuery.isError ? (
@@ -243,7 +244,7 @@ export default function StockAlertsPage() {
             )}
 
             <StockAlertRestockSuggestionCard
-              onCreateRestockReceipt={(edition) => navigate(buildRestockReceiptPath(edition))}
+              onCreateRestockReceipt={canCreateReceipt ? (edition) => navigate(buildRestockReceiptPath(edition)) : undefined}
               selectedEdition={selectedEdition}
             />
           </div>

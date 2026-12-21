@@ -43,6 +43,7 @@ export default function SuppliersPage() {
   const canUpdate = can('Suppliers.UpdateSupplier')
   const canUpdateStatus = can('Suppliers.UpdateSupplierStatus')
   const canDelete = can('Suppliers.DeleteSupplier')
+  const canViewReceipts = can('StockReceipts.GetStockReceipts')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'INACTIVE'>('ALL')
@@ -394,14 +395,16 @@ export default function SuppliersPage() {
             </div>
             {(canUpdateStatus || canDelete) && (
               <div className="flex items-center gap-2">
-                <Button
-                  disabled={!canUpdateStatus || updateStatus.isPending}
-                  onClick={() => void handleToggleActive()}
-                  type="button"
-                  variant="outline"
-                >
-                  {selectedSupplier.isActive ? 'Ngừng hợp tác' : 'Kích hoạt lại'}
-                </Button>
+                {canUpdateStatus && (
+                  <Button
+                    disabled={updateStatus.isPending}
+                    onClick={() => void handleToggleActive()}
+                    type="button"
+                    variant="outline"
+                  >
+                    {selectedSupplier.isActive ? 'Ngừng hợp tác' : 'Kích hoạt lại'}
+                  </Button>
+                )}
                 {selectedSupplier.receiptCount === 0 && canDelete && (
                   <Button
                     onClick={() => {
@@ -481,15 +484,17 @@ export default function SuppliersPage() {
                   Lưu hồ sơ
                 </Button>
               )}
-              <Button
-                onClick={() =>
-                  navigate(`${catalogPaths.stockReceipts}?supplierId=${encodeURIComponent(selectedSupplier.id)}`)
-                }
-                type="button"
-                variant="outline"
-              >
-                Xem các phiếu nhập
-              </Button>
+              {canViewReceipts && (
+                <Button
+                  onClick={() =>
+                    navigate(`${catalogPaths.stockReceipts}?supplierId=${encodeURIComponent(selectedSupplier.id)}`)
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  Xem các phiếu nhập
+                </Button>
+              )}
             </div>
           </form>
         </Card>

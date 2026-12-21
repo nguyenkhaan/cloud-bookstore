@@ -6,7 +6,6 @@ import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/cn'
-import { catalogPaths } from '../catalog.route'
 import { getVisibleWarehouseTabs, isWarehouseTabActive } from '../warehouse-tabs'
 
 type WarehouseWorkspaceProps = {
@@ -37,7 +36,7 @@ export function WarehouseWorkspace({ action, children, title }: WarehouseWorkspa
   const currentUser = session?.user
 
   const breadcrumbs: BreadcrumbItem[] = [
-    { label: 'NCC & Kho', to: catalogPaths.suppliers },
+    { label: 'NCC & Kho', to: visibleTabs[0]?.path },
     { label: title },
   ]
 

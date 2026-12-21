@@ -162,11 +162,10 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
               <p className="mt-1 text-sm text-slate-600">Vào {currentShift.checkIn ?? '—'} · Ra {currentShift.checkOut ?? '—'}</p>
             </div>
             <div className="flex gap-2">
-              <Button className="min-h-11" disabled={!canCheckIn || punch.isPending || Boolean(record.checkInAt || record.checkOutAt) || record.attendanceStatus !== 'INCOMPLETE'} onClick={() => punch.mutate({ id: record.id, action: 'check-in' })} type="button" variant="secondary">Check-in</Button>
-              <Button className="min-h-11" disabled={!canCheckOut || punch.isPending || !record.checkInAt || Boolean(record.checkOutAt)} onClick={() => punch.mutate({ id: record.id, action: 'check-out' })} type="button">Check-out</Button>
+              {canCheckIn && <Button className="min-h-11" disabled={punch.isPending || Boolean(record.checkInAt || record.checkOutAt) || record.attendanceStatus !== 'INCOMPLETE'} onClick={() => punch.mutate({ id: record.id, action: 'check-in' })} type="button" variant="secondary">Check-in</Button>}
+              {canCheckOut && <Button className="min-h-11" disabled={punch.isPending || !record.checkInAt || Boolean(record.checkOutAt)} onClick={() => punch.mutate({ id: record.id, action: 'check-out' })} type="button">Check-out</Button>}
             </div>
           </div>}
-        {shifts.allowed && !canCheckIn && !canCheckOut && <p className="mt-2 text-sm text-slate-600">Bạn chưa có quyền chấm công.</p>}
         {punch.isPending && <p className="mt-2 text-sm text-slate-600" role="status">Đang ghi nhận chấm công…</p>}
         {punch.isError && <p className="mt-2 text-sm text-rose-700" role="alert">{extractHrApiErrorMessage(punch.error, 'Không ghi nhận được chấm công.')}</p>}
         {punch.isSuccess && <p className="mt-2 text-sm text-emerald-700" role="status">
@@ -224,8 +223,8 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
           </div>
         )}
       </Card>
-      <Card title="Kỳ công">
-        {(attendance.allowed || attendance.resolving) && <label className="grid max-w-xs gap-1 text-sm font-medium text-slate-700">
+      {(attendance.allowed || attendance.resolving) && <Card title="Kỳ công">
+        <label className="grid max-w-xs gap-1 text-sm font-medium text-slate-700">
           Tháng chấm công
           <input
             className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
@@ -240,12 +239,12 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
               }
             }}
           />
-        </label>}
+        </label>
         {summary && <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div><dt className="text-slate-600">Nhân sự</dt><dd className="mt-1 text-xl font-bold text-slate-900">{summary.employeeCount}</dd></div>
           <div><dt className="text-slate-600">Ngày đã chấm</dt><dd className="mt-1 text-xl font-bold text-slate-900">{summary.workedDays}</dd></div>
         </dl>}
-      </Card>
+      </Card>}
     </div>
 
     {metrics && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -255,7 +254,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
       </Card>)}
     </div>}
 
-    <Card title="Bảng chấm công tổng thể">
+    {(attendance.allowed || attendance.resolving) && <Card title="Bảng chấm công tổng thể">
       {attendance.allowed && <div className="mb-4 flex flex-col gap-3 sm:flex-row">
         {staff.allowed && <SelectBox
           className="min-w-0 sm:w-64"
@@ -283,7 +282,6 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
       </div>}
 
       {attendance.resolving ? <p role="status">Đang tải quyền…</p>
-        : !attendance.allowed ? <p role="status">Bạn chưa có quyền xem bảng chấm công.</p>
         : attendance.isPending ? <p role="status">Đang tải bảng chấm công…</p>
         : attendance.isError ? <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-rose-700" role="alert">{extractHrApiErrorMessage(attendance.error, 'Không tải được bảng chấm công.')}</p>
@@ -333,7 +331,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
             </div>
           </nav>}
         </div>}
-    </Card>
+    </Card>}
 
     {isAdminView && (
       <div className="grid gap-4 xl:grid-cols-2">

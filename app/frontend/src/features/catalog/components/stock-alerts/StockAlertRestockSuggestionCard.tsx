@@ -3,7 +3,7 @@ import type { EditionStockAlertItem } from '../../catalog.type'
 import { formatEditionDisplay, getChannelRestockAmounts } from './stock-alerts.utils'
 
 type StockAlertRestockSuggestionCardProps = {
-  onCreateRestockReceipt: (edition: EditionStockAlertItem) => void
+  onCreateRestockReceipt?: (edition: EditionStockAlertItem) => void
   selectedEdition: EditionStockAlertItem
 }
 
@@ -64,11 +64,13 @@ export function StockAlertRestockSuggestionCard({
         Chuyển đề xuất thành Phiếu nhập NCC theo đúng ấn bản đang chọn. Tồn khả dụng chỉ tăng khi xác nhận giá bán và hoàn tất nhập kho.
       </div>
 
-      <div>
-        <Button onClick={() => onCreateRestockReceipt(selectedEdition)} type="button" variant="primary">
-          Lập phiếu nhập
-        </Button>
-      </div>
+      {onCreateRestockReceipt && (
+        <div>
+          <Button onClick={() => onCreateRestockReceipt(selectedEdition)} type="button" variant="primary">
+            Lập phiếu nhập
+          </Button>
+        </div>
+      )}
     </Card>
   )
 }
