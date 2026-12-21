@@ -47,7 +47,10 @@ public sealed class SystemSettingsAuditTests
     public async Task Membership_history_contains_changed_tier_values()
     {
         await using var db = CreateDb();
-        db.MembershipTiers.Add(new MembershipTierModel { Name = MembershipTierName.REGULAR, RankOrder = 1, MaxBooks = 3, MaxRentalDays = 14 });
+        db.MembershipTiers.AddRange(
+            new MembershipTierModel { Name = MembershipTierName.REGULAR, RankOrder = 1, MinSpend = 0, MaxBooks = 3, MaxRentalDays = 14 },
+            new MembershipTierModel { Name = MembershipTierName.SILVER, RankOrder = 2, MinSpend = 1_000_000, MaxBooks = 6, MaxRentalDays = 21 },
+            new MembershipTierModel { Name = MembershipTierName.GOLD, RankOrder = 3, MinSpend = 3_000_000, MaxBooks = 8, MaxRentalDays = 30 });
         await db.SaveChangesAsync();
         var item = (await Service(db).GetMembershipPolicyAsync()).Tiers[0] with { MaxBooks = 5 };
         await Service(db).UpdateMembershipPolicyAsync(new([item], "more books"), null);

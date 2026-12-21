@@ -161,7 +161,7 @@ public static class CustomerBuybackHelper
                     ? matched.Title.Name
                     : $"{matched.Title.Name} - {matched.Title.VolumeLabel}");
 
-            var note = BuildEncodedConditionNote(displayTitle, expectedSelling, line.ConditionNote);
+            var note = string.IsNullOrWhiteSpace(line.ConditionNote) ? null : line.ConditionNote.Trim();
 
             result.Add(new ResolvedBuybackLineInput(
                 matched.Edition,
@@ -359,13 +359,14 @@ public static class CustomerBuybackHelper
                 : "Sách thu mua";
 
             var expectedSelling = sampleCopy?.SellingPrice
+                ?? l.ExpectedSellingPrice
                 ?? encodedSelling
                 ?? 0L;
 
             return new CustomerBuybackLineResponse(
                 l.Id,
                 l.EditionId,
-                customTitle ?? fallbackTitle,
+                l.DisplayTitle ?? customTitle ?? fallbackTitle,
                 edInfo?.Edition.Isbn,
                 l.ConditionGrade,
                 edInfo?.Edition.CoverPrice ?? 0L,

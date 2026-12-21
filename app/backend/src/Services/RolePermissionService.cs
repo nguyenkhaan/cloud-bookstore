@@ -80,7 +80,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["BookSeries"] = "Bộ sách", ["BookTitles"] = "Đầu sách", ["Editions"] = "Ấn bản",
             ["BookCopies"] = "Bản sách vật lý", ["Categories"] = "Thể loại", ["Customers"] = "Khách hàng",
             ["CustomerHistory"] = "Lịch sử khách hàng", ["Membership"] = "Chính sách thành viên",
-            ["InventoryAdjustmentRequests"] = "Điều chỉnh tồn kho", ["ApprovalsOverview"] = "Tổng hợp phê duyệt",
+            ["InventoryAdjustmentRequests"] = "Điều chỉnh tồn kho", ["InventoryCounts"] = "Kiểm kê theo phạm vi", ["ApprovalsOverview"] = "Tổng hợp phê duyệt",
             ["BuybackApprovals"] = "Phê duyệt thu mua", ["DamagePenaltyApprovals"] = "Phê duyệt phạt hư hỏng",
             ["DisposalReversalApprovals"] = "Phê duyệt xuất hủy/đảo giao dịch", ["AuditLog"] = "Nhật ký kiểm toán",
             ["Settings"] = "Cấu hình hệ thống", ["Employee"] = "Vai trò nhân viên", ["Employees"] = "Quản lý nhân viên",

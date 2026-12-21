@@ -21,10 +21,8 @@ public class StockOutServiceTests
         return new AppDbContext(options);
     }
 
-    [Fact]
-    public async Task CreateAndConfirmStockOut_TransitionsCopyStatusToDisposedAndBlocksRentedCopies()
+    private static async Task<(Guid EmployeeId, Guid AvailableCopyId, Guid RentedCopyId)> SeedAsync(AppDbContext dbContext)
     {
-        await using var dbContext = CreateDbContext();
         var roleId = Guid.NewGuid();
         var employeeId = Guid.NewGuid();
         var titleId = Guid.NewGuid();
@@ -76,11 +74,20 @@ public class StockOutServiceTests
                 SellingPrice = 92000
             });
         await dbContext.SaveChangesAsync();
+        return (employeeId, availableCopyId, rentedCopyId);
+    }
+
+    [Fact]
+    public async Task CreateAndConfirmStockOut_PersistsInDedicatedTables_LocksCopies_AndTransitionsToDisposed()
+    {
+        await using var dbContext = CreateDbContext();
+        var (employeeId, availableCopyId, _) = await SeedAsync(dbContext);
 
         var auditService = new AuditLogService(dbContext);
         var service = new StockOutService(dbContext, auditService);
         var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
 
+        // Rented copy is blocked
         await Assert.ThrowsAsync<ConflictException>(() =>
             service.CreateStockOutAsync(
                 new CreateStockOutRequest(
@@ -91,6 +98,7 @@ public class StockOutServiceTests
                 isAdmin: true,
                 auditCtx));
 
+        // Create persists StockOut + StockOutLine + ApprovalRequest and locks copy (B7)
         var created = await service.CreateStockOutAsync(
             new CreateStockOutRequest(
                 "DISPOSAL_DAMAGED",
@@ -102,22 +110,51 @@ public class StockOutServiceTests
 
         Assert.Equal(ApprovalStatus.APPROVED, created.Status);
         Assert.Equal(42000L, created.TotalCost);
-        var origin = dbContext.AuditLogs.Single(log => log.EntityId == created.Id && log.Action == backend.src.Helpers.StockOutHelper.ActionCreated);
-        Assert.StartsWith("{", origin.AfterData);
-        var legacyId = Guid.NewGuid();
-        dbContext.AuditLogs.Add(new AuditLogModel
-        {
-            EntityId = legacyId, EntityType = origin.EntityType, Action = origin.Action,
-            AfterData = System.Text.Json.JsonSerializer.Serialize(origin.AfterData)
-        });
-        await dbContext.SaveChangesAsync();
-        Assert.Equal(created.TotalCost, (await service.GetStockOutByIdAsync(legacyId)).TotalCost);
+        Assert.Equal(1, await dbContext.StockOuts.CountAsync());
+        Assert.Equal(1, await dbContext.StockOutLines.CountAsync());
+        Assert.Equal(1, await dbContext.ApprovalRequests.CountAsync());
+        Assert.Equal(BookCopyStatus.INVENTORY_LOCKED, (await dbContext.BookCopies.FindAsync(availableCopyId))!.Status);
 
         var confirmed = await service.ConfirmStockOutAsync(created.Id, isAdmin: true, auditCtx);
         Assert.Equal(ApprovalStatus.COMPLETED, confirmed.Status);
+        Assert.Equal(BookCopyStatus.DISPOSED, (await dbContext.BookCopies.FindAsync(availableCopyId))!.Status);
+    }
 
-        var updatedCopy = await dbContext.BookCopies.FindAsync(availableCopyId);
-        Assert.NotNull(updatedCopy);
-        Assert.Equal(BookCopyStatus.DISPOSED, updatedCopy!.Status);
+    [Fact]
+    public async Task RejectStockOut_RequiresReason_UnlocksCopiesToPreviousStatus_AndSyncsApprovalRequest()
+    {
+        await using var dbContext = CreateDbContext();
+        var (employeeId, availableCopyId, _) = await SeedAsync(dbContext);
+
+        var service = new StockOutService(dbContext, new AuditLogService(dbContext));
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        var pending = await service.CreateStockOutAsync(
+            new CreateStockOutRequest(
+                "DISPOSAL_DAMAGED",
+                "Đề nghị xuất hủy từ kho",
+                null,
+                [new StockOutLineRequest("BC-000003")]),
+            isAdmin: false,
+            auditCtx);
+
+        Assert.Equal(ApprovalStatus.PENDING_APPROVAL, pending.Status);
+        Assert.Equal(BookCopyStatus.INVENTORY_LOCKED, (await dbContext.BookCopies.FindAsync(availableCopyId))!.Status);
+
+        // Non-admin cannot reject or confirm pending
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.RejectStockOutAsync(pending.Id, isAdmin: false, "Từ chối", auditCtx));
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.ConfirmStockOutAsync(pending.Id, isAdmin: false, auditCtx));
+
+        // Missing reason fails
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.RejectStockOutAsync(pending.Id, isAdmin: true, "", auditCtx));
+
+        // Admin rejects -> slip REJECTED, approval REJECTED, copy unlocked back to AVAILABLE
+        var rejected = await service.RejectStockOutAsync(pending.Id, isAdmin: true, "Sách vẫn còn bán thanh lý được", auditCtx);
+        Assert.Equal(ApprovalStatus.REJECTED, rejected.Status);
+        Assert.Equal(BookCopyStatus.AVAILABLE, (await dbContext.BookCopies.FindAsync(availableCopyId))!.Status);
+        Assert.Equal(ApprovalStatus.REJECTED, (await dbContext.ApprovalRequests.SingleAsync(a => a.SourceEntityId == pending.Id)).Status);
     }
 }

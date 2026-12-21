@@ -1,6 +1,4 @@
-using System.Text.Json;
 using backend.src.Data;
-using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
 using backend.src.Dto.StockOutDto;
 using backend.src.Exceptions;
@@ -10,37 +8,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.src.Helpers;
 
-public record StockOutStoredLinePayload(
-    Guid CopyId,
-    string CopyBarcode,
-    string TitleName,
-    string ConditionGrade,
-    string? ConditionNote,
-    long CostPrice,
-    string TargetStatus,
-    string? LineReason
-);
-
-public record StockOutStoredSlipPayload(
-    string RequestType,
-    string ReferenceCode,
-    string TitleName,
-    long Amount,
-    string StockOutType,
-    string StockOutTypeLabel,
-    string TargetStatus,
-    string Reason,
-    string? EvidenceFileName,
-    IReadOnlyList<StockOutStoredLinePayload> Lines
-);
-
 public static class StockOutHelper
 {
     public const string AuditEntityType = "DISPOSAL_REVERSAL_APPROVAL";
     public const string BookCopyAuditEntityType = "BookCopy";
+    public const string SourceEntityType = "StockOut";
     public const string ActionCreated = "STOCK_OUT_CREATED";
     public const string ActionApproved = "REVERSAL_APPROVED";
     public const string ActionRejected = "REVERSAL_REJECTED";
+    public const string ActionCancelled = "STOCK_OUT_CANCELLED";
     public const string ActionConfirmed = "STOCK_OUT_CONFIRMED";
     public const string ActionBookCopyStatusChange = "BOOK_COPY_STATUS_CHANGE";
 
@@ -110,43 +86,47 @@ public static class StockOutHelper
             normalizedBarcodes.Add(code);
         }
 
-        var copyRows = await (from c in dbContext.BookCopies
-                              where normalizedBarcodes.Contains(c.CopyBarcode)
-                              join e in dbContext.Editions.AsNoTracking() on c.EditionId equals e.Id
-                              join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
-                              select new
-                              {
-                                  Copy = c,
-                                  TitleName = t.Name,
-                                  t.VolumeLabel
-                              }).ToListAsync(cancellationToken);
+        var trackedCopies = await dbContext.BookCopies
+            .Where(c => normalizedBarcodes.Contains(c.CopyBarcode))
+            .ToListAsync(cancellationToken);
 
-        var rowByBarcode = copyRows.ToDictionary(x => x.Copy.CopyBarcode, StringComparer.OrdinalIgnoreCase);
+        var editionIds = trackedCopies.Select(c => c.EditionId).Distinct().ToList();
+        var titleByEditionId = editionIds.Count == 0
+            ? new Dictionary<Guid, (string Name, string? VolumeLabel)>()
+            : await (from e in dbContext.Editions.AsNoTracking()
+                     where editionIds.Contains(e.Id)
+                     join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
+                     select new { e.Id, t.Name, t.VolumeLabel })
+                .ToDictionaryAsync(x => x.Id, x => (x.Name, (string?)x.VolumeLabel), cancellationToken);
 
+        var copyByBarcode = trackedCopies.ToDictionary(c => c.CopyBarcode, StringComparer.OrdinalIgnoreCase);
         var result = new List<(BookCopyModel Copy, string TitleName, string? LineReason)>(lines.Count);
 
         foreach (var line in lines)
         {
             var code = BookCopyValidator.NormalizeBarcode(line.CopyBarcode)!;
-            if (!rowByBarcode.TryGetValue(code, out var row))
+            if (!copyByBarcode.TryGetValue(code, out var copy))
             {
                 throw new NotFoundException($"Không tìm thấy bản sách vật lý có CopyBarcode '{code}'.");
             }
 
-            if (BlockedSourceStatuses.Contains(row.Copy.Status))
+            if (BlockedSourceStatuses.Contains(copy.Status))
             {
                 throw new ConflictException(
-                    $"Không thể xuất kho bản sách '{row.Copy.CopyBarcode}' vì đang ở trạng thái {row.Copy.Status}.");
+                    $"Không thể xuất kho bản sách '{copy.CopyBarcode}' vì đang ở trạng thái {copy.Status}.");
             }
 
-            await BookCopyValidator.EnsureNoActiveReferenceAsync(dbContext, row.Copy.Id, cancellationToken);
+            await BookCopyValidator.EnsureNoActiveReferenceAsync(dbContext, copy.Id, cancellationToken);
 
-            var fullTitle = string.IsNullOrWhiteSpace(row.VolumeLabel)
-                ? row.TitleName
-                : $"{row.TitleName} - {row.VolumeLabel}";
+            var (titleName, volumeLabel) = titleByEditionId.TryGetValue(copy.EditionId, out var info)
+                ? info
+                : ("Bản sách", null);
+            var fullTitle = string.IsNullOrWhiteSpace(volumeLabel)
+                ? titleName
+                : $"{titleName} - {volumeLabel}";
 
             var lineReason = string.IsNullOrWhiteSpace(line.LineReason) ? null : line.LineReason.Trim();
-            result.Add((row.Copy, fullTitle, lineReason));
+            result.Add((copy, fullTitle, lineReason));
         }
 
         return result;
@@ -157,82 +137,42 @@ public static class StockOutHelper
         StockOutQuery query,
         CancellationToken cancellationToken = default)
     {
-        var rawLogs = await dbContext.AuditLogs.AsNoTracking()
-            .Where(a => a.EntityType == AuditEntityType)
-            .OrderByDescending(a => a.OccurredAt)
-            .ToListAsync(cancellationToken);
-
-        var stockOutGroups = rawLogs
-            .GroupBy(l => l.EntityId != Guid.Empty ? l.EntityId : l.Id)
-            .Where(g => g.Any(l => l.Action == ActionCreated || IsStockOutPayload(l.AfterData)))
-            .ToList();
-
-        var actorIds = rawLogs
-            .Where(a => a.ActorId.HasValue)
-            .Select(a => a.ActorId!.Value)
-            .Distinct()
-            .ToList();
-
-        var actors = actorIds.Count == 0
-            ? new Dictionary<Guid, string>()
-            : await dbContext.Employees.AsNoTracking()
-                .Where(e => actorIds.Contains(e.Id))
-                .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
-
-        var allCopyIds = new HashSet<Guid>();
-        var parsedGroupPayloads = new List<(Guid SlipId, List<AuditLogModel> Logs, StockOutStoredSlipPayload Payload)>();
-
-        foreach (var group in stockOutGroups)
-        {
-            var logs = group.OrderBy(l => l.OccurredAt).ToList();
-            var origin = logs.First();
-            var payload = TryParsePayload(origin.AfterData, origin.Reason);
-            if (payload is null) continue;
-
-            foreach (var line in payload.Lines)
-            {
-                if (line.CopyId != Guid.Empty)
-                {
-                    allCopyIds.Add(line.CopyId);
-                }
-            }
-
-            parsedGroupPayloads.Add((group.Key, logs, payload));
-        }
-
-        var currentCopyStatuses = allCopyIds.Count == 0
-            ? new Dictionary<Guid, BookCopyStatus>()
-            : await dbContext.BookCopies.AsNoTracking()
-                .Where(c => allCopyIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id, c => c.Status, cancellationToken);
-
-        var items = parsedGroupPayloads
-            .Select(g => BuildDetailFromLogs(g.SlipId, g.Logs, g.Payload, actors, currentCopyStatuses))
-            .OrderByDescending(x => x.CreatedAt)
-            .AsEnumerable();
+        var baseQuery = dbContext.StockOuts.AsNoTracking();
 
         if (query.Status.HasValue)
         {
-            items = items.Where(x => x.Status == query.Status.Value);
+            baseQuery = baseQuery.Where(s => s.Status == query.Status.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var q = query.Search.Trim().ToLowerInvariant();
-            items = items.Where(x =>
-                x.Code.ToLowerInvariant().Contains(q) ||
-                x.Reason.ToLowerInvariant().Contains(q) ||
-                x.Lines.Any(l => l.CopyBarcode.ToLowerInvariant().Contains(q) || l.TitleName.ToLowerInvariant().Contains(q)));
+            var q = query.Search.Trim().ToLower();
+            var matchingSlipIds = await dbContext.StockOutLines.AsNoTracking()
+                .Where(l => l.CopyBarcode.ToLower().Contains(q) || l.TitleName.ToLower().Contains(q))
+                .Select(l => l.StockOutId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            baseQuery = baseQuery.Where(s =>
+                s.Code.ToLower().Contains(q) ||
+                s.Reason.ToLower().Contains(q) ||
+                matchingSlipIds.Contains(s.Id));
         }
 
-        var materialized = items.ToList();
-        var totalCount = materialized.Count;
-        var paged = materialized
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
+        var slips = await baseQuery
+            .OrderByDescending(s => s.CreatedAt)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
-            .ToList();
+            .ToListAsync(cancellationToken);
 
-        return new PagedResult<StockOutDetailResponse>(paged, totalCount, query.Page, query.PageSize);
+        var items = new List<StockOutDetailResponse>(slips.Count);
+        foreach (var slip in slips)
+        {
+            items.Add(await BuildDetailAsync(dbContext, slip, cancellationToken));
+        }
+
+        return new PagedResult<StockOutDetailResponse>(items, totalCount, query.Page, query.PageSize);
     }
 
     public static async Task<StockOutDetailResponse> GetByIdAsync(
@@ -240,99 +180,66 @@ public static class StockOutHelper
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        var logs = await dbContext.AuditLogs.AsNoTracking()
-            .Where(a => a.EntityType == AuditEntityType && (a.EntityId == id || a.Id == id))
-            .OrderBy(a => a.OccurredAt)
+        var slip = await dbContext.StockOuts.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu xuất kho với ID '{id}'.");
+
+        return await BuildDetailAsync(dbContext, slip, cancellationToken);
+    }
+
+    public static async Task<StockOutDetailResponse> BuildDetailAsync(
+        AppDbContext dbContext,
+        StockOutModel slip,
+        CancellationToken cancellationToken = default)
+    {
+        var lines = await dbContext.StockOutLines.AsNoTracking()
+            .Where(l => l.StockOutId == slip.Id)
+            .OrderBy(l => l.CopyBarcode)
             .ToListAsync(cancellationToken);
 
-        if (logs.Count == 0)
-        {
-            throw new NotFoundException($"Không tìm thấy phiếu xuất kho với ID '{id}'.");
-        }
-
-        var origin = logs.First();
-        var payload = TryParsePayload(origin.AfterData, origin.Reason)
-            ?? throw new NotFoundException($"Không tìm thấy dữ liệu phiếu xuất kho với ID '{id}'.");
-
-        var actorIds = logs
-            .Where(a => a.ActorId.HasValue)
-            .Select(a => a.ActorId!.Value)
-            .Distinct()
-            .ToList();
-
-        var actors = actorIds.Count == 0
-            ? new Dictionary<Guid, string>()
-            : await dbContext.Employees.AsNoTracking()
-                .Where(e => actorIds.Contains(e.Id))
-                .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
-
-        var copyIds = payload.Lines.Where(l => l.CopyId != Guid.Empty).Select(l => l.CopyId).ToList();
+        var copyIds = lines.Select(l => l.CopyId).Distinct().ToList();
         var currentCopyStatuses = copyIds.Count == 0
             ? new Dictionary<Guid, BookCopyStatus>()
             : await dbContext.BookCopies.AsNoTracking()
                 .Where(c => copyIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, c => c.Status, cancellationToken);
 
-        var slipId = origin.EntityId != Guid.Empty ? origin.EntityId : origin.Id;
-        return BuildDetailFromLogs(slipId, logs, payload, actors, currentCopyStatuses);
-    }
+        var logs = await dbContext.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == AuditEntityType && a.EntityId == slip.Id)
+            .OrderBy(a => a.OccurredAt)
+            .ToListAsync(cancellationToken);
 
-    private static StockOutDetailResponse BuildDetailFromLogs(
-        Guid slipId,
-        IReadOnlyList<AuditLogModel> chronologicalLogs,
-        StockOutStoredSlipPayload payload,
-        IReadOnlyDictionary<Guid, string> actors,
-        IReadOnlyDictionary<Guid, BookCopyStatus> currentCopyStatuses)
-    {
-        var origin = chronologicalLogs[0];
-        var latest = chronologicalLogs[^1];
-
-        var status = ApprovalStatus.PENDING_APPROVAL;
-        if (chronologicalLogs.Any(l => l.Action == ActionConfirmed))
+        var actorIds = new HashSet<Guid> { slip.CreatedBy };
+        if (slip.ApprovedBy.HasValue) actorIds.Add(slip.ApprovedBy.Value);
+        if (slip.ConfirmedBy.HasValue) actorIds.Add(slip.ConfirmedBy.Value);
+        foreach (var log in logs)
         {
-            status = ApprovalStatus.COMPLETED;
-        }
-        else if (latest.Action.EndsWith("_APPROVED", StringComparison.Ordinal))
-        {
-            status = ApprovalStatus.APPROVED;
-        }
-        else if (latest.Action.EndsWith("_REJECTED", StringComparison.Ordinal))
-        {
-            status = ApprovalStatus.REJECTED;
+            if (log.ActorId.HasValue) actorIds.Add(log.ActorId.Value);
         }
 
-        var approvalLog = chronologicalLogs.LastOrDefault(l =>
-            l.Action.EndsWith("_APPROVED", StringComparison.Ordinal) ||
-            l.Action.EndsWith("_REJECTED", StringComparison.Ordinal) ||
-            l.Action == ActionConfirmed);
+        var actors = await dbContext.Employees.AsNoTracking()
+            .Where(e => actorIds.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
 
-        var creatorId = origin.ActorId ?? Guid.Empty;
-        var creatorName = actors.GetValueOrDefault(creatorId, "Nhân viên kho");
-
-        var approverId = approvalLog?.ActorId;
-        var approverName = approverId.HasValue
-            ? actors.GetValueOrDefault(approverId.Value, "Quản lý")
-            : null;
-
-        var lines = payload.Lines.Select(l =>
+        var lineResponses = lines.Select(l =>
         {
             var currentStatus = currentCopyStatuses.TryGetValue(l.CopyId, out var st)
                 ? st.ToString()
-                : l.TargetStatus;
+                : l.TargetStatus.ToString();
 
             return new StockOutLineResponse(
                 l.CopyId,
                 l.CopyBarcode,
                 l.TitleName,
-                l.ConditionGrade,
+                l.ConditionGrade.ToString(),
                 l.ConditionNote,
                 l.CostPrice,
                 currentStatus,
-                l.TargetStatus,
+                l.TargetStatus.ToString(),
                 l.LineReason);
         }).ToList();
 
-        var history = chronologicalLogs.Select(l =>
+        var history = logs.Select(l =>
         {
             var actorName = l.ActorId.HasValue
                 ? actors.GetValueOrDefault(l.ActorId.Value, "Nhân viên")
@@ -343,6 +250,7 @@ public static class StockOutHelper
                 ActionCreated => "Lập phiếu xuất & gửi phê duyệt",
                 ActionApproved => "Quản lý phê duyệt phiếu xuất",
                 ActionRejected => "Quản lý từ chối phiếu xuất",
+                ActionCancelled => "Hủy phiếu xuất kho",
                 ActionConfirmed => "Xác nhận xuất kho & cập nhật trạng thái sách",
                 _ => l.Action
             };
@@ -357,126 +265,22 @@ public static class StockOutHelper
         }).ToList();
 
         return new StockOutDetailResponse(
-            slipId,
-            payload.ReferenceCode,
-            payload.StockOutType,
-            payload.StockOutTypeLabel,
-            status,
-            payload.Reason,
-            payload.EvidenceFileName,
-            lines.Count,
-            payload.Amount,
-            creatorId,
-            creatorName,
-            origin.OccurredAt,
-            approverId,
-            approverName,
-            approvalLog?.OccurredAt,
-            lines,
+            slip.Id,
+            slip.Code,
+            slip.StockOutType,
+            slip.StockOutTypeLabel,
+            slip.Status,
+            slip.Reason,
+            slip.EvidenceFileName,
+            lineResponses.Count,
+            slip.TotalCost,
+            slip.CreatedBy,
+            actors.GetValueOrDefault(slip.CreatedBy, "Nhân viên kho"),
+            slip.CreatedAt,
+            slip.ApprovedBy,
+            slip.ApprovedBy.HasValue ? actors.GetValueOrDefault(slip.ApprovedBy.Value, "Quản lý") : null,
+            slip.ApprovedAt,
+            lineResponses,
             history);
-    }
-
-    private static bool IsStockOutPayload(string? afterData)
-    {
-        if (string.IsNullOrWhiteSpace(afterData)) return false;
-        return afterData.Contains("\"StockOutType\"", StringComparison.Ordinal) ||
-               afterData.Contains("XUẤT_HỦY", StringComparison.OrdinalIgnoreCase) ||
-               afterData.Contains("DISPOSAL", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static StockOutStoredSlipPayload? TryParsePayload(string? afterData, string? fallbackReason)
-    {
-        if (string.IsNullOrWhiteSpace(afterData)) return null;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(afterData);
-            var root = doc.RootElement;
-            // Older stock-out entries stored the payload as a JSON string.
-            if (root.ValueKind == JsonValueKind.String)
-                root = JsonSerializer.Deserialize<JsonElement>(root.GetString()!);
-
-            var refCode = root.TryGetProperty("ReferenceCode", out var rc)
-                ? rc.GetString() ?? "OUT-000001"
-                : "OUT-000001";
-            var stockOutType = root.TryGetProperty("StockOutType", out var st)
-                ? st.GetString() ?? "DISPOSAL_DAMAGED"
-                : "DISPOSAL_DAMAGED";
-            var (normalizedType, typeLabel, targetStatus) = ResolveStockOutType(stockOutType);
-
-            var amount = root.TryGetProperty("Amount", out var am) && am.TryGetInt64(out var parsedAmt)
-                ? parsedAmt
-                : 0L;
-            var reason = root.TryGetProperty("Reason", out var rs)
-                ? rs.GetString() ?? fallbackReason ?? string.Empty
-                : fallbackReason ?? string.Empty;
-            var evidence = root.TryGetProperty("EvidenceFileName", out var ev)
-                ? ev.GetString()
-                : null;
-            var titleName = root.TryGetProperty("TitleName", out var tn)
-                ? tn.GetString() ?? typeLabel
-                : typeLabel;
-            var reqType = root.TryGetProperty("RequestType", out var rt)
-                ? rt.GetString() ?? "XUẤT_HỦY_SÁCH"
-                : "XUẤT_HỦY_SÁCH";
-
-            var lines = new List<StockOutStoredLinePayload>();
-            if (root.TryGetProperty("Lines", out var linesElem) && linesElem.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in linesElem.EnumerateArray())
-                {
-                    var copyId = item.TryGetProperty("CopyId", out var cid) && Guid.TryParse(cid.GetString(), out var g)
-                        ? g
-                        : Guid.Empty;
-                    var barcode = item.TryGetProperty("CopyBarcode", out var bc)
-                        ? bc.GetString() ?? string.Empty
-                        : string.Empty;
-                    var lineTitle = item.TryGetProperty("TitleName", out var lt)
-                        ? lt.GetString() ?? "Bản sách"
-                        : "Bản sách";
-                    var grade = item.TryGetProperty("ConditionGrade", out var cg)
-                        ? cg.GetString() ?? "A"
-                        : "A";
-                    var note = item.TryGetProperty("ConditionNote", out var cn)
-                        ? cn.GetString()
-                        : null;
-                    var cost = item.TryGetProperty("CostPrice", out var cp) && cp.TryGetInt64(out var parsedCost)
-                        ? parsedCost
-                        : 0L;
-                    var lineTarget = item.TryGetProperty("TargetStatus", out var ts)
-                        ? ts.GetString() ?? targetStatus.ToString()
-                        : targetStatus.ToString();
-                    var lineReason = item.TryGetProperty("LineReason", out var lr)
-                        ? lr.GetString()
-                        : null;
-
-                    lines.Add(new StockOutStoredLinePayload(
-                        copyId,
-                        barcode,
-                        lineTitle,
-                        grade,
-                        note,
-                        cost,
-                        lineTarget,
-                        lineReason));
-                }
-            }
-
-            return new StockOutStoredSlipPayload(
-                reqType,
-                refCode,
-                titleName,
-                amount,
-                normalizedType,
-                typeLabel,
-                targetStatus.ToString(),
-                reason,
-                evidence,
-                lines);
-        }
-        catch
-        {
-            return null;
-        }
     }
 }

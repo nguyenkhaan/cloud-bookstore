@@ -25,6 +25,10 @@ public record CreateStockOutRequest(
     IReadOnlyList<StockOutLineRequest>? Lines = null
 );
 
+public record DecideStockOutRequest(
+    string? Reason = null
+);
+
 public record StockOutLineResponse(
     Guid CopyId,
     string CopyBarcode,

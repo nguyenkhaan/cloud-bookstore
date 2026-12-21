@@ -62,6 +62,67 @@ public class StockOutController(StockOutService stockOutService) : ControllerBas
         return CreatedAtAction(nameof(GetStockOutById), new { id = result.Id }, result);
     }
 
+    [HttpPost("{id:guid}/approve")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StockOutDetailResponse>> ApproveStockOut(
+        [FromRoute] Guid id,
+        [FromBody] DecideStockOutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var result = await stockOutService.ApproveStockOutAsync(
+            id,
+            User.IsInRole(nameof(RoleName.ADMIN)),
+            request?.Reason,
+            BuildAuditContext(),
+            cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/reject")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StockOutDetailResponse>> RejectStockOut(
+        [FromRoute] Guid id,
+        [FromBody] DecideStockOutRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await stockOutService.RejectStockOutAsync(
+            id,
+            User.IsInRole(nameof(RoleName.ADMIN)),
+            request.Reason,
+            BuildAuditContext(),
+            cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/cancel")]
+    [Permission(WriteRoles)]
+    [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<StockOutDetailResponse>> CancelStockOut(
+        [FromRoute] Guid id,
+        [FromBody] DecideStockOutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var result = await stockOutService.CancelStockOutAsync(
+            id,
+            User.IsInRole(nameof(RoleName.ADMIN)),
+            request?.Reason,
+            BuildAuditContext(),
+            cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost("{id:guid}/confirm")]
     [Permission(WriteRoles)]
     [ProducesResponseType<StockOutDetailResponse>(StatusCodes.Status200OK)]

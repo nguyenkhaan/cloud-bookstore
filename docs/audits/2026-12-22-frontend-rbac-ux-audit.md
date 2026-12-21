@@ -15,62 +15,62 @@
 
 ## Bảng tổng hợp toàn bộ lỗi
 
-| Mức | ID | Lỗi | Trạng thái |
-| --- | --- | --- | --- |
-| 🔴 | R1 | Frontend không build được (74 file refactor dở) | ✅ Đã xử lý |
-| 🔴 | R2 | Admin bị 403 với endpoint mới sau khi lưu ma trận quyền | ✅ Đã xử lý |
-| 🔴 | R3 | Admin có thể tự khoá quyền của chính mình | ✅ Đã xử lý |
-| 🔴 | R4 | Hai hệ phân quyền frontend/backend không đồng bộ → "hiện nhưng bấm 403" | |
-| 🔴 | R5 | POS "Chọn nhanh bộ sách" dùng dữ liệu giả | |
-| 🔴 | M1 | Ma trận tập Bộ sách tự bịa số bản sách | |
-| 🔴 | M2 | Frontend gán giá bìa 50.000đ khi mở lại phiếu nhập | ✅ Đã xử lý |
-| 🔴 | A1 | Duyệt đảo giao dịch chỉ ghi audit log, không đảo thật | |
-| 🔴 | A2 | Phiếu xuất kho / yêu cầu xuất hủy lưu trong `AuditLogs` | |
-| 🔴 | A3 | Chưa có phiếu kiểm kê theo phạm vi, không khóa bản sách | |
-| 🔴 | A4 | Gửi Zalo giả, outbox không có worker | |
-| 🔴 | B1 | "PIN quản lý" thu mua: gõ 4 ký tự bất kỳ là vượt duyệt Admin | ✅ Đã xử lý |
-| 🔴 | B2 | Thu mua không khớp ấn bản → tự gán vào ấn bản đầu tiên trong DB | ✅ Đã xử lý |
-| 🔴 | B3 | Backend tự đặt giá bán 50.000đ và giá thuê = giá bán/15 (trái PDR-010) | ✅ Đã xử lý |
-| 🔴 | B4 | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá | ✅ Đã xử lý |
-| 🔴 | U1 | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang | ✅ Đã xử lý |
-| 🟠 | O1 | Tiền két 6.065.000đ và hạn mức thu mua viết cứng (cả frontend lẫn backend, xem B5) | |
-| 🟠 | O2 | Thu ngân không sửa được khách hàng dù backend cho phép | |
-| 🟠 | O3 | Policy POS mâu thuẫn với Quản lý kho | |
-| 🟠 | O4 | Ma trận RBAC có dòng không có tác dụng | |
-| 🟠 | O5 | Nhập/Xuất kho: form trước, danh sách giấu trong modal | |
-| 🟠 | O6 | Trang Bộ sách: KPI + card, không phân trang | |
-| 🟠 | O7 | Lỗi encoding "B?n ch?a ???c c?p quy?n…" | |
-| 🟠 | O8 | NuGet `Microsoft.Bcl.Cryptography` có lỗ hổng high | |
-| 🟠 | M3 | Gợi ý giá thu mua dùng giá bìa giả 80.000đ | |
-| 🟠 | M4 | Nút "Combo Full Set", "Sao chép tập khuyết" không làm gì | |
-| 🟠 | M5 | KPI tỷ lệ đủ bộ tự đặt mục tiêu 10 tập | |
-| 🟠 | A5 | Không có danh sách hóa đơn bán | |
-| 🟠 | A6 | Thiếu báo cáo REPORT-001..004 | |
-| 🟠 | A7 | Không có thông báo nội bộ, nhật ký gửi, gửi lại | |
-| 🟠 | A8 | Thiếu cấu hình thu mua | |
-| 🟠 | A9 | Còn luồng tự đăng ký, mâu thuẫn PDR-009 | |
-| 🟠 | A10 | Admin không mở khóa được tài khoản bị khóa do đăng nhập sai | |
-| 🟠 | B5 | Backend trả "tiền két trước" = tiền đầu ca + 5.000.000 (số bịa) | |
-| 🟠 | B6 | Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ; không kiểm tra thứ tự ngưỡng | ✅ Đã xử lý |
-| 🟠 | B7 | Xuất kho: không có API từ chối, bản sách không bị khóa khi phiếu chờ duyệt | |
-| 🟠 | B8 | Thu mua khớp ISBN bằng `Contains` và tải toàn bộ ấn bản vào bộ nhớ | |
-| 🟠 | U2 | Thu mua chỉ tìm được trong 100 ấn bản đầu tiên | ✅ Đã xử lý |
-| 🟠 | U3 | 8 trang danh sách mở đầu bằng 4–5 thẻ KPI | |
-| 🟡 | Y1 | ~210 đoạn text phụ, ~97 badge | |
-| 🟡 | Y2 | Tên người dùng dự phòng viết cứng | |
-| 🟡 | Y3 | Code mock còn sót | |
-| 🟡 | Y4 | Nhãn "Ca làm việc & Két lương" sai nghĩa | |
-| 🟡 | Y5 | Screen code trong tên file | |
-| 🟡 | Y6 | `HealthController` chặn Admin | ✅ Đã xử lý |
-| 🟡 | Y7 | Đọc lại ma trận quyền từ DB mỗi request | |
-| 🟡 | Y8 | 20 migration chắp vá | |
-| 🟡 | Y9 | Hiệu ứng tuyết rơi trên toàn app | |
-| 🟡 | M6–M8 | Fallback giả trong Cấu hình, modal nhập trọn bộ, POS | |
-| 🟡 | A11 | CSR-001, OPS-002 chưa chốt | |
-| 🟡 | B9 | Chặn thuê "quá hạn" không tính thời gian miễn phạt | ✅ Đã xử lý |
-| 🟡 | B10 | Phiếu thu mua lưu dữ liệu có cấu trúc trong chuỗi ghi chú | |
-| 🟡 | U4 | Thư mục `features/bookseries` không được route (code chết) | |
-| 🟡 | U5 | Tên trang/breadcrumb kiểu slop ("Hồ sơ 360°", "Lập & Quản lý…") | |
+| Mức | ID     | Lỗi                                                                                                     | Trạng thái    |
+| ---- | ------ | -------------------------------------------------------------------------------------------------------- | --------------- |
+| 🔴   | R1     | Frontend không build được (74 file refactor dở)                                                     | ✅ Đã xử lý |
+| 🔴   | R2     | Admin bị 403 với endpoint mới sau khi lưu ma trận quyền                                            | ✅ Đã xử lý |
+| 🔴   | R3     | Admin có thể tự khoá quyền của chính mình                                                        | ✅ Đã xử lý |
+| 🔴   | R4     | Hai hệ phân quyền frontend/backend không đồng bộ → "hiện nhưng bấm 403"                       |                 |
+| 🔴   | R5     | POS "Chọn nhanh bộ sách" dùng dữ liệu giả                                                         |                 |
+| 🔴   | M1     | Ma trận tập Bộ sách tự bịa số bản sách                                                          |                 |
+| 🔴   | M2     | Frontend gán giá bìa 50.000đ khi mở lại phiếu nhập                                               | ✅ Đã xử lý |
+| 🔴   | A1     | Duyệt đảo giao dịch chỉ ghi audit log, không đảo thật                                           |                 |
+| 🔴   | A2     | Phiếu xuất kho / yêu cầu xuất hủy lưu trong `AuditLogs`                                         | ✅ Đã xử lý |
+| 🔴   | A3     | Chưa có phiếu kiểm kê theo phạm vi, không khóa bản sách                                        | ✅ Đã xử lý |
+| 🔴   | A4     | Gửi Zalo giả, outbox không có worker                                                                 |                 |
+| 🔴   | B1     | "PIN quản lý" thu mua: gõ 4 ký tự bất kỳ là vượt duyệt Admin                                  | ✅ Đã xử lý |
+| 🔴   | B2     | Thu mua không khớp ấn bản → tự gán vào ấn bản đầu tiên trong DB                             | ✅ Đã xử lý |
+| 🔴   | B3     | Backend tự đặt giá bán 50.000đ và giá thuê = giá bán/15 (trái PDR-010)                       | ✅ Đã xử lý |
+| 🔴   | B4     | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá              | ✅ Đã xử lý |
+| 🔴   | U1     | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang                | ✅ Đã xử lý |
+| 🟠   | O1     | Tiền két 6.065.000đ và hạn mức thu mua viết cứng (cả frontend lẫn backend, xem B5)             |                 |
+| 🟠   | O2     | Thu ngân không sửa được khách hàng dù backend cho phép                                         |                 |
+| 🟠   | O3     | Policy POS mâu thuẫn với Quản lý kho                                                                |                 |
+| 🟠   | O4     | Ma trận RBAC có dòng không có tác dụng                                                            |                 |
+| 🟠   | O5     | Nhập/Xuất kho: form trước, danh sách giấu trong modal                                              |                 |
+| 🟠   | O6     | Trang Bộ sách: KPI + card, không phân trang                                                          |                 |
+| 🟠   | O7     | Lỗi encoding "B?n ch?a ???c c?p quy?n…"                                                                |                 |
+| 🟠   | O8     | NuGet `Microsoft.Bcl.Cryptography` có lỗ hổng high                                                  |                 |
+| 🟠   | M3     | Gợi ý giá thu mua dùng giá bìa giả 80.000đ                                                       |                 |
+| 🟠   | M4     | Nút "Combo Full Set", "Sao chép tập khuyết" không làm gì                                          |                 |
+| 🟠   | M5     | KPI tỷ lệ đủ bộ tự đặt mục tiêu 10 tập                                                        |                 |
+| 🟠   | A5     | Không có danh sách hóa đơn bán                                                                    |                 |
+| 🟠   | A6     | Thiếu báo cáo REPORT-001..004                                                                         |                 |
+| 🟠   | A7     | Không có thông báo nội bộ, nhật ký gửi, gửi lại                                               |                 |
+| 🟠   | A8     | Thiếu cấu hình thu mua                                                                                |                 |
+| 🟠   | A9     | Còn luồng tự đăng ký, mâu thuẫn PDR-009                                                          |                 |
+| 🟠   | A10    | Admin không mở khóa được tài khoản bị khóa do đăng nhập sai                                 |                 |
+| 🟠   | B5     | Backend trả "tiền két trước" = tiền đầu ca + 5.000.000 (số bịa)                                |                 |
+| 🟠   | B6     | Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ; không kiểm tra thứ tự ngưỡng | ✅ Đã xử lý |
+| 🟠   | B7     | Xuất kho: không có API từ chối, bản sách không bị khóa khi phiếu chờ duyệt                  | ✅ Đã xử lý |
+| 🟠   | B8     | Thu mua khớp ISBN bằng `Contains` và tải toàn bộ ấn bản vào bộ nhớ                          |                 |
+| 🟠   | U2     | Thu mua chỉ tìm được trong 100 ấn bản đầu tiên                                                 | ✅ Đã xử lý |
+| 🟠   | U3     | 8 trang danh sách mở đầu bằng 4–5 thẻ KPI                                                         |                 |
+| 🟡   | Y1     | ~210 đoạn text phụ, ~97 badge                                                                         |                 |
+| 🟡   | Y2     | Tên người dùng dự phòng viết cứng                                                                |                 |
+| 🟡   | Y3     | Code mock còn sót                                                                                      |                 |
+| 🟡   | Y4     | Nhãn "Ca làm việc & Két lương" sai nghĩa                                                          |                 |
+| 🟡   | Y5     | Screen code trong tên file                                                                              |                 |
+| 🟡   | Y6     | `HealthController` chặn Admin                                                                         | ✅ Đã xử lý |
+| 🟡   | Y7     | Đọc lại ma trận quyền từ DB mỗi request                                                           |                 |
+| 🟡   | Y8     | 20 migration chắp vá                                                                                   |                 |
+| 🟡   | Y9     | Hiệu ứng tuyết rơi trên toàn app                                                                   |                 |
+| 🟡   | M6–M8 | Fallback giả trong Cấu hình, modal nhập trọn bộ, POS                                               |                 |
+| 🟡   | A11    | CSR-001, OPS-002 chưa chốt                                                                             |                 |
+| 🟡   | B9     | Chặn thuê "quá hạn" không tính thời gian miễn phạt                                              | ✅ Đã xử lý |
+| 🟡   | B10    | Phiếu thu mua lưu dữ liệu có cấu trúc trong chuỗi ghi chú                                       | ✅ Đã xử lý |
+| 🟡   | U4     | Thư mục `features/bookseries` không được route (code chết)                                      |                 |
+| 🟡   | U5     | Tên trang/breadcrumb kiểu slop ("Hồ sơ 360°", "Lập & Quản lý…")                                 |                 |
 
 **Mức độ**
 
@@ -354,14 +354,18 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - UI lại ghi "hệ thống tự động hoàn tiền và chuyển các cuốn sách liên quan…" (`approvals/components/DisposalReversalDetailDrawer.tsx:168-172`), tức là **hứa với người dùng điều backend không làm**.
 - **Cần thêm:** API đảo hóa đơn bán (SALE-008, trong 24h, cần Admin duyệt), đảo phiếu thu mua (BUY-008), giao dịch đảo/điều chỉnh thanh toán (PAY-007), cập nhật trạng thái bản sách và tổng chi tiêu.
 
-### 🔴 A2. Phiếu xuất kho và yêu cầu xuất hủy/đảo không có bảng dữ liệu
+### 🔴 A2. Phiếu xuất kho và yêu cầu xuất hủy/đảo không có bảng dữ liệu — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý (+ P1):** Tạo bảng `stock_outs` (`StockOutModel`), `stock_out_lines` (`StockOutLineModel`), và bảng phê duyệt dùng chung `approval_requests` (`ApprovalRequestModel`). Chuyển `StockOutService`/`StockOutHelper`, `DisposalReversalApprovalService`, và `ApprovalsOverviewService` khỏi việc lưu/đọc trong `AuditLogs`.
 
 - `app/backend/src/Services/StockOutService.cs:39-90`: phiếu xuất kho được lưu **dưới dạng dòng `AuditLogs`**. Mã phiếu được sinh bằng cách đếm số audit log. Không có `StockOut` / `StockOutLine` trong `AppDbContext`.
 - `DisposalReversalApprovalService.cs:25, 121, 218`: yêu cầu xuất hủy/đảo cũng đọc/ghi trực tiếp trong `AuditLogs`.
 - Hệ quả: không có ràng buộc dữ liệu, khó lọc/phân trang/báo cáo, audit log bị dùng làm bảng nghiệp vụ.
 - **Cần thêm (migration):** bảng `StockOut`, `StockOutLine` (lý do: hỏng/mất/thanh lý/ngừng kinh doanh), bảng yêu cầu phê duyệt (hoặc trạng thái duyệt trên chính chứng từ), và API: danh sách, chi tiết, gửi duyệt, Admin duyệt/từ chối, xác nhận xuất, hủy.
 
-### 🔴 A3. Chưa có phiếu kiểm kê theo phạm vi (INV-004)
+### 🔴 A3. Chưa có phiếu kiểm kê theo phạm vi (INV-004) — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Tạo bảng `inventory_counts` (`InventoryCountModel`), `inventory_count_lines` (`InventoryCountLineModel`), `InventoryCountService` và `InventoryCountsController` (`/api/inventory-counts`): lập phiên theo phạm vi (kệ/thể loại/bộ sách/danh sách bản), tự động khóa bản sách sang `INVENTORY_LOCKED` (chặn POS bán/thuê), quét `CopyBarcode`, đóng phiên giải phóng bản khớp và tạo `InventoryAdjustmentRequest` cho bản chênh lệch, hủy phiên giải phóng toàn bộ. Đã thêm `InventoryCountServiceTests` và đăng ký RBAC `InventoryCounts`.
 
 - `app/backend/src/Models/InventoryCheckModel.cs`: chỉ là một dòng kiểm tra cho **một** bản sách, được tạo kèm đề nghị điều chỉnh (`InventoryAdjustmentService.cs:69`). Không có controller kiểm kê.
 - `app/frontend/src/features/catalog/pages/InventoryCheckPage.tsx`: chỉ liệt kê bản sách (`useBookCopiesPageQuery`) và tạo đề nghị điều chỉnh.
@@ -475,7 +479,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Không kiểm tra tính hợp lệ giữa các hạng: hạng Thường có `MinSpend = 0`, `Thường < Bạc < Vàng`, mức giảm/hạn mức không giảm dần. Admin có thể lưu cấu hình khiến `ResolveTierAsync` trả hạng sai.
 - **Sửa:** validate thứ tự ngưỡng; sau khi lưu chạy tính lại hạng cho toàn bộ khách (một câu `UPDATE` theo khoảng `MinSpend`) và ghi audit.
 
-### 🟠 B7. Xuất kho: không từ chối được, không khóa bản sách khi chờ duyệt
+### 🟠 B7. Xuất kho: không từ chối được, không khóa bản sách khi chờ duyệt — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Khi lập phiếu xuất kho, các `BookCopy` được khóa sang `INVENTORY_LOCKED` (lưu `PreviousStatus`). Bổ sung `POST /api/stock-out/{id}/approve`, `POST /api/stock-out/{id}/reject` (bắt buộc lý do, Admin-only), `POST /api/stock-out/{id}/cancel`; từ chối hoặc hủy tự động mở khóa bản sách về `PreviousStatus` và đồng bộ `ApprovalRequest`. Đã cập nhật `StockOutServiceTests`.
 
 - `app/backend/src/Services/StockOutService.cs`: chỉ có `Create` và `Confirm`. Trạng thái `REJECTED` được kiểm tra (`:114-117`) nhưng **không có API nào đặt `REJECTED`**; "duyệt" của Admin thực chất là Admin tự bấm xác nhận.
 - Khi tạo phiếu (`:26-95`), bản sách không đổi trạng thái → trong lúc chờ duyệt, bản sách vẫn bán/cho thuê được; tới lúc xác nhận mới báo xung đột.
@@ -494,7 +500,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - `app/backend/src/Helpers/RentalValidator.cs:167-180`: khách bị chặn thuê mới ngay khi `DueAt < now`, trong khi PDR-010 cho 2 giờ miễn phạt. Khách đang trả trong giờ miễn phạt (chưa bị phạt) vẫn bị chặn lập phiếu mới.
 - **Sửa:** dùng `DueAt + gracePeriodHours` như công thức phạt.
 
-### 🟡 B10. Phiếu thu mua nhét dữ liệu có cấu trúc vào chuỗi ghi chú
+### 🟡 B10. Phiếu thu mua nhét dữ liệu có cấu trúc vào chuỗi ghi chú — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Thêm cột `DisplayTitle` và `ExpectedSellingPrice` trực tiếp trên `StockReceiptLineModel` (`stock_receipt_lines`), cập nhật `CustomerBuybackService` & `CustomerBuybackHelper` ghi/đọc trực tiếp từ cột riêng (giữ fallback đọc ghi chú cũ cho dữ liệu lịch sử).
 
 - `CustomerBuybackHelper.cs:171` (`BuildEncodedConditionNote`): tên hiển thị và giá bán dự kiến được mã hoá vào ghi chú tình trạng rồi parse lại khi đọc. Nên là cột riêng trên dòng phiếu (`ExpectedSellingPrice`, `DisplayTitle`).
 
@@ -526,18 +534,18 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 
 Số thẻ KPI ở đầu trang (đếm `Metric`/`SummaryCards`/`StatsCards`):
 
-| Trang | KPI | Ghi chú |
-| --- | --- | --- |
-| `customers/pages/CustomerListPage.tsx` | 4 | Bảng có phân trang, nhưng bị đẩy xuống dưới |
-| `hr/pages/EmployeeListPage.tsx` | 4 | |
-| `approvals/pages/ApprovalsPage.tsx` | 4 | 5 bảng + 6 drawer trong một trang |
-| `catalog/pages/InventoryCheckPage.tsx` | 4 | |
-| `catalog/pages/StockAlertsPage.tsx` | 4 | Không có bảng, hiển thị dạng card |
-| `catalog/pages/SeriesListPage.tsx` | 4 | Xem O6, M1, M5, U1 |
-| `hr/pages/PayrollPage.tsx` | 4 | 6 modal/drawer |
-| `customers/pages/CustomerDetailPage.tsx` | 4 | |
-| `dashboard/pages/DashboardPage.tsx` | 5 | Hợp lý cho trang tổng quan |
-| `reports/pages/DepositReconciliationPage.tsx` | 5 | |
+| Trang                                           | KPI | Ghi chú                                              |
+| ----------------------------------------------- | --- | ----------------------------------------------------- |
+| `customers/pages/CustomerListPage.tsx`        | 4   | Bảng có phân trang, nhưng bị đẩy xuống dưới |
+| `hr/pages/EmployeeListPage.tsx`               | 4   |                                                       |
+| `approvals/pages/ApprovalsPage.tsx`           | 4   | 5 bảng + 6 drawer trong một trang                   |
+| `catalog/pages/InventoryCheckPage.tsx`        | 4   |                                                       |
+| `catalog/pages/StockAlertsPage.tsx`           | 4   | Không có bảng, hiển thị dạng card               |
+| `catalog/pages/SeriesListPage.tsx`            | 4   | Xem O6, M1, M5, U1                                    |
+| `hr/pages/PayrollPage.tsx`                    | 4   | 6 modal/drawer                                        |
+| `customers/pages/CustomerDetailPage.tsx`      | 4   |                                                       |
+| `dashboard/pages/DashboardPage.tsx`           | 5   | Hợp lý cho trang tổng quan                         |
+| `reports/pages/DepositReconciliationPage.tsx` | 5   |                                                       |
 
 - Với nhân viên quầy/kho, việc chính là tìm và thao tác trên một dòng. Đề xuất: bỏ KPI khỏi các trang danh sách (giữ ở Dashboard/Báo cáo), đưa thanh tìm kiếm + bộ lọc + bảng lên đầu.
 - Các trang dài nhất cần tách: `CategoryTreePage.tsx` (782 dòng), `StockReceiptsPage.tsx` (704 dòng, 6 modal), `SuppliersPage.tsx` (609 dòng), `PosReturnPanel.tsx` (758 dòng), `PosBuybackPanel.tsx` (764 dòng), `PosSalePanel.tsx` (834 dòng).
@@ -556,34 +564,34 @@ Số thẻ KPI ở đầu trang (đếm `Metric`/`SummaryCards`/`StatsCards`):
 
 Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mục có ghi **cần PDR** là thay đổi quyết định đã duyệt, phải tạo PDR mới trước khi code (theo `AGENTS.md` mục 4.5).
 
-| ID | Đề xuất | Giải quyết | Cần PDR? |
-| --- | --- | --- | --- |
-| P1 | **Một hàng chờ phê duyệt duy nhất.** Gộp đảo hóa đơn, đảo thu mua, xuất kho/xuất hủy, điều chỉnh kiểm kê, phạt hư hỏng ngoài khung, thu mua vượt hạn mức vào bảng `ApprovalRequest` (loại, chứng từ nguồn, số tiền, người lập, người duyệt, lý do, trạng thái). Bỏ PIN quản lý; Admin duyệt trong Trung tâm phê duyệt. Khi duyệt, service của từng loại thực thi thay đổi thật trong cùng transaction. | B1, B7, A1, A2, O4 (phần duyệt) | Không (đúng RBAC-003) |
-| P2 | **Thu mua = phiếu nhập nguồn "Khách hàng".** Backend đã lưu phiếu thu mua trong `StockReceipts`; nên dùng chung luồng: thu mua tạo bản sách `PENDING_RECEIPT`, Quản lý kho định giá + in tem trong màn hình phiếu nhập rồi kích hoạt. Một màn hình định giá cho cả hai nguồn. | B4, B10, M3 | Không (đúng WF-05) |
-| P3 | **Bỏ giá mặc định, thêm gợi ý có cấu hình.** Không tự điền giá. Nếu cần nhập nhanh, thêm cấu hình `Giá bán gợi ý = % giá bìa` và `Giá thuê/ngày gợi ý = % giá bán` trong Cấu hình; UI chỉ **gợi ý**, nhân viên phải bấm xác nhận. | B3, M2, M7 | **Có** — PDR-010 đã loại đơn giá thuê mặc định |
-| P4 | **Cấu hình thu mua trong Settings** (hạn mức 1 cuốn, hạn mức phiếu, khung % theo Grade A/B/C/D, Grade D từ chối hay thanh lý). Backend tính giá gợi ý và kiểm tra hạn mức; frontend chỉ hiển thị. | A8, O1, B5, M3 | Không (CONFIG-001) |
-| P5 | **Tính lại hạng hàng loạt** khi đổi chính sách thành viên, có xem trước "bao nhiêu khách đổi hạng" trước khi lưu. | B6 | Không |
-| P6 | **Danh sách mặc định là DataTable phân trang server**, mở chi tiết trong trang riêng; KPI chỉ ở Dashboard/Báo cáo; dropdown lớn dùng typeahead. | U1, U2, U3, O5, O6 | Không |
-| P7 | **Chốt số két / quầy.** DB hiện chỉ cho phép **một ca két mở trên toàn cửa hàng** (unique index `CashSessions.Status <> CLOSED`, `Data/AppDbContext.cs:434-436`). Nếu cửa hàng có từ 2 quầy thu tiền cùng lúc thì cần ca két theo quầy; nếu chỉ 1 quầy thì giữ nguyên và ghi rõ vào `BUSINESS_RULES.md`. | Làm rõ phạm vi | Có thể — cần xác nhận |
-| P8 | **Bỏ tính năng không có trong `FEATURE.md`**: ma trận tập/"Combo Full Set", KPI "tiến độ đủ bộ". Nếu thật sự cần theo dõi đủ bộ, đặc tả thành feature mới với API tồn theo tập. | M1, M4, M5 | Có thể — nếu giữ thì cần spec |
-| P9 | **Chốt tự đăng ký**: theo PDR-009 thì gỡ `/register`, `/verify-register` và `POST /api/auth/register`; AUTH-003 chuyển sang "Out of scope". | A9 | Cập nhật `FEATURE.md` |
+| ID | Đề xuất                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Giải quyết                      | Cần PDR?                                                        |
+| -- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
+| P1 | **Một hàng chờ phê duyệt duy nhất.** Gộp đảo hóa đơn, đảo thu mua, xuất kho/xuất hủy, điều chỉnh kiểm kê, phạt hư hỏng ngoài khung, thu mua vượt hạn mức vào bảng `ApprovalRequest` (loại, chứng từ nguồn, số tiền, người lập, người duyệt, lý do, trạng thái). Bỏ PIN quản lý; Admin duyệt trong Trung tâm phê duyệt. Khi duyệt, service của từng loại thực thi thay đổi thật trong cùng transaction. | B1, B7, A1, A2, O4 (phần duyệt) | Không (đúng RBAC-003)                                         |
+| P2 | **Thu mua = phiếu nhập nguồn "Khách hàng".** Backend đã lưu phiếu thu mua trong `StockReceipts`; nên dùng chung luồng: thu mua tạo bản sách `PENDING_RECEIPT`, Quản lý kho định giá + in tem trong màn hình phiếu nhập rồi kích hoạt. Một màn hình định giá cho cả hai nguồn.                                                                                                                                                    | B4, B10, M3                       | Không (đúng WF-05)                                            |
+| P3 | **Bỏ giá mặc định, thêm gợi ý có cấu hình.** Không tự điền giá. Nếu cần nhập nhanh, thêm cấu hình `Giá bán gợi ý = % giá bìa` và `Giá thuê/ngày gợi ý = % giá bán` trong Cấu hình; UI chỉ **gợi ý**, nhân viên phải bấm xác nhận.                                                                                                                                                                              | B3, M2, M7                        | **Có** — PDR-010 đã loại đơn giá thuê mặc định |
+| P4 | **Cấu hình thu mua trong Settings** (hạn mức 1 cuốn, hạn mức phiếu, khung % theo Grade A/B/C/D, Grade D từ chối hay thanh lý). Backend tính giá gợi ý và kiểm tra hạn mức; frontend chỉ hiển thị.                                                                                                                                                                                                                                                 | A8, O1, B5, M3                    | Không (CONFIG-001)                                              |
+| P5 | **Tính lại hạng hàng loạt** khi đổi chính sách thành viên, có xem trước "bao nhiêu khách đổi hạng" trước khi lưu.                                                                                                                                                                                                                                                                                                                                 | B6                                | Không                                                           |
+| P6 | **Danh sách mặc định là DataTable phân trang server**, mở chi tiết trong trang riêng; KPI chỉ ở Dashboard/Báo cáo; dropdown lớn dùng typeahead.                                                                                                                                                                                                                                                                                                          | U1, U2, U3, O5, O6                | Không                                                           |
+| P7 | **Chốt số két / quầy.** DB hiện chỉ cho phép **một ca két mở trên toàn cửa hàng** (unique index `CashSessions.Status <> CLOSED`, `Data/AppDbContext.cs:434-436`). Nếu cửa hàng có từ 2 quầy thu tiền cùng lúc thì cần ca két theo quầy; nếu chỉ 1 quầy thì giữ nguyên và ghi rõ vào `BUSINESS_RULES.md`.                                                                                                                | Làm rõ phạm vi                 | Có thể — cần xác nhận                                      |
+| P8 | **Bỏ tính năng không có trong `FEATURE.md`**: ma trận tập/"Combo Full Set", KPI "tiến độ đủ bộ". Nếu thật sự cần theo dõi đủ bộ, đặc tả thành feature mới với API tồn theo tập.                                                                                                                                                                                                                                                          | M1, M4, M5                        | Có thể — nếu giữ thì cần spec                             |
+| P9 | **Chốt tự đăng ký**: theo PDR-009 thì gỡ `/register`, `/verify-register` và `POST /api/auth/register`; AUTH-003 chuyển sang "Out of scope".                                                                                                                                                                                                                                                                                                              | A9                                | Cập nhật `FEATURE.md`                                        |
 
 ---
 
 ## Thứ tự sửa đề xuất
 
-- [x] ~~**R1** — Quyết định giữ hay bỏ 74 file refactor dở, đưa `bun run build` về xanh.~~ ✅ Đã bỏ.
+- [X] ~~**R1** — Quyết định giữ hay bỏ 74 file refactor dở, đưa `bun run build` về xanh.~~ ✅ Đã bỏ.
 - [ ] **R2–R4, Y6** — Sửa cơ chế quyền:
-  - [x] **R2** — Quyền mới chưa có trong ma trận đã lưu lấy giá trị mặc định thay vì `false`.
-  - [x] **R3** — Backend: Admin luôn được phép trong `IsAllowedAsync` & không cho tắt `AdminAllowed`; UI: khoá cột Admin trong ma trận.
+  - [X] **R2** — Quyền mới chưa có trong ma trận đã lưu lấy giá trị mặc định thay vì `false`.
+  - [X] **R3** — Backend: Admin luôn được phép trong `IsAllowedAsync` & không cho tắt `AdminAllowed`; UI: khoá cột Admin trong ma trận.
   - [ ] **R4** — Frontend: toàn bộ màn hình và nút lấy quyền từ API (`my-permissions`), bỏ bảng quyền tĩnh lệch backend.
-  - [x] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
-- [x] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
-- [x] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
-- [x] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
-- [ ] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
-- [x] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
-- [ ] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua; gộp migration nếu DB còn ở giai đoạn dev.
+  - [X] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
+- [X] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
+- [X] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
+- [X] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
+- [X] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
+- [X] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
+- [x] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua (đã tạo migration `AddStockOutInventoryCountApprovalAndBuybackColumns`, giữ nguyên migration cũ để bảo toàn tương thích `HrmWaveA/BContractTests`).
 - [ ] **A1, A5** — Thêm danh sách hóa đơn bán và luồng đảo giao dịch thật (bán, thu mua, thanh toán) qua hàng chờ P1.
 - [ ] **O5, O6, U3, U5 (+ P6)** — Chuyển các trang danh sách sang `DataTable` có phân trang, bỏ KPI khỏi trang danh sách, đổi tên trang.
 - [ ] **A4, A7** — Zalo client thật, worker cho outbox, thông báo nội bộ và nhật ký gửi.

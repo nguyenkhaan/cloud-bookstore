@@ -93,7 +93,9 @@ public class CustomerBuybackService(
             UnitCost = l.AgreedBuyPrice,
             ConditionGrade = l.ConditionGrade,
             Availability = BookChannelAvailability.BOTH,
-            ConditionNote = l.ConditionNote
+            ConditionNote = l.ConditionNote,
+            DisplayTitle = l.TitleName,
+            ExpectedSellingPrice = l.ExpectedSellingPrice > 0 ? l.ExpectedSellingPrice : null
         }).ToList();
 
         dbContext.StockReceipts.Add(receipt);
@@ -184,7 +186,9 @@ public class CustomerBuybackService(
         foreach (var line in lines)
         {
             var (_, encodedSelling) = CustomerBuybackHelper.ParseEncodedConditionNote(line.ConditionNote);
-            long? sellingPrice = encodedSelling is > 0 ? encodedSelling.Value : null;
+            long? sellingPrice = line.ExpectedSellingPrice is > 0
+                ? line.ExpectedSellingPrice.Value
+                : (encodedSelling is > 0 ? encodedSelling.Value : null);
 
             for (var i = 0; i < line.Quantity; i++)
             {
