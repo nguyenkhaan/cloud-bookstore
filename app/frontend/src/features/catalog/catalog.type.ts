@@ -295,12 +295,32 @@ export type BookCopyLabelResponse = {
   generatedAt: string
 }
 
+export type SeriesListFilters = {
+  search?: string
+  isActive?: boolean
+  page?: number
+  pageSize?: number
+}
+
 export type TitleListFilters = {
   search?: string
   seriesId?: string
   categoryId?: string
   author?: string
   isActive?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export type EditionListFilters = {
+  search?: string
+  isbn?: string
+  titleId?: string
+  publisher?: string
+  publishYear?: number
+  isActive?: boolean
+  page?: number
+  pageSize?: number
 }
 
 export type StockReceiptStatus =

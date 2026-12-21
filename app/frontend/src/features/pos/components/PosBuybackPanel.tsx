@@ -9,10 +9,9 @@ import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { IsbnEditionRegisterModal } from '@/features/catalog/components/IsbnEditionRegisterModal'
+import { useEditionsPageQuery, useTitlesPageQuery } from '@/features/catalog/catalog.hook'
 import {
-  listAllEditions,
   listEditionsByIsbn,
-  listTitles,
   lookupEditionByIsbn,
 } from '@/features/catalog/catalog.service'
 import type {
@@ -66,8 +65,9 @@ export function PosBuybackPanel({
   const canRegisterCatalogEdition = can('Editions.CreateEdition')
   const canCreateTitle = can('BookTitles.CreateTitle')
 
-  const [editions, setEditions] = useState<BookEdition[]>([])
-  const [titles, setTitles] = useState<BookTitle[]>([])
+  const [cachedEditions, setCachedEditions] = useState<BookEdition[]>([])
+  const [editionSearch, setEditionSearch] = useState('')
+  const [registeredTitles, setRegisteredTitles] = useState<BookTitle[]>([])
   const [recentBuybacks, setRecentBuybacks] = useState<CustomerBuybackDetailDto[]>([])
 
   const [activeBuybackId, setActiveBuybackId] = useState<string | null>(null)
@@ -99,18 +99,43 @@ export function PosBuybackPanel({
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
 
+  const editionsPageQuery = useEditionsPageQuery({
+    search: editionSearch.trim() || undefined,
+    isActive: true,
+    page: 1,
+    pageSize: 25,
+  })
+  const registerTitlesQuery = useTitlesPageQuery(
+    { page: 1, pageSize: 100 },
+    Boolean(candidateToRegister && canRegisterCatalogEdition),
+  )
+
+  const titles = useMemo(() => {
+    const merged = new Map<string, BookTitle>()
+    for (const t of registeredTitles) merged.set(t.id, t)
+    for (const t of registerTitlesQuery.data?.items ?? []) {
+      if (!merged.has(t.id)) merged.set(t.id, t)
+    }
+    return Array.from(merged.values())
+  }, [registerTitlesQuery.data?.items, registeredTitles])
+
+  const editions = useMemo(() => {
+    const merged = new Map<string, BookEdition>()
+    for (const ed of editionsPageQuery.data?.items ?? []) merged.set(ed.id, ed)
+    for (const ed of cachedEditions) {
+      if (!merged.has(ed.id)) merged.set(ed.id, ed)
+    }
+    return Array.from(merged.values())
+  }, [cachedEditions, editionsPageQuery.data?.items])
+
   useEffect(() => {
     let active = true
-    Promise.all([
-      listAllEditions().catch(() => []),
-      listTitles().catch(() => []),
-      fetchRecentBuybacks().catch(() => []),
-    ]).then(([edList, titleList, buybackList]) => {
-      if (!active) return
-      setEditions(edList)
-      setTitles(titleList)
-      setRecentBuybacks(buybackList)
-    })
+    fetchRecentBuybacks()
+      .catch(() => [])
+      .then((buybackList) => {
+        if (!active) return
+        setRecentBuybacks(buybackList)
+      })
     return () => {
       active = false
     }
@@ -127,7 +152,9 @@ export function PosBuybackPanel({
   const editionOptions = useMemo<SelectOption<string>[]>(() => {
     return editions.map((ed) => {
       const t = titlesById.get(ed.titleId)
-      const name = t ? `${t.name}${t.volumeLabel ? ` (${t.volumeLabel})` : ''}` : 'Đầu sách'
+      const name = t
+        ? `${t.name}${t.volumeLabel ? ` (${t.volumeLabel})` : ''}`
+        : ed.titleName || 'Đầu sách'
       return {
         value: ed.id,
         label: `${name} - ${ed.isbn ? `ISBN ${ed.isbn}` : 'Chưa có ISBN'}`,
@@ -258,6 +285,7 @@ export function PosBuybackPanel({
     const suggested = cover > 0 ? Math.round((cover * meta.defaultPct) / 1000) * 1000 : 0
 
     setSelectedEditionId(ed.id)
+    setCachedEditions((prev) => (prev.some((item) => item.id === ed.id) ? prev : [ed, ...prev]))
     setCurrentTitle(
       t ? `${t.name}${t.volumeLabel ? ` - ${t.volumeLabel}` : ''}` : ed.titleName || 'Đầu sách',
     )
@@ -639,12 +667,14 @@ export function PosBuybackPanel({
             isCurrentItemOverLimit={isCurrentItemOverLimit}
             isLookingUp={isLookingUp}
             isManualEntry={isManualEntry}
+            isSearchingEditions={editionsPageQuery.isFetching}
             localIsbnMatches={localIsbnMatches}
             onAddEvaluatedBook={handleAddEvaluatedBook}
             onApplyExternalCandidate={handleApplyExternalCandidate}
             onChangeAgreedBuyPrice={setAgreedBuyPrice}
             onChangeAuthorPublisher={setCurrentAuthorPublisher}
             onChangeCoverPrice={setCurrentCoverPrice}
+            onChangeEditionSearch={setEditionSearch}
             onChangeExpectedSalePrice={setExpectedSalePrice}
             onChangeIsbnQuery={setIsbnQuery}
             onChangeTitle={setCurrentTitle}
@@ -692,10 +722,10 @@ export function PosBuybackPanel({
           initialIsbn={isbnQuery.trim()}
           onClose={() => setCandidateToRegister(null)}
           onEditionRegistered={(createdEdition, resolvedTitle) => {
-            setTitles((prev) =>
+            setRegisteredTitles((prev) =>
               prev.some((t) => t.id === resolvedTitle.id) ? prev : [resolvedTitle, ...prev],
             )
-            setEditions((prev) =>
+            setCachedEditions((prev) =>
               prev.some((ed) => ed.id === createdEdition.id) ? prev : [createdEdition, ...prev],
             )
             setLocalIsbnMatches([createdEdition])

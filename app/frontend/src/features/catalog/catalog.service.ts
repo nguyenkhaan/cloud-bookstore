@@ -21,8 +21,10 @@ import type {
   CreateSeriesRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
+  EditionListFilters,
   PagedCatalogResult,
   SaveTitleRequest,
+  SeriesListFilters,
   StockReceiptDetail,
   StockReceiptListFilters,
   StockReceiptSummary,
@@ -192,6 +194,23 @@ export async function listSeries(search = ''): Promise<BookSeries[]> {
   return listFrom(response).map(seriesForView)
 }
 
+export async function listSeriesPage(filters: SeriesListFilters = {}): Promise<PagedCatalogResult<BookSeries>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<SeriesResponse>>(endpoints.series, {
+      params: params({
+        Name: filters.search,
+        IsActive: filters.isActive,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(seriesForView) }
+}
+
 export async function listCategories(search = ''): Promise<BookCategory[]> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<BookCategory>>(endpoints.categories, {
@@ -355,10 +374,32 @@ export async function listTitles(filters: TitleListFilters = {}): Promise<BookTi
         CategoryId: filters.categoryId,
         Author: filters.author,
         IsActive: filters.isActive,
+        Page: filters.page,
+        PageSize: filters.pageSize,
       }),
     }),
   )
   return listFrom(response).map(titleForView)
+}
+
+export async function listTitlesPage(filters: TitleListFilters = {}): Promise<PagedCatalogResult<BookTitle>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<TitleResponse>>(endpoints.titles, {
+      params: params({
+        Name: filters.search,
+        SeriesId: filters.seriesId,
+        CategoryId: filters.categoryId,
+        Author: filters.author,
+        IsActive: filters.isActive,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(titleForView) }
 }
 
 export async function getTitle(titleId: string): Promise<BookTitle> {
@@ -419,6 +460,27 @@ export async function listEditions(titleId: string): Promise<BookEdition[]> {
     }),
   )
   return listFrom(response).map(editionForView)
+}
+
+export async function listEditionsPage(filters: EditionListFilters = {}): Promise<PagedCatalogResult<BookEdition>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<EditionResponse>>(endpoints.editions, {
+      params: params({
+        Search: filters.search,
+        Isbn: filters.isbn,
+        TitleId: filters.titleId,
+        Publisher: filters.publisher,
+        PublishYear: filters.publishYear,
+        IsActive: filters.isActive,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(editionForView) }
 }
 
 export async function listAllEditions(): Promise<BookEdition[]> {

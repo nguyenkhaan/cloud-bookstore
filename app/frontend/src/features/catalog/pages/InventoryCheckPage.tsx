@@ -90,8 +90,9 @@ export default function InventoryCheckPage() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null)
   const [lifecycleCopyId, setLifecycleCopyId] = useState<string | null>(null)
 
+  const [seriesSearch, setSeriesSearch] = useState('')
   const categoriesQuery = useCategoriesQuery()
-  const seriesQuery = useSeriesQuery()
+  const seriesQuery = useSeriesQuery(seriesSearch.trim())
 
   const trimmedSearch = searchTerm.trim()
   const catalogFilterBase = useMemo<Omit<BookCopyListFilters, 'page' | 'pageSize'>>(() => ({
@@ -400,11 +401,13 @@ export default function InventoryCheckPage() {
               <SelectBox
                 disabled={showSelectedOnly}
                 hideLabel
+                isLoading={seriesQuery.isFetching}
                 label="Lọc theo bộ sách"
                 onChange={(val) => {
                   setSeriesFilter(val)
                   setPage(1)
                 }}
+                onSearchChange={setSeriesSearch}
                 options={seriesOptions}
                 searchPlaceholder="Tìm bộ sách..."
                 value={seriesFilter}

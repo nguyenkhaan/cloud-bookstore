@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMatch, useSearchParams } from 'react-router-dom'
 import type { BreadcrumbItem } from '@/components/common/Breadcrumb'
 import {
@@ -43,12 +43,15 @@ import {
   listCopies,
   listAvailableReceiptLines,
   listEditions,
+  listEditionsPage,
   listSeries,
+  listSeriesPage,
   listStockOuts,
   listStockReceipts,
   listSuppliers,
   listSuppliersPage,
   listTitles,
+  listTitlesPage,
   lookupEditionByIsbn,
   replaceCopyImage,
   replaceEditionImage,
@@ -83,8 +86,10 @@ import type {
   CreateStockOutRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
+  EditionListFilters,
   EditionStockAlertFilters,
   SaveTitleRequest,
+  SeriesListFilters,
   StockOutListFilters,
   StockReceiptListFilters,
   SupplierListFilters,
@@ -113,7 +118,9 @@ export const catalogQueryKeys = {
   availableReceiptLines: (editionId: string) => ['catalog', 'editions', editionId, 'receipt-lines'] as const,
   edition: (editionId: string) => ['catalog', 'editions', editionId] as const,
   editions: (titleId: string) => ['catalog', 'titles', titleId, 'editions'] as const,
+  editionsPage: (filters: EditionListFilters = {}) => ['catalog', 'editions', 'page', filters] as const,
   series: (search: string) => ['catalog', 'series', search] as const,
+  seriesPage: (filters: SeriesListFilters = {}) => ['catalog', 'series', 'page', filters] as const,
   seriesDetail: (seriesId: string) => ['catalog', 'series', 'detail', seriesId] as const,
   suppliers: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', filters] as const,
   suppliersPage: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', 'page', filters] as const,
@@ -127,6 +134,7 @@ export const catalogQueryKeys = {
   allEditions: () => ['catalog', 'editions', 'all'] as const,
   title: (titleId: string) => ['catalog', 'titles', titleId] as const,
   titles: (filters: TitleListFilters = {}) => ['catalog', 'titles', filters] as const,
+  titlesPage: (filters: TitleListFilters = {}) => ['catalog', 'titles', 'page', filters] as const,
 }
 
 // ----------------------------------------------------------------------
@@ -255,6 +263,15 @@ export function useSeriesQuery(search = '') {
   return useQuery({ queryKey: catalogQueryKeys.series(search), queryFn: () => listSeries(search) })
 }
 
+export function useSeriesPageQuery(filters: SeriesListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.seriesPage(filters),
+    queryFn: () => listSeriesPage(filters),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useSeriesDetailQuery(seriesId: string) {
   return useQuery({
     queryKey: catalogQueryKeys.seriesDetail(seriesId),
@@ -267,12 +284,30 @@ export function useTitlesQuery(filters: TitleListFilters = {}) {
   return useQuery({ queryKey: catalogQueryKeys.titles(filters), queryFn: () => listTitles(filters) })
 }
 
+export function useTitlesPageQuery(filters: TitleListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.titlesPage(filters),
+    queryFn: () => listTitlesPage(filters),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useTitleQuery(titleId: string) {
   return useQuery({ queryKey: catalogQueryKeys.title(titleId), queryFn: () => getTitle(titleId), enabled: Boolean(titleId) })
 }
 
 export function useEditionsQuery(titleId: string) {
   return useQuery({ queryKey: catalogQueryKeys.editions(titleId), queryFn: () => listEditions(titleId), enabled: Boolean(titleId) })
+}
+
+export function useEditionsPageQuery(filters: EditionListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.editionsPage(filters),
+    queryFn: () => listEditionsPage(filters),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useLookupEditionByIsbnMutation() {

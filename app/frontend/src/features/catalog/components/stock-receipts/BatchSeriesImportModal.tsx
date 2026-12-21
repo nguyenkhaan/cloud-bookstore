@@ -13,12 +13,16 @@ export type BatchSeriesImportParams = {
 }
 
 type BatchSeriesImportModalProps = {
+  isSearchingSeries?: boolean
+  onChangeSeriesSearch?: (query: string) => void
   onClose: () => void
   onSubmit: (params: BatchSeriesImportParams) => boolean
   seriesOptions: SelectOption<string>[]
 }
 
 export function BatchSeriesImportModal({
+  isSearchingSeries = false,
+  onChangeSeriesSearch,
   onClose,
   onSubmit,
   seriesOptions,
@@ -53,8 +57,10 @@ export function BatchSeriesImportModal({
     >
       <form className="space-y-4" onSubmit={handleSubmit}>
         <SelectBox
+          isLoading={isSearchingSeries}
           label="Chọn Bộ sách *"
           onChange={setSeriesId}
+          onSearchChange={onChangeSeriesSearch}
           options={seriesOptions}
           placeholder="Chọn bộ sách..."
           searchPlaceholder="Tìm tên bộ sách..."

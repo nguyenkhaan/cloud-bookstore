@@ -4,9 +4,10 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, SearchIcon, TextField } from '@/components/common'
 import { catalogPaths } from '../catalog.route'
-import { useCreateSeriesMutation, useSeriesQuery } from '../catalog.hook'
+import { useCreateSeriesMutation, useSeriesPageQuery } from '../catalog.hook'
 import { ActiveBadge } from '../components/CatalogStatusBadge'
 import { CatalogDialog } from '../components/CatalogDialog'
+import { CatalogPagination } from '../components/CatalogPagination'
 import { CatalogWorkspace } from '../components/CatalogWorkspace'
 import { SeriesCardActions } from '../components/SeriesCardActions'
 import { SeriesCoverStack } from '../components/SeriesCoverStack'
@@ -16,11 +17,12 @@ export default function SeriesListPage() {
   const { can } = usePermissions()
   const canCreate = can('BookSeries.CreateBookSeries')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [formError, setFormError] = useState('')
-  const seriesQuery = useSeriesQuery(search)
+  const seriesQuery = useSeriesPageQuery({ search: search.trim() || undefined, page, pageSize: 12 })
   const createSeries = useCreateSeriesMutation()
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
@@ -40,7 +42,10 @@ export default function SeriesListPage() {
     }
   }
 
-  const series = seriesQuery.data ?? []
+  const seriesPage = seriesQuery.data
+  const series = seriesPage?.items ?? []
+  const totalSeriesCount = seriesPage?.totalCount ?? series.length
+  const totalPages = Math.max(1, seriesPage?.totalPages ?? 1)
   const completedSeries = series.filter((item) => item.expectedVolumeCount && item.titleCount === item.expectedVolumeCount).length
   const incompleteSeries = series.filter((item) => !item.expectedVolumeCount || item.titleCount !== item.expectedVolumeCount).length
   const averageCompletion =
@@ -62,7 +67,7 @@ export default function SeriesListPage() {
       title="Quản lý Bộ sách & Tiến độ đủ bộ"
     >
       <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric description="Manga, Comic, Tiểu thuyết" label="Tổng số Bộ sách" tone="indigo" value={String(series.length)} />
+        <Metric description="Manga, Comic, Tiểu thuyết" label="Tổng số Bộ sách" tone="indigo" value={String(totalSeriesCount)} />
         <Metric description="Đủ điều kiện cho thuê trọn bộ" label="Tỷ lệ đủ bộ trung bình" tone="emerald" value={`${averageCompletion}%`} />
         <Metric description="Đủ bộ sẵn sàng bán combo" label="Bộ đã hoàn thiện 100%" tone="indigo" value={String(completedSeries)} />
         <Metric description="Ưu tiên thu mua từ khách" label="Bộ khuyết tập cần săn" tone="amber" value={String(incompleteSeries)} />
@@ -76,7 +81,15 @@ export default function SeriesListPage() {
             <h2 className="text-sm font-bold text-slate-900">Danh sách bộ sách</h2>
           </div>
           <div className="min-w-0 sm:w-80">
-            <TextField label="Tìm bộ sách" onChange={(event) => setSearch(event.target.value)} placeholder="Tên bộ truyện…" value={search} />
+            <TextField
+              label="Tìm bộ sách"
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+              placeholder="Tên bộ truyện…"
+              value={search}
+            />
           </div>
         </div>
         {seriesQuery.isLoading ? <LoadingRows /> : seriesQuery.error ? <ErrorState message="Không thể tải danh sách bộ sách." /> : (
@@ -122,6 +135,17 @@ export default function SeriesListPage() {
             })}
             {!series.length && <EmptyState />}
           </div>
+        )}
+        {!seriesQuery.isLoading && !seriesQuery.error && (
+          <CatalogPagination
+            entityLabel="bộ sách"
+            isFetching={seriesQuery.isFetching}
+            itemCount={series.length}
+            onPageChange={setPage}
+            page={page}
+            totalCount={totalSeriesCount}
+            totalPages={totalPages}
+          />
         )}
       </Card>
 

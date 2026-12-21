@@ -32,7 +32,7 @@
 | 🔴 | B2 | Thu mua không khớp ấn bản → tự gán vào ấn bản đầu tiên trong DB | ✅ Đã xử lý |
 | 🔴 | B3 | Backend tự đặt giá bán 50.000đ và giá thuê = giá bán/15 (trái PDR-010) | ✅ Đã xử lý |
 | 🔴 | B4 | Sách thu mua vào thẳng Khả dụng với giá bán tự suy (×1,4), bỏ bước định giá | ✅ Đã xử lý |
-| 🔴 | U1 | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang | |
+| 🔴 | U1 | Danh sách Bộ sách, Đầu sách, Bản sách bị cắt ở 20 bản ghi, không phân trang | ✅ Đã xử lý |
 | 🟠 | O1 | Tiền két 6.065.000đ và hạn mức thu mua viết cứng (cả frontend lẫn backend, xem B5) | |
 | 🟠 | O2 | Thu ngân không sửa được khách hàng dù backend cho phép | |
 | 🟠 | O3 | Policy POS mâu thuẫn với Quản lý kho | |
@@ -54,7 +54,7 @@
 | 🟠 | B6 | Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ; không kiểm tra thứ tự ngưỡng | |
 | 🟠 | B7 | Xuất kho: không có API từ chối, bản sách không bị khóa khi phiếu chờ duyệt | |
 | 🟠 | B8 | Thu mua khớp ISBN bằng `Contains` và tải toàn bộ ấn bản vào bộ nhớ | |
-| 🟠 | U2 | Thu mua chỉ tìm được trong 100 ấn bản đầu tiên | |
+| 🟠 | U2 | Thu mua chỉ tìm được trong 100 ấn bản đầu tiên | ✅ Đã xử lý |
 | 🟠 | U3 | 8 trang danh sách mở đầu bằng 4–5 thẻ KPI | |
 | 🟡 | Y1 | ~210 đoạn text phụ, ~97 badge | |
 | 🟡 | Y2 | Tên người dùng dự phòng viết cứng | |
@@ -498,7 +498,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 
 ## U. UX từng trang và phân trang
 
-### 🔴 U1. Danh sách Bộ sách, Đầu sách, Ấn bản, Bản sách bị cắt ở 20 bản ghi
+### 🔴 U1. Danh sách Bộ sách, Đầu sách, Ấn bản, Bản sách bị cắt ở 20 bản ghi — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Bổ sung `listSeriesPage`, `listTitlesPage`, `listEditionsPage` cùng `useSeriesPageQuery`, `useTitlesPageQuery`, `useEditionsPageQuery` và thanh phân trang `CatalogPagination` cho `SeriesListPage`, `TitleListPage`, `TitleDetailPage`, `EditionDetailPage`. Nâng cấp `SelectBox` hỗ trợ `onSearchChange`/`isLoading` để toàn bộ dropdown Bộ sách & Ấn bản (`TitleListPage`, `TitleEditorDialog`, `InventoryCheckPage`, `StockReceiptsPage`, `BatchSeriesImportModal`) tìm trực tiếp từ server (typeahead).
 
 - Backend mặc định `PageSize = 20` (`Dto/BookSeriesDto/BookSeriesQuery.cs:11`, `Dto/TitleDto/TitleQuery.cs:14`, `Dto/EditionDto/*Query*.cs:14`, `Dto/BookCopyDto/BookCopyQuery.cs:23`).
 - Frontend gọi **không truyền `PageSize`** và không có phân trang (`app/frontend/src/features/catalog/catalog.service.ts`):
@@ -509,7 +511,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Hệ quả: từ bản ghi thứ 21 trở đi **không hiện và không chọn được**, không có thông báo. Nhà sách có > 20 bộ / > 20 đầu sách là gặp ngay.
 - **Sửa:** chuyển các danh sách này sang DataTable phân trang phía server; dropdown dùng ô tìm kiếm có gọi API (typeahead).
 
-### 🟠 U2. Thu mua chỉ tìm được trong 100 ấn bản đầu tiên
+### 🟠 U2. Thu mua chỉ tìm được trong 100 ấn bản đầu tiên — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** Bổ sung tham số `Search` cho `EditionQuery` và `EditionService.GetEditionsAsync` (tìm theo tên đầu sách, tập, tác giả, ISBN chuẩn hóa, NXB, lần xuất bản + phân trang server). `PosBuybackPanel` và `StockReceiptsPage` bỏ tải 100 ấn bản cố định (`listAllEditions` / `useAllEditionsQuery`), chuyển sang tìm ấn bản theo từ khóa trực tiếp từ server qua `useEditionsPageQuery`. Đã thêm test `EditionSearchPaginationTests` và `catalog-pagination-typeahead.test.mjs`.
 
 - `catalog.service.ts:424-431` (`listAllEditions`, `PageSize: 100` = mức trần backend) được `PosBuybackPanel.tsx` dùng để tra ấn bản khi thu mua. Quá 100 ấn bản thì phần còn lại không tra được qua danh sách này.
 - **Sửa:** tìm theo ISBN/tên qua API (`listEditionsByIsbn` đã có), bỏ tải toàn bộ.
@@ -572,7 +576,7 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
   - [x] **Y6** — Bỏ `[Authorize(Roles = "CASHIER")]` chặn Admin ở `HealthController`.
 - [x] **B1, B2** — Vá ngay hai lỗi thu mua nguy hiểm: bỏ `ManagerPin` giả, bắt buộc `EditionId` hợp lệ (không gán `editions[0]`).
 - [x] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
-- [ ] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
+- [x] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
 - [ ] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
 - [ ] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
 - [ ] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua; gộp migration nếu DB còn ở giai đoạn dev.

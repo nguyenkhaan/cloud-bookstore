@@ -27,12 +27,14 @@ type PosBuybackEvaluatorCardProps = {
   isCurrentItemOverLimit: boolean
   isLookingUp: boolean
   isManualEntry: boolean
+  isSearchingEditions?: boolean
   localIsbnMatches: BookEdition[]
   onAddEvaluatedBook: () => void
   onApplyExternalCandidate: (candidate: IsbnLookupCandidate) => void
   onChangeAgreedBuyPrice: (price: number) => void
   onChangeAuthorPublisher: (value: string) => void
   onChangeCoverPrice: (price: number) => void
+  onChangeEditionSearch?: (query: string) => void
   onChangeExpectedSalePrice: (price: number) => void
   onChangeIsbnQuery: (value: string) => void
   onChangeTitle: (value: string) => void
@@ -61,12 +63,14 @@ export function PosBuybackEvaluatorCard({
   isCurrentItemOverLimit,
   isLookingUp,
   isManualEntry,
+  isSearchingEditions = false,
   localIsbnMatches,
   onAddEvaluatedBook,
   onApplyExternalCandidate,
   onChangeAgreedBuyPrice,
   onChangeAuthorPublisher,
   onChangeCoverPrice,
+  onChangeEditionSearch,
   onChangeExpectedSalePrice,
   onChangeIsbnQuery,
   onChangeTitle,
@@ -87,19 +91,19 @@ export function PosBuybackEvaluatorCard({
           + Thu mua theo Bộ truyện (Series Quick-Picker)
         </Button>
 
-        {editionOptions.length > 0 && (
-          <div className="w-full min-w-0 sm:w-72">
-            <SelectBox
-              hideLabel
-              label="Chọn nhanh ấn bản từ danh mục"
-              onChange={onSelectEditionOption}
-              options={editionOptions}
-              placeholder="Chọn ấn bản có sẵn..."
-              searchPlaceholder="Tìm đầu sách / ISBN..."
-              value={selectedEditionId}
-            />
-          </div>
-        )}
+        <div className="w-full min-w-0 sm:w-72">
+          <SelectBox
+            hideLabel
+            isLoading={isSearchingEditions}
+            label="Chọn nhanh ấn bản từ danh mục"
+            onChange={onSelectEditionOption}
+            onSearchChange={onChangeEditionSearch}
+            options={editionOptions}
+            placeholder="Chọn ấn bản có sẵn..."
+            searchPlaceholder="Tìm đầu sách / ISBN..."
+            value={selectedEditionId}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -8,8 +8,10 @@ type StockReceiptCatalogCardProps = {
   canEditDraft: boolean
   editionOptions: SelectOption<string>[]
   effectiveSelectedEditionId: string
+  isSearchingEditions?: boolean
   lines: readonly DraftReceiptLine[]
   onAddSelectedEdition: () => void
+  onChangeEditionSearch?: (query: string) => void
   onChangeQuickSearch: (value: string) => void
   onChangeSelectedEdition: (editionId: string) => void
   onOpenIsbnModal: () => void
@@ -26,8 +28,10 @@ export function StockReceiptCatalogCard({
   canEditDraft,
   editionOptions,
   effectiveSelectedEditionId,
+  isSearchingEditions = false,
   lines,
   onAddSelectedEdition,
+  onChangeEditionSearch,
   onChangeQuickSearch,
   onChangeSelectedEdition,
   onOpenIsbnModal,
@@ -48,8 +52,10 @@ export function StockReceiptCatalogCard({
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
         <SelectBox
           disabled={!canEditDraft}
+          isLoading={isSearchingEditions}
           label="Chọn nhanh Ấn bản từ danh mục"
           onChange={onChangeSelectedEdition}
+          onSearchChange={onChangeEditionSearch}
           options={editionOptions}
           placeholder="Chọn ấn bản sách..."
           searchPlaceholder="Tìm theo tên đầu sách hoặc ISBN..."
