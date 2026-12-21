@@ -1,14 +1,21 @@
 using System.Text.Json;
 using backend.src.Data;
 using backend.src.Dto.Settings;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
 
 namespace backend.src.Services;
 
-public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider timeProvider, IDataProtectionProvider dataProtectionProvider, RolePermissionService permissions)
+public sealed class SystemSettingsService(
+    AppDbContext dbContext,
+    TimeProvider timeProvider,
+    IDataProtectionProvider dataProtectionProvider,
+    RolePermissionService permissions,
+    IOptions<PayOsOptions>? payOsOptions = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string ProtectedConfigPrefix = "dp:v1:";
@@ -259,6 +266,44 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
     public async Task<IntegrationsConfigDto> GetIntegrationsAsync(CancellationToken cancellationToken = default)
         => MaskSecrets(await ReadIntegrationsAsync(cancellationToken));
 
+    internal PayOsCredentials? GetPayOsCredentials()
+    {
+        var options = ResolvedPayOsOptions;
+        var clientId = (options.ClientId ?? "").Trim();
+        var apiKey = (options.ApiKey ?? "").Trim();
+        var checksumKey = (options.ChecksumKey ?? "").Trim();
+        return IsConfiguredPayOsCredential(clientId)
+            && IsConfiguredPayOsCredential(apiKey)
+            && IsConfiguredPayOsCredential(checksumKey)
+            ? new(clientId, apiKey, checksumKey)
+            : null;
+    }
+
+    internal async Task<PayOsRuntimeConfig> GetPayOsRuntimeConfigAsync(CancellationToken cancellationToken = default)
+    {
+        var integrations = await ReadIntegrationsAsync(cancellationToken);
+        var options = ResolvedPayOsOptions;
+        return new(
+            (options.ClientId ?? "").Trim(),
+            (options.ApiKey ?? "").Trim(),
+            (options.ChecksumKey ?? "").Trim(),
+            integrations.PayOs.ExpireMinutes,
+            (options.ReturnUrl ?? "").Trim(),
+            (options.CancelUrl ?? "").Trim()
+        );
+    }
+
+    private PayOsOptions ResolvedPayOsOptions => payOsOptions?.Value ?? new PayOsOptions();
+
+    private PayOsIntegrationDto BuildPayOsSummary(short expireMinutes)
+    {
+        var options = ResolvedPayOsOptions;
+        var configured = IsConfiguredPayOsCredential(options.ClientId)
+            && IsConfiguredPayOsCredential(options.ApiKey)
+            && IsConfiguredPayOsCredential(options.ChecksumKey);
+        return new(expireMinutes, configured, configured ? "Đã cấu hình" : "Chưa cấu hình");
+    }
+
     private async Task<IntegrationsConfigDto> ReadIntegrationsAsync(CancellationToken cancellationToken)
     {
         var setting = await dbContext.SystemSettings
@@ -269,16 +314,7 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Key == "integrations.last_change_reason", cancellationToken);
 
-        var vietQr = new VietQrIntegrationDto(
-            "Vietcombank · DEMO",
-            "•••• •••• 0000 · Mẫu",
-            "NHA SACH MAY · DEMO",
-            "••••••••••••••••",
-            "••••••••••••••••",
-            15,
-            "https://demo.comicpos.example/webhooks/vietqr",
-            "DEMO · Cấu hình đủ"
-        );
+        short payOsExpireMinutes = 15;
 
         var zaloOa = new ZaloOaIntegrationDto(
             "DEMO-APP-ID",
@@ -317,14 +353,16 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
                 : stored;
             var parsed = JsonSerializer.Deserialize<IntegrationsConfigDto>(json, JsonOptions)
                 ?? throw new JsonException("Integration configuration is null.");
-            vietQr = parsed.VietQr ?? vietQr;
+            payOsExpireMinutes = parsed.PayOs is { ExpireMinutes: >= 5 and <= 60 } parsedPayOs
+                ? parsedPayOs.ExpireMinutes
+                : payOsExpireMinutes;
             zaloOa = parsed.ZaloOa ?? zaloOa;
             bookMetadata = parsed.BookMetadata ?? bookMetadata;
             smtp = parsed.Smtp ?? smtp;
         }
 
         return new IntegrationsConfigDto(
-            vietQr with { ApiKey = MergeSecret(vietQr.ApiKey, ""), ChecksumSecret = MergeSecret(vietQr.ChecksumSecret, "") },
+            BuildPayOsSummary(payOsExpireMinutes),
             zaloOa with { SecretKey = MergeSecret(zaloOa.SecretKey, ""), AccessToken = MergeSecret(zaloOa.AccessToken, "") },
             bookMetadata with { GoogleBooksApiKey = MergeSecret(bookMetadata.GoogleBooksApiKey, "") },
             smtp with { Password = MergeSecret(smtp.Password, "") },
@@ -340,13 +378,13 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
         CancellationToken cancellationToken = default)
     {
         ValidateReason(request.ChangeReason);
+        if (request.PayOs is { } proposed && proposed.ExpireMinutes is < 5 or > 60)
+            throw new backend.src.Exceptions.BadRequestException("Thời hạn link PayOS phải từ 5 đến 60 phút.");
         var current = await ReadIntegrationsAsync(cancellationToken);
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var now = utcNow.AddTicks(-(utcNow.Ticks % TimeSpan.TicksPerMicrosecond));
         var updated = new IntegrationsConfigDto(
-            request.VietQr is { } vietQr ? vietQr with
-            {
-                ApiKey = MergeSecret(vietQr.ApiKey, current.VietQr.ApiKey),
-                ChecksumSecret = MergeSecret(vietQr.ChecksumSecret, current.VietQr.ChecksumSecret)
-            } : current.VietQr,
+            BuildPayOsSummary(request.PayOs?.ExpireMinutes ?? current.PayOs.ExpireMinutes),
             request.ZaloOa is { } zaloOa ? zaloOa with
             {
                 SecretKey = MergeSecret(zaloOa.SecretKey, current.ZaloOa.SecretKey),
@@ -360,19 +398,16 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
             {
                 Password = MergeSecret(smtp.Password, current.Smtp.Password)
             } : current.Smtp,
-            timeProvider.GetUtcNow().UtcDateTime,
+            now,
             await ActorNameAsync(actorId, cancellationToken),
             request.ChangeReason
         );
 
-        var now = timeProvider.GetUtcNow().UtcDateTime;
         var json = ProtectedConfigPrefix + integrationProtector.Protect(JsonSerializer.Serialize(updated, JsonOptions));
 
         await UpsertSettingAsync("integrations.config_json", 0m, "json", json, actorId, now, cancellationToken);
         await UpsertSettingAsync("integrations.last_change_reason", 0m, null, request.ChangeReason, actorId, now, cancellationToken);
         var changedSecrets = new (string Field, string Before, string After)[] {
-            ("vietQr.apiKey", current.VietQr.ApiKey, updated.VietQr.ApiKey),
-            ("vietQr.checksumSecret", current.VietQr.ChecksumSecret, updated.VietQr.ChecksumSecret),
             ("zaloOa.secretKey", current.ZaloOa.SecretKey, updated.ZaloOa.SecretKey),
             ("zaloOa.accessToken", current.ZaloOa.AccessToken, updated.ZaloOa.AccessToken),
             ("bookMetadata.googleBooksApiKey", current.BookMetadata.GoogleBooksApiKey, updated.BookMetadata.GoogleBooksApiKey),
@@ -384,8 +419,12 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
         return MaskSecrets(updated);
     }
 
-    private static bool IsSecretPlaceholder(string? value)
+    internal static bool IsSecretPlaceholder(string? value)
         => string.IsNullOrWhiteSpace(value) || value.All(c => c is '*' or '•' || char.IsWhiteSpace(c));
+
+    internal static bool IsConfiguredPayOsCredential(string? value)
+        => !IsSecretPlaceholder(value) &&
+           value is not null && !value.TrimStart().StartsWith("DEMO", StringComparison.OrdinalIgnoreCase);
 
     private static string MergeSecret(string? incoming, string? existing)
         => IsSecretPlaceholder(incoming) ? (IsSecretPlaceholder(existing) ? "" : existing!) : incoming!;
@@ -394,7 +433,6 @@ public sealed class SystemSettingsService(AppDbContext dbContext, TimeProvider t
 
     private static IntegrationsConfigDto MaskSecrets(IntegrationsConfigDto config) => config with
     {
-        VietQr = config.VietQr with { ApiKey = MaskSecret(config.VietQr.ApiKey), ChecksumSecret = MaskSecret(config.VietQr.ChecksumSecret) },
         ZaloOa = config.ZaloOa with { SecretKey = MaskSecret(config.ZaloOa.SecretKey), AccessToken = MaskSecret(config.ZaloOa.AccessToken) },
         BookMetadata = config.BookMetadata with { GoogleBooksApiKey = MaskSecret(config.BookMetadata.GoogleBooksApiKey) },
         Smtp = config.Smtp with { Password = MaskSecret(config.Smtp.Password) }

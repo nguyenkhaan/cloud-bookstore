@@ -63,15 +63,15 @@ Tạo nền tiền tệ dùng chung cho bán, thuê–trả, thu mua và lương
 - [ ] Người phụ trách sản phẩm review nếu hành vi nghiệp vụ thay đổi.
 
 
-## Step P06-S03 — Xử lý VietQR/webhook
+## Step P06-S03: Xử lý PayOS Hosted Checkout/webhook
 
-**Mô tả ngắn:** BE sinh QR tham chiếu unique, xác thực/lưu webhook và đối chiếu số tiền/tài khoản theo ADR.
+**Mô tả ngắn:** Backend tạo link PayOS, xác thực và lưu webhook, đối chiếu mã đơn, mã link và số tiền theo `ADR-011`.
 
 **Tham chiếu:** Feature/OQ `PAY-002`–`PAY-005`., `INTEGRATION-001`; Rule `BR-PAY-001`–`BR-PAY-005`, `BR-CASH-001`–`BR-CASH-003`, `BR-INT-001`–`BR-INT-002`; Workflow `WF-07`, `WF-08`.
 
 **Công việc:**
-- [ ] BE sinh QR tham chiếu unique, xác thực/lưu webhook và đối chiếu số tiền/tài khoản theo ADR.
-- [ ] FE hiển thị QR, đếm hạn, polling theo request cũ khi mất kết nối và trạng thái cần đối soát.
+- [x] Backend tạo link PayOS, xác thực webhook và đối chiếu dữ liệu giao dịch.
+- [x] Frontend mở trang PayOS, hiển thị hạn và tra cứu trạng thái backend cả khi quay về từ PayOS.
 - [ ] Test chữ ký sai, webhook trùng/đến muộn, thiếu/thừa tiền và timeout.
 
 **Acceptance:**

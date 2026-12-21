@@ -52,6 +52,7 @@ const matrix = {
   approvals: ['R,U', 'R,U', 'R,U'],
   approvalsRequests: ['R,U', 'R,U', 'R,U'],
   approvalsInventoryAdjustment: ['N', 'R,U', 'R,U'],
+  approvalsCashSessions: ['R,U', 'R,U', 'N'],
   audit: ['N', 'R', 'R'],
   auditCopyLifecycle: ['N', 'R', 'R'],
   reports: ['N', 'R', 'N'],

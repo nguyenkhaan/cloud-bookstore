@@ -100,4 +100,5 @@ Nhân viên quầy (`CASHIER` hoặc `ADMIN`) lập hóa đơn bán tại quầy
 - Không sinh dữ liệu tài chính trùng lặp khi retry mạng (idempotency key cho `complete`).
 
 ## Open Questions
-- `OQ-006` (P0) về nhà cung cấp webhook VietQR còn mở ở Phase 06; đặc tả này xử lý an toàn bằng cách yêu cầu `Payment` `BANK_TRANSFER` phải đã ở trạng thái `SUCCEEDED` do backend xác thực trước khi `complete` hóa đơn.
+- `OQ-006` được giải quyết bởi `ADR-011`: PayOS Hosted Checkout và webhook đã xác thực.
+- Để hoàn tất hóa đơn bằng `BANK_TRANSFER`, backend yêu cầu `Payment` ở trạng thái `SUCCEEDED`; URL quay lại từ PayOS không xác nhận thanh toán.

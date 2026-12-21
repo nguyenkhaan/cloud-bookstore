@@ -11,7 +11,7 @@ namespace backend.src.Services.ReportServices;
 public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
 {
     private const string DefaultStoreScopeLabel = "Nhà sách Mây · Cơ sở 01";
-    private const decimal VietQrTargetPct = 95m;
+    private const decimal PayOsTargetPct = 95m;
 
     // =========================================================================
     // SCR-REP-01: Business Overview
@@ -58,7 +58,12 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
                 .ToListAsync(cancellationToken);
 
         var cashDrawerBalance = openSessions.Sum(s => s.OpeningBalance) +
-            cashPaymentsInOpenSessions.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount);
+            cashPaymentsInOpenSessions.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount) +
+            (openSessionIds.Count == 0
+                ? 0L
+                : await dbContext.CashSessionAdjustments.AsNoTracking()
+                    .Where(a => openSessionIds.Contains(a.CashSessionId) && a.Status == CashAdjustmentStatus.APPROVED && !a.IsPostClose)
+                    .SumAsync(a => a.Direction == CashAdjustmentDirection.IN ? a.Amount : -a.Amount, cancellationToken));
 
         // Trend window in Vietnam time
         var trendFromVn = normalizedRange == "month"
@@ -189,17 +194,16 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
                 x.ActiveCopyCount))
             .ToList();
 
-        // VietQR stats for selected day
-        var qrPayments = await dbContext.Payments.AsNoTracking()
+        var payOsPayments = await dbContext.Payments.AsNoTracking()
             .Where(p => p.Method == PaymentMethod.BANK_TRANSFER &&
                         p.CreatedAt >= dayStartUtc && p.CreatedAt < dayEndUtc)
             .Select(p => p.Status)
             .ToListAsync(cancellationToken);
 
-        var qrSucceeded = qrPayments.Count(s => s == PaymentStatus.SUCCEEDED);
-        var qrTotal = qrPayments.Count;
-        var qrRate = qrTotal > 0 ? Math.Round(qrSucceeded * 100m / qrTotal, 1) : 0m;
-        var qrAttentionCount = qrPayments.Count(s => s is PaymentStatus.PENDING or PaymentStatus.FAILED or PaymentStatus.EXPIRED);
+        var payOsSucceeded = payOsPayments.Count(s => s == PaymentStatus.SUCCEEDED);
+        var payOsTotal = payOsPayments.Count;
+        var payOsRate = payOsTotal > 0 ? Math.Round(payOsSucceeded * 100m / payOsTotal, 1) : 0m;
+        var payOsAttentionCount = payOsPayments.Count(s => s is PaymentStatus.PENDING or PaymentStatus.FAILED or PaymentStatus.EXPIRED);
 
         // Build daily trend buckets in Vietnam timezone
         var salesByDay = saleLines
@@ -354,8 +358,8 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
             lowStockAlerts.Count,
             outOfStockEditionCount,
             pendingReceiptCount,
-            qrAttentionCount,
-            VietQrTargetPct);
+            payOsAttentionCount,
+            PayOsTargetPct);
 
         return new OverviewReportResponse(
             targetDate,
@@ -371,9 +375,9 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
             heldDepositsBalance,
             circulatingSlips,
             overdueGroups.Count,
-            qrRate,
-            qrSucceeded,
-            qrTotal,
+            payOsRate,
+            payOsSucceeded,
+            payOsTotal,
             trendPoints.Sum(p => p.TotalAmount),
             trendPoints,
             revenueStructure,
@@ -633,7 +637,10 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
                 .Select(p => new { p.Direction, p.Amount })
                 .ToListAsync(cancellationToken);
             suggestedCashBalance = openCashSessions.Sum(s => s.OpeningBalance) +
-                sessionCashMoves.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount);
+                sessionCashMoves.Sum(p => p.Direction == PaymentDirection.IN ? p.Amount : -p.Amount) +
+                await dbContext.CashSessionAdjustments.AsNoTracking()
+                    .Where(a => openIds.Contains(a.CashSessionId) && a.Status == CashAdjustmentStatus.APPROVED && !a.IsPostClose)
+                    .SumAsync(a => a.Direction == CashAdjustmentDirection.IN ? a.Amount : -a.Amount, cancellationToken);
         }
         else
         {
@@ -1133,7 +1140,7 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
         }
 
         string FormatMethods(IReadOnlyList<PaymentMethod> methods)
-            => string.Join(" / ", methods.Select(m => m == PaymentMethod.BANK_TRANSFER ? "VietQR / CK" : "Tiền mặt"));
+            => string.Join(" / ", methods.Select(m => m == PaymentMethod.BANK_TRANSFER ? "PayOS / CK" : "Tiền mặt"));
 
         foreach (var inv in paidSaleInvoices)
         {
@@ -1271,7 +1278,7 @@ public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
         var sourceRows = new List<RevenueExpenseSourceRowDto>
         {
             new("SALE", "Bán sách", $"HD-{periodTag}-*", counts["SALE"], $"{counts["SALE"]} hóa đơn",
-                counterSales, null, "Tiền mặt / VietQR", "Đã hoàn tất"),
+                counterSales, null, "Tiền mặt / PayOS", "Đã hoàn tất"),
             new("LOST_BOOK", "Mất sách", $"RENT-{periodTag}-*", counts["LOST_BOOK"], $"{counts["LOST_BOOK"]} bản",
                 lostBookRetained, null, "Khấu trừ cọc", "Đã quyết toán"),
             new("RENTAL_FEE", "Thuê sách", $"RENT-{periodTag}-*", counts["RENTAL_FEE"], $"{counts["RENTAL_FEE"]} phiếu",

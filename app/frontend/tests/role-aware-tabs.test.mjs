@@ -31,7 +31,7 @@ test('POS child policy selects the first allowed tab and hides forbidden tabs', 
 })
 
 test('Approvals hides inventory adjustment from Employee but keeps it for Admin and Inventory', () => {
-  assert.deepEqual(approvalTabs.getVisibleApprovalTabs('CASHIER').map((tab) => tab.key), ['old-book-price', 'damage-penalty', 'disposal-reversal'])
+  assert.deepEqual(approvalTabs.getVisibleApprovalTabs('CASHIER').map((tab) => tab.key), ['old-book-price', 'damage-penalty', 'disposal-reversal', 'cash-sessions'])
   assert.equal(approvalTabs.getVisibleApprovalTabs('INVENTORY_MANAGER').some((tab) => tab.key === 'inventory-adjustment'), true)
   assert.equal(approvalTabs.getVisibleApprovalTabs('ADMIN').some((tab) => tab.key === 'inventory-adjustment'), true)
 })
@@ -60,5 +60,5 @@ test('forbidden child queries are disabled before the inventory tab can render',
   assert.match(hookSource, /useApprovalsStatsQuery\(enabled = true\)/)
   assert.match(pageSource, /useApprovalsQuery\(queryParams, canReadInventoryAdjustment\)/)
   assert.match(pageSource, /useApprovalsStatsQuery\(canReadInventoryAdjustment\)/)
-  assert.match(pageSource, /useApprovalsOverviewStatsQuery\(canReadInventoryAdjustment\)/)
+  assert.match(pageSource, /useApprovalsOverviewStatsQuery\(visibleTabs\.length > 0\)/)
 })

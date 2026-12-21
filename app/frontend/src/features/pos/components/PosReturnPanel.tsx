@@ -286,7 +286,7 @@ export function PosReturnPanel() {
                 ? cashReceived
                 : quote.additionalAmountDue
               : null,
-          bankReference: paymentMethod === 'vietqr' ? bankReference.trim() || null : null,
+          bankReference: paymentMethod === 'payos' ? bankReference.trim() || null : null,
         },
       })
       setSettlement(result)
@@ -656,7 +656,7 @@ export function PosReturnPanel() {
               {(quote.refundAmount > 0 || quote.additionalAmountDue > 0) && (
                 <>
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-indigo-50 p-1" role="radiogroup" aria-label="Phương thức quyết toán">
-                    {(['cash', 'vietqr'] as const).map((option) => (
+                    {(['cash', 'payos'] as const).map((option) => (
                       <button
                         key={option}
                         type="button"
@@ -689,7 +689,7 @@ export function PosReturnPanel() {
                     />
                   )}
 
-                  {paymentMethod === 'vietqr' && (
+                  {paymentMethod === 'payos' && (
                     <TextField
                       label="Mã tham chiếu chuyển khoản (tùy chọn)"
                       value={bankReference}

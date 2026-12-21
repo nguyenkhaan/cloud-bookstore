@@ -1,3 +1,8 @@
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using backend.src.Dto.PaymentDto;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using System.Net;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
@@ -13,7 +18,7 @@ namespace backend.Tests.Services;
 
 public sealed class SaleServiceTests
 {
-    private sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    internal sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;
 
@@ -22,12 +27,12 @@ public sealed class SaleServiceTests
         public override DateTimeOffset GetUtcNow() => _utcNow;
     }
 
-    private static AppDbContext CreateDbContext()
+    internal static AppDbContext CreateDbContext()
         => new(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"sale-service-tests-{Guid.NewGuid()}")
             .Options);
 
-    private sealed record FixtureIds(
+    internal sealed record FixtureIds(
         Guid EmployeeId,
         Guid CashSessionId,
         Guid RegularTierId,
@@ -42,7 +47,7 @@ public sealed class SaleServiceTests
         Guid CopyRentalOnlyId,
         Guid CopyRentedId);
 
-    private static (SaleService Service, MutableTimeProvider Clock, FixtureIds Ids) CreateFixture(
+    internal static (SaleService Service, MutableTimeProvider Clock, FixtureIds Ids) CreateFixture(
         AppDbContext dbContext,
         bool includeOpenCashSession = true)
     {
@@ -271,6 +276,27 @@ public sealed class SaleServiceTests
         Assert.Equal(ids.CashSessionId, draft.CashSessionId);
         Assert.Equal(MembershipTierName.REGULAR, draft.AppliedTierName);
         Assert.Equal(0m, draft.AppliedDiscountPct);
+    }
+
+    [Fact]
+    public async Task CompleteSale_with_cash_rejects_a_closed_session()
+    {
+        await using var db = CreateDbContext();
+        var (service, _, ids) = CreateFixture(db);
+        var draft = await service.CreateSaleAsync(null, Actor(ids.EmployeeId));
+        await service.AddSaleLineAsync(draft.Id, new AddSaleLineRequest { CopyBarcode = "BC00000001" }, Actor(ids.EmployeeId));
+        var session = await db.CashSessions.FindAsync(ids.CashSessionId);
+        session!.Status = CashSessionStatus.CLOSED;
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.CompleteSaleAsync(draft.Id, new CompleteSaleRequest
+        {
+            IdempotencyKey = "closed-cash-session-sale",
+            Method = PaymentMethod.CASH,
+            CashReceived = 100_000
+        }, Actor(ids.EmployeeId)));
+
+        Assert.Empty(db.Payments);
     }
 
     [Fact]
@@ -539,7 +565,7 @@ public sealed class SaleServiceTests
             Amount = 75_000L,
             Status = PaymentStatus.PENDING,
             SaleInvoiceId = draft.Id,
-            QrReference = "QR-REF-001",
+            PayOsOrderCode = 1,
             CreatedBy = ids.EmployeeId
         };
         db.Payments.Add(pendingPayment);
@@ -565,7 +591,7 @@ public sealed class SaleServiceTests
             Amount = 70_000L,
             Status = PaymentStatus.SUCCEEDED,
             SaleInvoiceId = draft.Id,
-            QrReference = "QR-REF-002",
+            PayOsOrderCode = 2,
             BankReference = "VCB-123",
             CreatedBy = ids.EmployeeId,
             PaidAt = DateTime.UtcNow
@@ -593,7 +619,7 @@ public sealed class SaleServiceTests
             Amount = 75_000L,
             Status = PaymentStatus.SUCCEEDED,
             SaleInvoiceId = draft.Id,
-            QrReference = "QR-REF-003",
+            PayOsOrderCode = 3,
             BankReference = "VCB-999",
             CreatedBy = ids.EmployeeId,
             PaidAt = DateTime.UtcNow
@@ -619,4 +645,57 @@ public sealed class SaleServiceTests
         }, Actor(ids.EmployeeId));
         Assert.Equal("HD-000001", retry.InvoiceNo);
     }
+
+    [Fact]
+    public async Task Payment_cash_creation_completes_sale_and_retries_without_an_explicit_amount()
+    {
+        await using var db = CreateDbContext();
+        var (sales, clock, ids) = CreateFixture(db);
+        var invoice = await sales.CreateSaleAsync(new CreateSaleRequest(), Actor(ids.EmployeeId));
+        await sales.AddSaleLineAsync(invoice.Id, new AddSaleLineRequest { CopyBarcode = "BC00000001" }, Actor(ids.EmployeeId));
+        var httpContext = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        httpContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(JwtRegisteredClaimNames.Sub, ids.EmployeeId.ToString())], "test"));
+        var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
+        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext),
+            new FixturePayOsClient(), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var request = new CreatePaymentRequest("payment-cash-idempotency", PaymentDirection.IN, PaymentType.SALE,
+            PaymentMethod.CASH, null, 500_000, SaleInvoiceId: invoice.Id);
+        var first = await payments.CreatePaymentAsync(request, default);
+        var retry = await payments.CreatePaymentAsync(request, default);
+        Assert.True(first.Created);
+        Assert.False(retry.Created);
+        Assert.Equal(first.Payment.Id, retry.Payment.Id);
+        Assert.Equal(PaymentStatus.SUCCEEDED, first.Payment.Status);
+        Assert.Equal(SaleInvoiceStatus.PAID, (await db.SaleInvoices.FindAsync(invoice.Id))!.Status);
+        Assert.Equal(BookCopyStatus.SOLD, (await db.BookCopies.FindAsync(ids.CopyBothId))!.Status);
+        Assert.Single(await db.Payments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Payment_bank_transfer_stays_pending_and_rejects_conflicting_requests()
+    {
+        await using var db = CreateDbContext();
+        var (sales, clock, ids) = CreateFixture(db);
+        var invoice = await sales.CreateSaleAsync(new CreateSaleRequest(), Actor(ids.EmployeeId));
+        await sales.AddSaleLineAsync(invoice.Id, new AddSaleLineRequest { CopyBarcode = "BC00000001" }, Actor(ids.EmployeeId));
+        var httpContext = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        httpContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(JwtRegisteredClaimNames.Sub, ids.EmployeeId.ToString())], "test"));
+        var settings = new SystemSettingsService(db, clock, new EphemeralDataProtectionProvider(), new RolePermissionService(db));
+        var payments = new PaymentService(db, settings, clock, httpContext, sales, new(db, httpContext),
+            new FixturePayOsClient(), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var request = new CreatePaymentRequest("payment-bank-idempotency", PaymentDirection.IN, PaymentType.SALE,
+            PaymentMethod.BANK_TRANSFER, null, null, SaleInvoiceId: invoice.Id);
+        var first = await payments.CreatePaymentAsync(request, default);
+        Assert.Equal(PaymentStatus.PENDING, first.Payment.Status);
+        Assert.Null(first.Payment.PaidAt);
+        Assert.Null(first.Payment.BankReference);
+        Assert.Equal(SaleInvoiceStatus.DRAFT, (await db.SaleInvoices.FindAsync(invoice.Id))!.Status);
+        Assert.False((await payments.CreatePaymentAsync(request, default)).Created);
+        await Assert.ThrowsAsync<ConflictException>(() => payments.CreatePaymentAsync(request with { Amount = first.Payment.Amount + 1 }, default));
+        await Assert.ThrowsAsync<BadRequestException>(() => payments.CreatePaymentAsync(request with { IdempotencyKey = "invalid-source", RentalSlipId = Guid.NewGuid() }, default));
+        Assert.Single(await db.Payments.ToListAsync());
+    }
+
 }

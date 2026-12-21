@@ -114,13 +114,14 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
 | BR-PAY-001 | Proposed | Giao dịch tiền mặt phải liên kết với ca thu ngân đang mở. |
-| BR-PAY-002 | Proposed | Mỗi VietQR có số tiền, mã tham chiếu duy nhất và thời hạn 15 phút. |
-| BR-PAY-003 | Proposed | Chỉ webhook hợp lệ, đúng tham chiếu và đủ số tiền mới hoàn tất chứng từ. |
+| BR-PAY-002 | Accepted | Mỗi link PayOS có số tiền, mã đơn duy nhất và thời hạn mặc định 15 phút (cấu hình từ 5 đến 60 phút). |
+| BR-PAY-003 | Accepted | Tất toán tự động chỉ từ webhook PayOS hợp lệ, khớp mã đơn, mã link và số tiền. |
 | BR-PAY-004 | Proposed | Webhook trùng không tạo giao dịch trùng; sự kiện đến muộn/sai lệch chuyển sang đối soát. |
 | BR-PAY-005 | Accepted | API ngân hàng không được dùng để tự động chuyển tiền ra. |
-| BR-CASH-001 | Proposed | Số dư lý thuyết = đầu ca + thu tiền mặt − chi tiền mặt ± điều chỉnh được duyệt. |
-| BR-CASH-002 | Proposed | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
+| BR-CASH-001 | Accepted | Số dư lý thuyết = đầu ca + thu tiền mặt - chi tiền mặt ± điều chỉnh được duyệt. |
+| BR-CASH-002 | Accepted | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
 | BR-CASH-003 | Accepted | Chênh lệch cuối ca cần giải trình; mọi ngoại lệ hoặc điều chỉnh két cần Admin duyệt. |
+| BR-CASH-004 | Accepted | Khoản chi tiền mặt gắn với ca đang mở không được vượt số dư lý thuyết hiện tại của két. |
 
 ## Nhân sự, chấm công và lương
 
@@ -144,7 +145,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-INT-001 | Accepted | VietQR/webhook, Zalo và Google Books/Open Library là tích hợp thật trong MVP. |
+| BR-INT-001 | Accepted | PayOS Hosted Checkout/webhook, Zalo và Google Books/Open Library là tích hợp thật trong MVP. |
 | BR-INT-002 | Accepted | Khi tích hợp lỗi, dùng fallback tiền mặt, nhập sách thủ công hoặc gửi lại thông báo. |
 | BR-INT-003 | Proposed | Lỗi gửi thông báo không rollback giao dịch nghiệp vụ đã hoàn tất. |
 | BR-CONFIG-001 | Accepted | Thay đổi cấu hình lưu giá trị cũ/mới, người thực hiện, lý do, thời điểm và effectiveAt ngay khi lưu trong cùng lần commit; không ghi secret plaintext (ADR-007, quyết định 2A ngày 2026-11-20). |

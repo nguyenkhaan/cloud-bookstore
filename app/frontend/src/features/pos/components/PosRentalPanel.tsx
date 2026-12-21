@@ -220,7 +220,7 @@ export function PosRentalPanel() {
           paymentMethod: paymentMethod === 'cash' ? 'CASH' : 'BANK_TRANSFER',
           idempotencyKey,
           cashReceived: paymentMethod === 'cash' ? (cashReceived > 0 ? cashReceived : totalDeposit) : null,
-          bankReference: paymentMethod === 'vietqr' ? bankReference.trim() || null : null,
+          bankReference: paymentMethod === 'payos' ? bankReference.trim() || null : null,
           rentalDays: Math.min(Math.max(1, rentalDays), slip.tier.maxRentalDays),
         },
       })
@@ -566,7 +566,6 @@ export function PosRentalPanel() {
             </>
           )}
         </Card>
-
         <PosPaymentPanel
           total={totalDeposit}
           method={paymentMethod}
@@ -585,7 +584,7 @@ export function PosRentalPanel() {
           onComplete={() => void handleCompleteDeposit()}
           title={slip ? `Thu tiền cọc · Hạng ${formatTierName(slip.tier.name)}` : 'Thu tiền cọc (100%)'}
           subtitle={`Phí thuê dự kiến (${rentalDays} ngày): ${formatVnd(rentalFeePreview)}`}
-          actionLabel={paymentMethod === 'vietqr' ? 'In phiếu thuê' : 'Xác nhận & In phiếu thuê'}
+          actionLabel={paymentMethod === 'payos' ? 'In phiếu thuê' : 'Xác nhận & In phiếu thuê'}
         />
       </div>
     </div>

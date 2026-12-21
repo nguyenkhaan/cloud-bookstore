@@ -1,6 +1,7 @@
 import { useContext, useMemo, useState } from 'react'
+import { useCurrentCashSessionQuery } from '../cash-session.hook'
 import { ExternalLink, RotateCcw } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
 import { MainLayout as AppLayout } from '@/components/layout'
 import { AuthContext } from '@/context/AuthProvider'
@@ -15,12 +16,15 @@ import { PosRentalPanel } from '../components/PosRentalPanel'
 import { PosRenewalPanel } from '../components/PosRenewalPanel'
 import { PosReturnPanel } from '../components/PosReturnPanel'
 import { PosSalePanel } from '../components/PosSalePanel'
+import { PaymentReconciliationDrawer } from '../components/PaymentReconciliationDrawer'
+import { usePaymentReconciliationsQuery } from '../pos-payment.hook'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
 import { QuickSeriesPickerModal } from '../components/QuickSeriesPickerModal'
 import { getVisiblePosTabs } from '../pos-transaction.fixture'
 
 export default function PosWorkspacePage() {
   const navigate = useNavigate()
+  const { search } = useLocation()
   const auth = useContext(AuthContext)
   const permissions = usePermissions()
   const roleCode = auth?.session?.user?.roleCode
@@ -40,6 +44,9 @@ export default function PosWorkspacePage() {
   const [saleResetKey, setSaleResetKey] = useState(0)
   const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
   const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
+  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
+  const canReconcile = role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations')
+  const reconciliationQueue = usePaymentReconciliationsQuery(canReconcile)
   const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
   const canOpenCustomerDisplay = role !== null && canReadAccess(
     resolveEffectiveScreenAccess('posCustomerDisplay', role, permissions.permissionCodes, permissionStatus),
@@ -48,6 +55,7 @@ export default function PosWorkspacePage() {
     resolveEffectiveScreenAccess('posShift', role, permissions.permissionCodes, permissionStatus),
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
+  const cashSessionQuery = useCurrentCashSessionQuery(canOpenShift)
 
   const changeTab = (tab: PosTab) => {
     if (visibleTabs.some((candidate) => candidate.id === tab)) setSelectedTab(tab)
@@ -91,14 +99,23 @@ export default function PosWorkspacePage() {
       <div className="space-y-4">
         <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              {canOpenShift && <button type="button" className="min-h-11 text-left font-semibold text-indigo-700 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={() => navigate(posPaths.shift)}>
+                {cashSessionQuery.isPending ? 'Đang tải ca két...' : cashSessionQuery.isError ? 'Không tải được ca két' : cashSessionQuery.data?.session ? `${cashSessionQuery.data.session.status === 'OPEN' ? 'Ca đang mở' : 'Ca chờ duyệt chênh lệch'} · ${cashSessionQuery.data.session.sessionCode}` : 'Chưa mở ca két'}
+              </button>}
+            </div>
+            <p className="mt-2 text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
           </div>
           <div className="text-left text-xs text-slate-500 sm:text-right"><div className="font-semibold text-slate-800">{currentUser.name}</div></div>
         </div>
 
         <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
 
-        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
+        {canReconcile && (
+          <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát PayOS{reconciliationQueue.data && <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">{reconciliationQueue.data.pendingCount}</span>}</Button></div>
+        )}
+
+        {activeTab === 'sale' && <PosSalePanel key={search} quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
         {activeTab === 'return' && <PosReturnPanel />}
@@ -111,6 +128,7 @@ export default function PosWorkspacePage() {
         )}
       </div>
       <QuickSeriesPickerModal open={isQuickPickerOpen} onClose={() => setIsQuickPickerOpen(false)} onApply={(fixture) => setQuickPickerPreview(fixture)} />
+      <PaymentReconciliationDrawer open={canReconcile && isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
     </AppLayout>
   )
 }

@@ -4,6 +4,7 @@ using backend.src.Configurations;
 using backend.src.Data;
 using backend.src.Dto.Settings;
 using backend.src.Exceptions;
+using backend.src.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -23,8 +24,15 @@ public sealed class RolePermissionService(AppDbContext db)
         if (stored == null) return Defaults;
         var items = JsonSerializer.Deserialize<List<RbacMatrixItemDto>>(stored.Description ?? "", JsonOptions)
             ?? throw new JsonException("Invalid permission configuration.");
-        Validate(items, requireComplete: false);
-        var grants = items.ToDictionary(item => item.PermissionCode);
+        var safeItems = items.Select(item => item?.PermissionCode is null
+            ? throw new BadRequestException("Danh mục có quyền không hợp lệ hoặc trùng lặp.")
+            : item.PermissionCode == "Payments.GenerateVietQr"
+            ? item with { PermissionCode = "Payments.CreatePayOsLink" }
+            : IsCashSessionPermission(item.PermissionCode)
+            ? item with { WarehouseAllowed = false }
+            : item).ToArray();
+        Validate(safeItems, requireComplete: false);
+        var grants = safeItems.ToDictionary(item => item.PermissionCode);
         return Defaults.Select(item => grants.TryGetValue(item.PermissionCode, out var grant)
             ? item with { CashierAllowed = grant.CashierAllowed, WarehouseAllowed = grant.WarehouseAllowed, AdminAllowed = grant.AdminAllowed }
             : item with { CashierAllowed = false, WarehouseAllowed = false, AdminAllowed = item.AdminOnly }).ToArray();
@@ -33,6 +41,7 @@ public sealed class RolePermissionService(AppDbContext db)
     public async Task<bool> IsAllowedAsync(string code, string? role, CancellationToken ct = default)
     {
         if (role is not ("ADMIN" or "CASHIER" or "INVENTORY_MANAGER")) return false;
+        if (role == nameof(RoleName.INVENTORY_MANAGER) && IsCashSessionPermission(code)) return false;
         var item = (await GetItemsAsync(ct)).SingleOrDefault(item => item.PermissionCode == code);
         return role switch { "ADMIN" => item?.AdminAllowed == true, "CASHIER" => item?.CashierAllowed == true,
             "INVENTORY_MANAGER" => item?.WarehouseAllowed == true, _ => false };
@@ -50,8 +59,12 @@ public sealed class RolePermissionService(AppDbContext db)
                 throw new BadRequestException("Danh mục có quyền không hợp lệ hoặc trùng lặp.");
             if (known.AdminOnly && (item!.CashierAllowed || item.WarehouseAllowed || !item.AdminAllowed))
                 throw new BadRequestException("Quyền chỉ dành Admin không thể thay đổi.");
+            if (IsCashSessionPermission(known.PermissionCode) && item!.WarehouseAllowed)
+                throw new BadRequestException("Quản lý kho không được cấp quyền ca két.");
         }
     }
+
+    private static bool IsCashSessionPermission(string code) => code.StartsWith("CashSessions.", StringComparison.Ordinal);
 
     private static IReadOnlyList<RbacMatrixItemDto> BuildCatalog()
     {
@@ -68,7 +81,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
             ["Rentals"] = "Cho thuê sách",
-            ["Sales"] = "Bán hàng tại quầy"
+            ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt", ["Payments"] = "Thanh toán & PayOS"
         };
         var result = new List<RbacMatrixItemDto>();
         foreach (var controller in typeof(RolePermissionService).Assembly.GetTypes().Where(t => typeof(ControllerBase).IsAssignableFrom(t)))
@@ -77,6 +90,7 @@ public sealed class RolePermissionService(AppDbContext db)
             if (!modules.TryGetValue(name, out var module)) continue;
             foreach (var method in controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
+                if (method.GetCustomAttribute<NonActionAttribute>() is not null) continue;
                 var http = method.GetCustomAttributes<HttpMethodAttribute>().FirstOrDefault();
                 if (http == null) continue;
                 var attributes = controller.GetCustomAttributes<AuthorizeAttribute>().Concat(method.GetCustomAttributes<AuthorizeAttribute>()).ToArray();
@@ -106,6 +120,10 @@ public sealed class RolePermissionService(AppDbContext db)
                     "UpdateSaleCustomer" => "khách hàng hóa đơn", "AddSaleLine" => "quét bản sách",
                     "RemoveSaleLine" => "bỏ dòng hóa đơn", "CancelSale" => "hủy hóa đơn",
                     "QuoteSale" => "tính giá hóa đơn", "CompleteSale" => "hoàn tất thanh toán",
+                    "GetCurrent" => "ca két hiện tại", "Open" => "mở ca két", "Close" => "đóng ca két",
+                    "GetEntries" => "sổ quỹ", "CreateAdjustment" => "đề nghị điều chỉnh két",
+                    "ListAdjustments" => "điều chỉnh két", "DecideAdjustment" => "duyệt điều chỉnh két",
+                    "DecideVariance" => "duyệt chênh lệch ca két",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
                         var t when t.Contains("image") => "ảnh", var t when t.Contains("status") => "trạng thái",

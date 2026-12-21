@@ -29,6 +29,9 @@ import { DamagePenaltyApprovalsTable } from '../components/DamagePenaltyApproval
 import { DamagePenaltyDetailDrawer } from '../components/DamagePenaltyDetailDrawer'
 import { DisposalReversalApprovalsTable } from '../components/DisposalReversalApprovalsTable'
 import { DisposalReversalDetailDrawer } from '../components/DisposalReversalDetailDrawer'
+import { CashSessionApprovalsTable } from '../components/CashSessionApprovalsTable'
+import { CashSessionApprovalDetailDrawer } from '../components/CashSessionApprovalDetailDrawer'
+import type { CashApprovalSelection } from '../components/CashSessionApprovalDetailDrawer'
 
 export default function ApprovalsPage() {
   const navigate = useNavigate()
@@ -63,6 +66,7 @@ export default function ApprovalsPage() {
   const [selectedBuybackId, setSelectedBuybackId] = useState<string | null>(null)
   const [selectedDamageId, setSelectedDamageId] = useState<string | null>(null)
   const [selectedDisposalId, setSelectedDisposalId] = useState<string | null>(null)
+  const [cashSelection, setCashSelection] = useState<CashApprovalSelection | null>(null)
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
 
@@ -75,7 +79,7 @@ export default function ApprovalsPage() {
 
   const { data: pageResult, isLoading, isError: isListError, refetch: refetchList } = useApprovalsQuery(queryParams, canReadInventoryAdjustment)
   const { data: stats } = useApprovalsStatsQuery(canReadInventoryAdjustment)
-  const { data: overviewStats, isError: isOverviewError, refetch: refetchOverview } = useApprovalsOverviewStatsQuery(canReadInventoryAdjustment)
+  const { data: overviewStats, isError: isOverviewError, refetch: refetchOverview } = useApprovalsOverviewStatsQuery(visibleTabs.length > 0)
 
   const currentUser = session?.user ?? { name: 'Người dùng nội bộ', role: 'Chưa xác thực' }
   const currentUserId = session?.user?.id
@@ -102,6 +106,7 @@ export default function ApprovalsPage() {
     'damage-penalty': overviewStats?.damagePenaltyPending ?? 0,
     'inventory-adjustment': overviewStats?.inventoryAdjustmentPending ?? stats?.pendingApproval ?? 0,
     'disposal-reversal': overviewStats?.disposalReversalPending ?? 0,
+    'cash-sessions': overviewStats?.cashSessionPending ?? 0,
   }
 
   const handleSelectTab = (tab: ApprovalTabKey) => {
@@ -143,7 +148,7 @@ export default function ApprovalsPage() {
         {/* 4 StatCards KPI Overview */}
         {!isOverviewError && canReadInventoryAdjustment && <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard
-            description="Tất cả 4 phân hệ ngoại lệ"
+            description="Tất cả phân hệ ngoại lệ"
             label="Chờ xử lý"
             value={pendingCount}
             valueColor={pendingCount > 0 ? 'amber' : 'default'}
@@ -182,6 +187,7 @@ export default function ApprovalsPage() {
         {effectiveActiveTab === 'disposal-reversal' && (
           <DisposalReversalApprovalsTable onSelectRequest={(id) => setSelectedDisposalId(id)} />
         )}
+        {effectiveActiveTab === 'cash-sessions' && <section aria-label="Ca két & Chênh lệch"><CashSessionApprovalsTable onSelectRequest={setCashSelection} /></section>}
 
         {/* Tab 3 Content: Duyệt Điều chỉnh Kho sau Kiểm kê */}
         {effectiveActiveTab === 'inventory-adjustment' && (
@@ -349,6 +355,7 @@ export default function ApprovalsPage() {
       </div>
 
       {/* Drawers and Modals for each category */}
+      {cashSelection && <CashSessionApprovalDetailDrawer selection={cashSelection} currentUserId={currentUserId} isAdmin={isAdmin} onClose={() => setCashSelection(null)} />}
       <BuybackDetailDrawer
         currentUserId={currentUserId}
         isAdmin={isAdmin}

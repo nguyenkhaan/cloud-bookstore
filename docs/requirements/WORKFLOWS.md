@@ -10,7 +10,7 @@ Các luồng này mô tả hành vi đầu-cuối. Đặc tả chi tiết ở b�
 2. Backend kiểm tra bản Khả dụng, đã định giá và chưa bị khóa.
 3. Nhân viên chọn khách hàng hoặc khách vãng lai.
 4. Hệ thống tính giá và giảm theo hạng.
-5. Khách thanh toán tiền mặt hoặc VietQR.
+5. Khách thanh toán tiền mặt hoặc PayOS Hosted Checkout.
 6. Sau khi xác nhận đủ tiền, hóa đơn hoàn tất, bản chuyển Đã bán và doanh thu được ghi nhận.
 7. Nếu thông báo Zalo lỗi, hóa đơn vẫn hoàn tất và thông báo chuyển hàng đợi gửi lại.
 
@@ -22,7 +22,7 @@ Nhánh lỗi chính: CopyBarcode sai/trùng, xung đột đồng thời, thanh t
 2. Quét CopyBarcode từng bản; backend khóa bản hợp lệ cho phiếu.
 3. Hệ thống xác định hạng, hạn mức và hạn trả tối đa.
 4. Hệ thống tính cọc bằng 100% tổng giá bán thực tế.
-5. Khách nộp đủ cọc bằng tiền mặt hoặc VietQR.
+5. Khách nộp đủ cọc bằng tiền mặt hoặc PayOS Hosted Checkout.
 6. Phiếu chuyển Đang thuê; các bản chuyển Đang cho thuê.
 7. Hệ thống phát hành chứng từ và gửi Zalo một chiều.
 
@@ -64,14 +64,14 @@ Nhánh lỗi chính: CopyBarcode sai/trùng, xung đột đồng thời, thanh t
 5. Quản lý kho tạo đề nghị điều chỉnh; Admin duyệt hoặc từ chối.
 6. Sau duyệt, trạng thái/tồn kho được cập nhật và khóa được giải phóng.
 
-## WF-07 — Thanh toán VietQR
+## WF-07: Thanh toán PayOS
 
-1. Chứng từ tạo yêu cầu có mã tham chiếu duy nhất và QR hết hạn sau 15 phút.
-2. Backend nhận, xác thực và lưu sự kiện webhook.
-3. Sự kiện được xử lý idempotent và đối chiếu tham chiếu, số tiền, tài khoản nhận.
+1. Chứng từ tạo yêu cầu thanh toán chờ và lấy link PayOS với mã đơn duy nhất, hết hạn mặc định sau 15 phút.
+2. Khách mở trang PayOS Hosted Checkout; quay lại hoặc hủy trên PayOS không tự xác nhận thanh toán.
+3. Backend xác thực webhook PayOS, xử lý idempotent và đối chiếu mã đơn, mã link, số tiền và trạng thái chứng từ.
 4. Khớp đầy đủ: thanh toán Thành công và chứng từ tiếp tục.
 5. Sai lệch/đến muộn: chuyển Cần đối soát, không tự hoàn tất chứng từ.
-6. Khi mất kết nối, frontend tra cứu lại bằng mã yêu cầu thay vì tạo giao dịch mới.
+6. Khi mất kết nối, frontend tra cứu giao dịch hiện tại; có thể thanh toán tiền mặt theo quy tắc ca két.
 
 ## WF-08 — Ca thu ngân
 

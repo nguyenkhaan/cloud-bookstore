@@ -23,6 +23,8 @@ namespace backend.src.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("seq_cash_adjustment_no");
+
             modelBuilder.HasSequence("seq_copy_barcode");
 
             modelBuilder.HasSequence("seq_sale_invoice_no");
@@ -184,6 +186,81 @@ namespace backend.src.Data.Migrations
                     b.ToTable("book_series", (string)null);
                 });
 
+            modelBuilder.Entity("backend.src.Models.CashSessionAdjustmentModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdjustmentNo")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("CashSessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("IsPostClose")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("PENDING_APPROVAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdjustmentNo")
+                        .IsUnique();
+
+                    b.HasIndex("CashSessionId");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+
+                    b.HasIndex("RequestedBy");
+
+                    b.HasIndex("ReviewedBy");
+
+                    b.ToTable("cash_session_adjustments", (string)null);
+                });
+
             modelBuilder.Entity("backend.src.Models.CashSessionModel", b =>
                 {
                     b.Property<Guid>("Id")
@@ -219,11 +296,24 @@ namespace backend.src.Data.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("OPEN");
 
+                    b.Property<string>("VarianceApprovalNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("VarianceApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("VarianceApprovedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("VarianceDecision")
+                        .HasColumnType("text");
+
                     b.Property<string>("VarianceNote")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("VarianceSubmittedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
@@ -1003,6 +1093,10 @@ namespace backend.src.Data.Migrations
                     b.Property<Guid?>("CashSessionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1027,6 +1121,16 @@ namespace backend.src.Data.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("PayOsExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("PayOsOrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayOsPaymentLinkId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("PaymentNo")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1035,13 +1139,6 @@ namespace backend.src.Data.Migrations
                     b.Property<string>("PaymentType")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<DateTime?>("QrExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("QrReference")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
 
                     b.Property<Guid?>("RentalSlipId")
                         .HasColumnType("uuid");
@@ -1073,10 +1170,12 @@ namespace backend.src.Data.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
 
-                    b.HasIndex("PaymentNo")
+                    b.HasIndex("PayOsOrderCode")
                         .IsUnique();
 
-                    b.HasIndex("QrReference")
+                    b.HasIndex("PayOsPaymentLinkId");
+
+                    b.HasIndex("PaymentNo")
                         .IsUnique();
 
                     b.HasIndex("RentalSlipId");
@@ -1090,6 +1189,81 @@ namespace backend.src.Data.Migrations
                     b.HasIndex("WorkRecordId");
 
                     b.ToTable("payments", (string)null);
+                });
+
+            modelBuilder.Entity("backend.src.Models.PaymentWebhookEventModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountNo")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("BankReference")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("ExternalEventId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("MismatchReason")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("PayOsOrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayOsPaymentLinkId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProcessingOutcome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReconciliationStatus")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TransferContent")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentId");
+
+                    b.HasIndex("Provider", "ExternalEventId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_payment_webhook_provider_event");
+
+                    b.ToTable("payment_webhook_events", (string)null);
                 });
 
             modelBuilder.Entity("backend.src.Models.PayrollAdjustmentModel", b =>
@@ -2329,6 +2503,26 @@ namespace backend.src.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("backend.src.Models.CashSessionAdjustmentModel", b =>
+                {
+                    b.HasOne("backend.src.Models.CashSessionModel", null)
+                        .WithMany()
+                        .HasForeignKey("CashSessionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("backend.src.Models.EmployeeModel", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("backend.src.Models.EmployeeModel", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
             modelBuilder.Entity("backend.src.Models.CashSessionModel", b =>
                 {
                     b.HasOne("backend.src.Models.EmployeeModel", null)
@@ -2520,6 +2714,14 @@ namespace backend.src.Data.Migrations
                     b.HasOne("backend.src.Models.EmployeeWorkRecordModel", null)
                         .WithMany()
                         .HasForeignKey("WorkRecordId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("backend.src.Models.PaymentWebhookEventModel", b =>
+                {
+                    b.HasOne("backend.src.Models.PaymentModel", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
