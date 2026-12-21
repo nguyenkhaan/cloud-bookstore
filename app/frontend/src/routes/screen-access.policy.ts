@@ -184,13 +184,16 @@ export const SCREEN_POLICIES = {
 
   settings: policy('/settings', access('R', 'U', 'R'), {
     navId: 'settings',
-    children: ['settingsRental', 'settingsTiers', 'settingsRbac', 'settingsIntegrations'],
+    children: ['settingsRental', 'settingsTiers', 'settingsBuyback', 'settingsRbac', 'settingsIntegrations'],
   }),
   settingsRental: apiPolicy('/settings/rental', access('R', 'U', 'R'), ['Settings.GetRentalPolicy'], ['Settings.UpdateRentalPolicy'], {
     navId: 'settings.rental',
   }),
   settingsTiers: apiPolicy('/settings/tiers', access('R', 'U', 'R'), ['Settings.GetMembershipPolicy'], ['Settings.UpdateMembershipPolicy'], {
     navId: 'settings.tiers',
+  }),
+  settingsBuyback: apiPolicy('/settings/buyback', access('R', 'U', 'R'), ['Settings.GetBuybackPolicy'], ['Settings.UpdateBuybackPolicy'], {
+    navId: 'settings.buyback',
   }),
   settingsRbac: apiPolicy('/settings/rbac', access('N', 'U', 'N'), ['Settings.GetRbacMatrix'], ['Settings.UpdateRbacMatrix'], {
     navId: 'settings.rbac',

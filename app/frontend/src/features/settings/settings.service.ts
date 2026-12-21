@@ -1,10 +1,14 @@
 import axios, { type AxiosError, type AxiosResponse } from 'axios'
 import { privateClient } from '@/api/client'
 import type {
+  BuybackPolicyConfig,
   IntegrationsConfig,
   MembershipPolicyConfig,
+  MembershipPolicyImpactPreview,
+  PreviewMembershipPolicyRequest,
   RbacMatrixConfig,
   RentalPolicyConfig,
+  UpdateBuybackPolicyRequest,
   UpdateIntegrationsRequest,
   UpdateMembershipPolicyRequest,
   UpdateRbacMatrixRequest,
@@ -59,6 +63,22 @@ export async function getMembershipPolicy(): Promise<MembershipPolicyConfig> {
 
 export async function updateMembershipPolicy(request: UpdateMembershipPolicyRequest): Promise<MembershipPolicyConfig> {
   return requestData(() => privateClient.put<MembershipPolicyConfig>('/settings/membership-policy', request))
+}
+
+export async function previewMembershipPolicyImpact(
+  request: PreviewMembershipPolicyRequest,
+): Promise<MembershipPolicyImpactPreview> {
+  return requestData(() =>
+    privateClient.post<MembershipPolicyImpactPreview>('/settings/membership-policy/preview', request),
+  )
+}
+
+export async function getBuybackPolicy(): Promise<BuybackPolicyConfig> {
+  return requestData(() => privateClient.get<BuybackPolicyConfig>('/settings/buyback-policy'))
+}
+
+export async function updateBuybackPolicy(request: UpdateBuybackPolicyRequest): Promise<BuybackPolicyConfig> {
+  return requestData(() => privateClient.put<BuybackPolicyConfig>('/settings/buyback-policy', request))
 }
 
 export async function getRbacMatrix(): Promise<RbacMatrixConfig> {

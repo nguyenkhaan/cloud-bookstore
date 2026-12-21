@@ -10,7 +10,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { posPaths } from '../pos.route'
-import type { PosTab, QuickSeriesFixture } from '../pos-transaction.type'
+import type { PosTab } from '../pos-transaction.type'
 import { PosBuybackPanel } from '../components/PosBuybackPanel'
 import { PosRentalPanel } from '../components/PosRentalPanel'
 import { PosRenewalPanel } from '../components/PosRenewalPanel'
@@ -19,8 +19,7 @@ import { PosSalePanel } from '../components/PosSalePanel'
 import { PaymentReconciliationDrawer } from '../components/PaymentReconciliationDrawer'
 import { usePaymentReconciliationsQuery } from '../pos-payment.hook'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
-import { QuickSeriesPickerModal } from '../components/QuickSeriesPickerModal'
-import { getVisiblePosTabs } from '../pos-transaction.fixture'
+import { getVisiblePosTabs } from '../pos-tabs'
 
 export default function PosWorkspacePage() {
   const navigate = useNavigate()
@@ -42,8 +41,6 @@ export default function PosWorkspacePage() {
   const [selectedTab, setSelectedTab] = useState<PosTab>(firstVisibleTab)
   const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
   const [saleResetKey, setSaleResetKey] = useState(0)
-  const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
-  const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
   const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
   const canReconcile = role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations')
   const reconciliationQueue = usePaymentReconciliationsQuery(canReconcile)
@@ -115,19 +112,12 @@ export default function PosWorkspacePage() {
           <div className="flex justify-end"><Button type="button" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>Đối soát PayOS{reconciliationQueue.data && <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">{reconciliationQueue.data.pendingCount}</span>}</Button></div>
         )}
 
-        {activeTab === 'sale' && <PosSalePanel key={search} quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} resetSignal={saleResetKey} />}
+        {activeTab === 'sale' && <PosSalePanel key={search} resetSignal={saleResetKey} />}
         {activeTab === 'rental' && <PosRentalPanel />}
         {activeTab === 'renewal' && <PosRenewalPanel />}
         {activeTab === 'return' && <PosReturnPanel />}
-        {activeTab === 'buyback' && (
-          <PosBuybackPanel
-            onConsumeQuickPickerBatch={() => setQuickPickerPreview(undefined)}
-            onOpenQuickPicker={() => setIsQuickPickerOpen(true)}
-            quickPickerBatch={quickPickerPreview}
-          />
-        )}
+        {activeTab === 'buyback' && <PosBuybackPanel />}
       </div>
-      <QuickSeriesPickerModal open={isQuickPickerOpen} onClose={() => setIsQuickPickerOpen(false)} onApply={(fixture) => setQuickPickerPreview(fixture)} />
       <PaymentReconciliationDrawer open={canReconcile && isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
     </AppLayout>
   )

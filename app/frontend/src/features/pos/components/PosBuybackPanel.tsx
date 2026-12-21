@@ -8,6 +8,8 @@ import {
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useBuybackPolicy } from '@/features/settings/settings.hook'
+import { useCurrentCashSessionQuery } from '../cash-session.hook'
 import { IsbnEditionRegisterModal } from '@/features/catalog/components/IsbnEditionRegisterModal'
 import { useEditionsPageQuery, useTitlesPageQuery } from '@/features/catalog/catalog.hook'
 import {
@@ -22,7 +24,6 @@ import type {
   MetadataSource,
 } from '@/features/catalog/catalog.type'
 import { isLikelyIsbn, normalizeIsbnInput } from '@/features/catalog/isbn-lookup.utils'
-import type { QuickSeriesFixture } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
 import { PosBuybackConfirmDialog } from './buyback/PosBuybackConfirmDialog'
 import { PosBuybackEvaluatorCard } from './buyback/PosBuybackEvaluatorCard'
@@ -35,11 +36,11 @@ import {
   lookupBuybackIsbn,
 } from './buyback/pos-buyback.api'
 import {
-  CASH_DRAWER_BEFORE,
   EXCEED_REASON_OPTIONS,
-  GRADE_META,
-  SINGLE_ITEM_APPROVAL_LIMIT,
-  SLIP_TOTAL_APPROVAL_LIMIT,
+  exceedsLimit,
+  gradePriceRange,
+  suggestBuyPrice,
+  suggestedRangeLabel,
   type BuybackApprovalStage,
   type BuybackGrade,
   type BuybackLineItem,
@@ -49,19 +50,16 @@ import {
 
 export type { BuybackLineItem }
 
-interface PosBuybackPanelProps {
-  onOpenQuickPicker: () => void
-  quickPickerBatch?: QuickSeriesFixture | null
-  onConsumeQuickPickerBatch?: () => void
-}
-
-export function PosBuybackPanel({
-  onOpenQuickPicker,
-  quickPickerBatch,
-  onConsumeQuickPickerBatch,
-}: PosBuybackPanelProps) {
+export function PosBuybackPanel() {
   const seqRef = useRef(1)
   const { can } = usePermissions()
+  const { data: buybackPolicy } = useBuybackPolicy(can('Settings.GetBuybackPolicy'))
+  const singleItemLimit = buybackPolicy?.singleItemApprovalLimit
+  const slipTotalLimit = buybackPolicy?.slipTotalApprovalLimit
+  const rangeFor = (grade: BuybackGrade) => gradePriceRange(buybackPolicy, grade)
+  const cashSessionQuery = useCurrentCashSessionQuery(can('CashSessions.GetCurrent'))
+  const openSession = cashSessionQuery.data?.session
+  const drawerBefore = openSession?.status === 'OPEN' ? openSession.theoreticalBalance : null
   const canRegisterCatalogEdition = can('Editions.CreateEdition')
   const canCreateTitle = can('BookTitles.CreateTitle')
 
@@ -162,42 +160,17 @@ export function PosBuybackPanel({
     })
   }, [editions, titlesById])
 
-  if (quickPickerBatch && quickPickerBatch.selectedVolumes.length > 0) {
-    const startNumber = 31 + lines.length
-    const unfoldedLines: BuybackLineItem[] = quickPickerBatch.selectedVolumes.map((vol, idx) => {
-      const price = quickPickerBatch.agreedPricePerVolume
-      const overLimit = price > SINGLE_ITEM_APPROVAL_LIMIT
-      return {
-        id: `quick-${startNumber + idx}-${vol}`,
-        editionId: null,
-        titleName: `${quickPickerBatch.seriesName} - ${vol.replace('T.', 'Tập ')}`,
-        grade: quickPickerBatch.grade,
-        buyPrice: price,
-        expectedSellingPrice: quickPickerBatch.expectedSalePricePerVolume,
-        barcodePreview: overLimit ? 'Chờ duyệt → Sinh mã' : 'Chờ chi tiền → Sinh mã',
-        needsApproval: overLimit,
-      }
-    })
-    setLines((prev) => [...prev, ...unfoldedLines])
-    onConsumeQuickPickerBatch?.()
-  }
+  const suggestedRangeText = suggestedRangeLabel(currentCoverPrice, rangeFor(selectedGrade))
 
-  const suggestedRangeText = useMemo(() => {
-    const meta = GRADE_META[selectedGrade]
-    const min = Math.round((currentCoverPrice * meta.minPct) / 1000) * 1000
-    const max = Math.round((currentCoverPrice * meta.maxPct) / 1000) * 1000
-    return `${min.toLocaleString('vi-VN')}–${max.toLocaleString('vi-VN')}đ`
-  }, [currentCoverPrice, selectedGrade])
-
-  const isCurrentItemOverLimit = agreedBuyPrice > SINGLE_ITEM_APPROVAL_LIMIT
+  const isCurrentItemOverLimit = exceedsLimit(agreedBuyPrice, singleItemLimit)
 
   const summary = useMemo(() => {
     const totalCopies = lines.length
     const totalPayout = lines.reduce((sum, item) => sum + item.buyPrice, 0)
-    const hasOverLimitItem = lines.some((item) => item.buyPrice > SINGLE_ITEM_APPROVAL_LIMIT)
-    const isTotalOverLimit = totalPayout > SLIP_TOTAL_APPROVAL_LIMIT
+    const hasOverLimitItem = lines.some((item) => exceedsLimit(item.buyPrice, singleItemLimit))
+    const isTotalOverLimit = exceedsLimit(totalPayout, slipTotalLimit)
     const requiresApproval = hasOverLimitItem || isTotalOverLimit
-    const drawerAfter = Math.max(0, CASH_DRAWER_BEFORE - (payoutMethod === 'CASH' ? totalPayout : 0))
+    const drawerAfter = drawerBefore === null ? null : drawerBefore - (payoutMethod === 'CASH' ? totalPayout : 0)
     return {
       totalCopies,
       totalPayout,
@@ -206,7 +179,7 @@ export function PosBuybackPanel({
       requiresApproval,
       drawerAfter,
     }
-  }, [lines, payoutMethod])
+  }, [drawerBefore, lines, payoutMethod, singleItemLimit, slipTotalLimit])
 
   const applyBuybackDetail = (detail: CustomerBuybackDetailDto) => {
     setActiveBuybackId(detail.id)
@@ -281,8 +254,7 @@ export function PosBuybackPanel({
   const populateFromLocalEdition = (ed: BookEdition, titleOverride?: BookTitle | null) => {
     const t = titleOverride ?? titlesById.get(ed.titleId)
     const cover = ed.coverPrice > 0 ? ed.coverPrice : 0
-    const meta = GRADE_META[selectedGrade]
-    const suggested = cover > 0 ? Math.round((cover * meta.defaultPct) / 1000) * 1000 : 0
+    const suggested = suggestBuyPrice(cover, rangeFor(selectedGrade))
 
     setSelectedEditionId(ed.id)
     setCachedEditions((prev) => (prev.some((item) => item.id === ed.id) ? prev : [ed, ...prev]))
@@ -311,8 +283,7 @@ export function PosBuybackPanel({
       candidate.suggestedCoverPriceVnd != null && candidate.suggestedCoverPriceVnd > 0
         ? candidate.suggestedCoverPriceVnd
         : 0
-    const meta = GRADE_META[selectedGrade]
-    const suggested = cover > 0 ? Math.round((cover * meta.defaultPct) / 1000) * 1000 : 0
+    const suggested = suggestBuyPrice(cover, rangeFor(selectedGrade))
 
     setSelectedEditionId('')
     setIsbnQuery(candidate.isbn13 || candidate.isbn10 || isbnQuery.trim())
@@ -337,8 +308,7 @@ export function PosBuybackPanel({
 
   const handleSelectGrade = (grade: BuybackGrade) => {
     setSelectedGrade(grade)
-    const meta = GRADE_META[grade]
-    const suggested = currentCoverPrice > 0 ? Math.round((currentCoverPrice * meta.defaultPct) / 1000) * 1000 : 0
+    const suggested = suggestBuyPrice(currentCoverPrice, rangeFor(grade))
     setAgreedBuyPrice(suggested)
   }
 
@@ -401,8 +371,7 @@ export function PosBuybackPanel({
         [found.author, found.publisher, found.publishYear].filter(Boolean).join(' - ') || 'Ấn bản kho',
       )
       setCurrentCoverPrice(found.coverPrice)
-      const meta = GRADE_META[selectedGrade]
-      const suggested = found.coverPrice > 0 ? Math.round((found.coverPrice * meta.defaultPct) / 1000) * 1000 : 0
+      const suggested = suggestBuyPrice(found.coverPrice, rangeFor(selectedGrade))
       setAgreedBuyPrice(suggested)
       setExpectedSalePrice(0)
       notify.success(`Đã tra cứu từ DB: "${found.titleName}" (Giá bìa ${formatVnd(found.coverPrice)}).`)
@@ -426,7 +395,7 @@ export function PosBuybackPanel({
       notify.error('Vui lòng nhập Giá thỏa thuận thực tế (> 0đ) trước khi thêm.')
       return
     }
-    const overLimit = agreedBuyPrice > SINGLE_ITEM_APPROVAL_LIMIT
+    const overLimit = exceedsLimit(agreedBuyPrice, singleItemLimit)
     const seq = seqRef.current++
     const newItem: BuybackLineItem = {
       id: `bb-${seq}`,
@@ -448,7 +417,7 @@ export function PosBuybackPanel({
       prev.map((item) => {
         if (item.id !== id) return item
         const updated = { ...item, ...patch }
-        updated.needsApproval = updated.buyPrice > SINGLE_ITEM_APPROVAL_LIMIT
+        updated.needsApproval = exceedsLimit(updated.buyPrice, singleItemLimit)
         return updated
       }),
     )
@@ -679,7 +648,6 @@ export function PosBuybackPanel({
             onChangeIsbnQuery={setIsbnQuery}
             onChangeTitle={setCurrentTitle}
             onIsbnLookup={(e) => void handleIsbnLookup(e)}
-            onOpenQuickPicker={onOpenQuickPicker}
             onRegisterExternalCandidate={(candidate) => setCandidateToRegister(candidate)}
             onSelectEditionOption={handleSelectEditionOption}
             onSelectGrade={handleSelectGrade}
@@ -702,6 +670,7 @@ export function PosBuybackPanel({
         <PosBuybackSummarySidebar
           approvalStatus={approvalStatus}
           drawerAfter={summary.drawerAfter}
+          drawerBefore={drawerBefore}
           exceedReason={exceedReason}
           isBusy={isBusy}
           onChangeExceedReason={setExceedReason}
@@ -743,6 +712,7 @@ export function PosBuybackPanel({
         <PosBuybackConfirmDialog
           buybackCode={activeBuybackCode}
           drawerAfter={summary.drawerAfter}
+          drawerBefore={drawerBefore}
           isSubmitting={isBusy}
           lines={lines}
           onClose={() => setIsConfirmDialogOpen(false)}

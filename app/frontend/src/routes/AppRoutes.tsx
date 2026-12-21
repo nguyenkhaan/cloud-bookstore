@@ -174,6 +174,7 @@ export default function AppRoutes() {
       <Route path={workspacePaths.settings} element={<RequireSession><RoleGuard screenId="settings"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/rental" element={<RequireSession><RoleGuard screenId="settingsRental"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/tiers" element={<RequireSession><RoleGuard screenId="settingsTiers"><SettingsPage /></RoleGuard></RequireSession>} />
+      <Route path="/settings/buyback" element={<RequireSession><RoleGuard screenId="settingsBuyback"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/rbac" element={<RequireSession><RoleGuard screenId="settingsRbac"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/integrations" element={<RequireSession><RoleGuard screenId="settingsIntegrations"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/catalog/categories" element={<RequireSession><RoleGuard screenId="catalogCategories"><CategoryTreePage /></RoleGuard></RequireSession>} />

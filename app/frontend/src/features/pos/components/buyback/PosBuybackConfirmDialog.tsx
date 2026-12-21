@@ -2,14 +2,14 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/common'
 import { formatVnd } from '../../pos-transaction.utils'
 import {
-  CASH_DRAWER_BEFORE,
   type BuybackLineItem,
   type BuybackPayoutMethod,
 } from './pos-buyback.utils'
 
 type PosBuybackConfirmDialogProps = {
   buybackCode: string
-  drawerAfter: number
+  drawerAfter: number | null
+  drawerBefore: number | null
   isSubmitting: boolean
   lines: BuybackLineItem[]
   onClose: () => void
@@ -24,6 +24,7 @@ type PosBuybackConfirmDialogProps = {
 export function PosBuybackConfirmDialog({
   buybackCode,
   drawerAfter,
+  drawerBefore,
   isSubmitting,
   lines,
   onClose,
@@ -79,10 +80,10 @@ export function PosBuybackConfirmDialog({
               <p className="text-sm font-bold text-indigo-700">
                 {payoutMethod === 'CASH' ? 'Tiền mặt từ két tại quầy' : 'Chuyển khoản ngân hàng'}
               </p>
-              {payoutMethod === 'CASH' && (
+              {payoutMethod === 'CASH' && drawerBefore !== null && (
                 <p className="text-xs text-slate-600">
-                  Két trước chi: <strong>{formatVnd(CASH_DRAWER_BEFORE)}</strong> → Sau chi:{' '}
-                  <strong>{formatVnd(drawerAfter)}</strong>
+                  Két trước chi: <strong>{formatVnd(drawerBefore)}</strong> → Sau chi:{' '}
+                  <strong>{formatVnd(drawerAfter ?? drawerBefore)}</strong>
                 </p>
               )}
             </div>

@@ -1,20 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getBuybackPolicy,
   getIntegrations,
   getMembershipPolicy,
   getRbacMatrix,
   getRentalPolicy,
   getSettingsHistory,
+  previewMembershipPolicyImpact,
+  updateBuybackPolicy,
   updateIntegrations,
   updateMembershipPolicy,
   updateRbacMatrix,
   updateRentalPolicy,
 } from './settings.service'
 import type {
+  BuybackPolicyConfig,
   IntegrationsConfig,
   MembershipPolicyConfig,
+  MembershipPolicyImpactPreview,
+  PreviewMembershipPolicyRequest,
   RbacMatrixConfig,
   RentalPolicyConfig,
+  UpdateBuybackPolicyRequest,
   UpdateIntegrationsRequest,
   UpdateMembershipPolicyRequest,
   UpdateRbacMatrixRequest,
@@ -25,6 +32,7 @@ export const settingsKeys = {
   all: ['settings'] as const,
   rental: () => [...settingsKeys.all, 'rental'] as const,
   tiers: () => [...settingsKeys.all, 'tiers'] as const,
+  buyback: () => [...settingsKeys.all, 'buyback'] as const,
   rbac: () => [...settingsKeys.all, 'rbac'] as const,
   integrations: () => [...settingsKeys.all, 'integrations'] as const,
 }
@@ -61,6 +69,32 @@ export function useUpdateMembershipPolicy() {
     onSuccess: (data) => {
       queryClient.setQueryData(settingsKeys.tiers(), data)
       void queryClient.invalidateQueries({ queryKey: ['settings-history', 'membership'] })
+      void queryClient.invalidateQueries({ queryKey: ['customers'] })
+    },
+  })
+}
+
+export function usePreviewMembershipPolicyImpact() {
+  return useMutation<MembershipPolicyImpactPreview, Error, PreviewMembershipPolicyRequest>({
+    mutationFn: previewMembershipPolicyImpact,
+  })
+}
+
+export function useBuybackPolicy(enabled = true) {
+  return useQuery<BuybackPolicyConfig>({
+    queryKey: settingsKeys.buyback(),
+    queryFn: getBuybackPolicy,
+    enabled,
+  })
+}
+
+export function useUpdateBuybackPolicy() {
+  const queryClient = useQueryClient()
+  return useMutation<BuybackPolicyConfig, Error, UpdateBuybackPolicyRequest>({
+    mutationFn: updateBuybackPolicy,
+    onSuccess: (data) => {
+      queryClient.setQueryData(settingsKeys.buyback(), data)
+      void queryClient.invalidateQueries({ queryKey: ['settings-history', 'buyback'] })
     },
   })
 }

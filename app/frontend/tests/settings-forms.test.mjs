@@ -135,20 +135,21 @@ test('integration section saves omit every other draft and preserve drafts after
 })
 
 test('membership save rejects invalid values and accepts discounts through 100%', async () => {
-  const tier = { name: 'REGULAR', minSpend: 0, maxSpend: null, maxBooks: 4, maxRentalDays: 10, rentDiscountPct: 100, saleDiscountPct: 0 }
-  for (const invalid of [{ minSpend: -1 }, { maxBooks: 0 }, { maxBooks: 1.5 }, { maxRentalDays: -1 }, { rentDiscountPct: 101 }, { saleDiscountPct: -1 }]) {
+  const tier = { name: 'REGULAR', minSpend: 0, maxSpend: null, maxBooks: 3, maxRentalDays: 10, rentDiscountPct: 0, saleDiscountPct: 0 }
+  for (const invalid of [{ minSpend: -1 }, { minSpend: 500000 }, { maxBooks: 0 }, { maxBooks: 1.5 }, { maxRentalDays: -1 }, { rentDiscountPct: 101 }, { saleDiscountPct: -1 }]) {
     const form = mount('components/ScrSys02MembershipTiers.tsx', 'ScrSys02MembershipTiers', { tiers: [{ ...tier, ...invalid }, ...tierItems.slice(1)], changeReason: 'Reason' })
     form.button('Lưu thay đổi hạng').props.onClick(); form.render()
     await form.button('Xác nhận áp dụng').props.onClick()
     assert.equal(form.requests.length, 0, JSON.stringify(invalid))
   }
-  const form = mount('components/ScrSys02MembershipTiers.tsx', 'ScrSys02MembershipTiers', { tiers: [tier, ...tierItems.slice(1)], changeReason: 'Reason' })
+  const goldWith100 = { ...tierItems[2], rentDiscountPct: 100, saleDiscountPct: 100 }
+  const form = mount('components/ScrSys02MembershipTiers.tsx', 'ScrSys02MembershipTiers', { tiers: [tier, tierItems[1], goldWith100], changeReason: 'Reason' })
   const discounts = form.nodes().filter(n => n.type === 'input' && n.props.min === '0' && n.props.max)
   assert.ok(discounts.length >= 2)
   assert.ok(discounts.every(n => n.props.max === '100'))
   form.button('Lưu thay đổi hạng').props.onClick(); form.render()
   await form.button('Xác nhận áp dụng').props.onClick()
-  assert.equal(form.requests.length, 1)
+  assert.equal(form.requests.filter(r => 'changeReason' in r).length, 1)
 })
 
 test('membership requires all three server tiers before allowing edits', () => {

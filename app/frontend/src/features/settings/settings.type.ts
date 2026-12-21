@@ -7,6 +7,18 @@ export type UpdateRentalPolicyRequest = components['schemas']['UpdateRentalPolic
 export type MembershipTierItem = components['schemas']['MembershipTierItemDto']
 export type MembershipPolicyConfig = components['schemas']['MembershipPolicyConfigDto']
 export type UpdateMembershipPolicyRequest = components['schemas']['UpdateMembershipPolicyRequest']
+export type PreviewMembershipPolicyRequest = {
+  tiers: MembershipTierItem[]
+}
+export type MembershipPolicyImpactPreview = {
+  totalCustomers: number
+  affectedCustomers: number
+  upgradedCount: number
+  downgradedCount: number
+  regularCount: number
+  silverCount: number
+  goldCount: number
+}
 
 export type RbacMatrixItem = components['schemas']['RbacMatrixItemDto']
 export type RbacMatrixConfig = components['schemas']['RbacMatrixConfigDto']
@@ -20,5 +32,9 @@ export type SmtpIntegration = components['schemas']['SmtpIntegrationDto']
 export type IntegrationsConfig = components['schemas']['IntegrationsConfigDto']
 export type UpdateIntegrationsRequest = components['schemas']['UpdateIntegrationsRequest']
 
-export type SystemTabKey = 'rental' | 'tiers' | 'rbac' | 'integrations'
+export type BuybackGradeRule = components['schemas']['BuybackGradeRuleDto']
+export type BuybackPolicyConfig = components['schemas']['BuybackPolicyConfigDto']
+export type UpdateBuybackPolicyRequest = components['schemas']['UpdateBuybackPolicyRequest']
+
+export type SystemTabKey = 'rental' | 'tiers' | 'buyback' | 'rbac' | 'integrations'
 export type SettingsHistoryItem = components['schemas']['SettingsHistoryItemDto']

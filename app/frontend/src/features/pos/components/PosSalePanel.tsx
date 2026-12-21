@@ -20,14 +20,12 @@ import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkM
 import { getPayOsDisplay, parsePayOsReturnState } from '../pos-payment-display'
 import { publishDraftChange, publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
-import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
+import type { PaymentMethod, PaymentStatus } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
 import { PosPaymentPanel } from './PosPaymentPanel'
 import { PosScannerField } from './PosScannerField'
 
 interface PosSalePanelProps {
-  quickPickerPreview?: QuickSeriesFixture
-  onOpenQuickPicker: () => void
   resetSignal?: number
 }
 
@@ -75,7 +73,7 @@ function toErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSignal = 0 }: PosSalePanelProps) {
+export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
   const { search } = useLocation()
   const returnState = parsePayOsReturnState(search)
   const returnedPaymentId = returnState ? new URLSearchParams(search).get('paymentId') : null
@@ -490,9 +488,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
                   Giao dịch mới
                 </Button>
               )}
-              <Button type="button" size="xs" variant="outline" onClick={onOpenQuickPicker}>
-                Chọn nhanh theo bộ truyện
-              </Button>
             </div>
           }
           bodyClassName="space-y-4"
@@ -642,12 +637,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             <span className="text-slate-500">{activeLines.length} bản sách · Tổng tiền hàng</span>
             <strong className="text-lg text-slate-900">{formatVnd(subtotal)}</strong>
           </div>
-          {quickPickerPreview && (
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
-              Đã chọn nhanh {quickPickerPreview.selectedVolumes.length} tập · Giá dự kiến{' '}
-              {formatVnd(quickPickerPreview.selectedVolumes.length * quickPickerPreview.agreedPricePerVolume)}.
-            </div>
-          )}
         </Card>
 
         <Card title="Xem trước hóa đơn" subtitle="">

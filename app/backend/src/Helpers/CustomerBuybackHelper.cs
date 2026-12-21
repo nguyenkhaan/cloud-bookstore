@@ -20,9 +20,6 @@ public record ResolvedBuybackLineInput(
 
 public static class CustomerBuybackHelper
 {
-    public const long SingleItemApprovalLimit = 200_000L;
-    public const long SlipTotalApprovalLimit = 1_000_000L;
-    public const long DefaultDrawerBalance = 6_065_000L;
     public const string ApprovalAuditEntityType = "BUYBACK_APPROVAL";
 
     public static (string Name, string Phone) ValidateSeller(string? rawName, string? rawPhone)
@@ -328,18 +325,24 @@ public static class CustomerBuybackHelper
             .OrderByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var openSession = await dbContext.CashSessions.AsNoTracking()
-            .Where(s => s.Status == CashSessionStatus.OPEN)
-            .OrderByDescending(s => s.OpenedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        var drawerBefore = openSession?.OpeningBalance is > 0
-            ? openSession.OpeningBalance + 5_000_000L
-            : DefaultDrawerBalance;
         var method = payment?.Method ?? PaymentMethod.CASH;
-        var drawerAfter = method == PaymentMethod.CASH
-            ? Math.Max(0L, drawerBefore - receipt.TotalAmount)
-            : drawerBefore;
+        var policy = await BuybackPolicyHelper.ReadAsync(dbContext, cancellationToken);
+
+        // A cash payout preview is only meaningful against the open drawer, before the slip is paid.
+        long? drawerBefore = null;
+        long? drawerAfter = null;
+        if (receipt.Status != ApprovalStatus.COMPLETED)
+        {
+            var openSession = await dbContext.CashSessions.AsNoTracking()
+                .Where(s => s.Status == CashSessionStatus.OPEN)
+                .OrderByDescending(s => s.OpenedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (openSession is not null)
+            {
+                drawerBefore = (await CashSessionBalanceHelper.CalculateAsync(dbContext, openSession, cancellationToken)).TheoreticalBalance;
+                drawerAfter = method == PaymentMethod.CASH ? drawerBefore - receipt.TotalAmount : drawerBefore;
+            }
+        }
 
         var lineResponses = lines.Select(l =>
         {
@@ -369,7 +372,7 @@ public static class CustomerBuybackHelper
                 l.UnitCost,
                 expectedSelling,
                 l.Quantity,
-                l.UnitCost > SingleItemApprovalLimit,
+                l.UnitCost > policy.SingleItemApprovalLimit,
                 barcodes,
                 sampleCopy?.Status);
         }).ToList();

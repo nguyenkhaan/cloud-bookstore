@@ -114,6 +114,7 @@ public sealed class RolePermissionService(AppDbContext db)
                     "CheckIn" => "ghi nhận vào ca", "CheckOut" => "ghi nhận ra ca",
                     "GetRentalPolicy" or "UpdateRentalPolicy" => "chính sách thuê",
                     "GetMembershipPolicy" or "UpdateMembershipPolicy" => "chính sách thành viên",
+                    "GetBuybackPolicy" or "UpdateBuybackPolicy" => "chính sách thu mua",
                     "GetRbacMatrix" or "UpdateRbacMatrix" => "ma trận phân quyền",
                     "GetIntegrations" or "UpdateIntegrations" => "tích hợp",
                     "GetHistory" => "lịch sử cấu hình", "GetSales" => "mua sách", "GetRentals" => "thuê sách",

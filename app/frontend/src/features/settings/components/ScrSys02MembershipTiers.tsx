@@ -2,8 +2,8 @@ import React, { useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useMembershipPolicy, useUpdateMembershipPolicy } from '../settings.hook'
-import type { MembershipTierItem } from '../settings.type'
+import { useMembershipPolicy, usePreviewMembershipPolicyImpact, useUpdateMembershipPolicy } from '../settings.hook'
+import type { MembershipPolicyImpactPreview, MembershipTierItem } from '../settings.type'
 
 const TIER_LABELS: Record<string, string> = { REGULAR: 'Thường', SILVER: 'Bạc', GOLD: 'Vàng' }
 const formatVnd = (value: number) => new Intl.NumberFormat('vi-VN').format(value)
@@ -19,10 +19,13 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
   const { data: policy, isLoading, isError, refetch } = useMembershipPolicy()
   const [initialized, setInitialized] = useState(false)
   const updateMutation = useUpdateMembershipPolicy()
+  const previewMutation = usePreviewMembershipPolicyImpact()
 
   const [tiers, setTiers] = useState<MembershipTierItem[]>([])
   const [changeReason, setChangeReason] = useState<string>('Áp dụng ngưỡng liên tục và quyền lợi chiết khấu theo phân hạng thành viên.')
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false)
+  const [impactPreview, setImpactPreview] = useState<MembershipPolicyImpactPreview | null>(null)
+  const [previewError, setPreviewError] = useState<string>('')
 
   const hasAllTiers = policy?.tiers?.length === 3 &&
     ['REGULAR', 'SILVER', 'GOLD'].every(name => policy.tiers.some(tier => tier.name === name))
@@ -42,6 +45,52 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
     )
   }
 
+  const validateTiers = (): string | null => {
+    if (tiers.some(tier =>
+      !Number.isFinite(tier.minSpend) || tier.minSpend < 0 ||
+      (tier.maxSpend != null && (!Number.isFinite(tier.maxSpend) || tier.maxSpend < 0)) ||
+      !Number.isInteger(tier.maxBooks) || tier.maxBooks <= 0 ||
+      !Number.isInteger(tier.maxRentalDays) || tier.maxRentalDays <= 0 ||
+      [tier.rentDiscountPct, tier.saleDiscountPct].some(pct => !Number.isFinite(pct) || pct < 0 || pct > 100)
+    )) {
+      return 'Chi tiêu phải không âm; số sách và ngày thuê phải là số nguyên dương; chiết khấu từ 0 đến 100%.'
+    }
+
+    const reg = tiers.find((t) => t.name === 'REGULAR')
+    const sil = tiers.find((t) => t.name === 'SILVER')
+    const gld = tiers.find((t) => t.name === 'GOLD')
+    if (!reg || !sil || !gld) {
+      return 'Thiếu cấu hình đủ 3 hạng Thường, Bạc, Vàng.'
+    }
+    if (reg.minSpend !== 0) {
+      return 'Ngưỡng chi tiêu tối thiểu của hạng Thường phải bằng 0 VNĐ.'
+    }
+    if (!(reg.minSpend < sil.minSpend && sil.minSpend < gld.minSpend)) {
+      return 'Ngưỡng chi tiêu phải tăng dần: Thường (0đ) < Bạc < Vàng.'
+    }
+    if (reg.maxBooks > sil.maxBooks || sil.maxBooks > gld.maxBooks ||
+      reg.maxRentalDays > sil.maxRentalDays || sil.maxRentalDays > gld.maxRentalDays ||
+      reg.rentDiscountPct > sil.rentDiscountPct || sil.rentDiscountPct > gld.rentDiscountPct ||
+      reg.saleDiscountPct > sil.saleDiscountPct || sil.saleDiscountPct > gld.saleDiscountPct) {
+      return 'Quyền lợi (số sách, ngày thuê, chiết khấu) của hạng cao hơn không được thấp hơn hạng thấp hơn.'
+    }
+    return null
+  }
+
+  const handleOpenConfirm = async () => {
+    const validationError = validateTiers()
+    setImpactPreview(null)
+    setPreviewError(validationError ?? '')
+    setShowConfirmModal(true)
+    if (validationError) return
+    try {
+      const preview = await previewMutation.mutateAsync({ tiers })
+      setImpactPreview(preview)
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : 'Không thể tính xem trước số khách hàng đổi hạng.')
+    }
+  }
+
   const handleSave = async () => {
     if (!canEdit) {
       notify.error('Chỉ Admin mới có quyền thay đổi cấu hình hạng thành viên.')
@@ -53,14 +102,9 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
       return
     }
 
-    if (tiers.some(tier =>
-      !Number.isFinite(tier.minSpend) || tier.minSpend < 0 ||
-      (tier.maxSpend != null && (!Number.isFinite(tier.maxSpend) || tier.maxSpend < 0)) ||
-      !Number.isInteger(tier.maxBooks) || tier.maxBooks <= 0 ||
-      !Number.isInteger(tier.maxRentalDays) || tier.maxRentalDays <= 0 ||
-      [tier.rentDiscountPct, tier.saleDiscountPct].some(pct => !Number.isFinite(pct) || pct < 0 || pct > 100)
-    )) {
-      notify.error('Chi tiêu phải không âm; số sách và ngày thuê phải là số nguyên dương; chiết khấu từ 0 đến 100%.')
+    const validationError = validateTiers()
+    if (validationError) {
+      notify.error(validationError)
       return
     }
 
@@ -70,7 +114,8 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
         changeReason: changeReason.trim(),
       })
       setShowConfirmModal(false)
-      notify.success('Chính sách hạng thành viên và tỷ lệ chiết khấu đã được lưu thành công.')
+      setImpactPreview(null)
+      notify.success('Chính sách hạng thành viên đã được lưu và tự động tính lại hạng cho toàn bộ khách hàng.')
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Đã có lỗi xảy ra khi lưu.')
     }
@@ -323,7 +368,7 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
             <button
               type="button"
               disabled={!canEdit || updateMutation.isPending}
-              onClick={() => setShowConfirmModal(true)}
+              onClick={() => void handleOpenConfirm()}
               className="min-h-11 py-2.5 px-4 bg-indigo-600 text-white font-semibold text-xs rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-xs"
             >
               {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi hạng'}
@@ -341,8 +386,27 @@ export const ScrSys02MembershipTiers: React.FC<ScrSys02MembershipTiersProps> = (
                 Xác nhận lưu thay đổi hạng thành viên
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Các ngưỡng chi tiêu và mức chiết khấu mới sẽ có hiệu lực ngay lập tức.
+                Các ngưỡng chi tiêu và mức chiết khấu mới sẽ có hiệu lực ngay lập tức và tự động tính lại hạng cho toàn bộ khách hàng.
               </p>
+            </div>
+
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
+              {previewMutation.isPending ? (
+                <p>Đang tính toán số khách hàng bị ảnh hưởng...</p>
+              ) : previewError ? (
+                <p className="text-rose-700" role="alert">{previewError}</p>
+              ) : impactPreview ? (
+                <div className="space-y-1">
+                  <p className="font-bold">
+                    {impactPreview.affectedCustomers > 0
+                      ? `Dự kiến ${impactPreview.affectedCustomers} / ${impactPreview.totalCustomers} khách hàng sẽ đổi hạng (${impactPreview.upgradedCount} nâng hạng · ${impactPreview.downgradedCount} hạ hạng).`
+                      : `Không có khách hàng nào đổi hạng trong tổng số ${impactPreview.totalCustomers} khách hàng.`}
+                  </p>
+                  <p className="text-indigo-800">
+                    Phân bố sau khi áp dụng: Thường {impactPreview.regularCount} · Bạc {impactPreview.silverCount} · Vàng {impactPreview.goldCount}.
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             <div>

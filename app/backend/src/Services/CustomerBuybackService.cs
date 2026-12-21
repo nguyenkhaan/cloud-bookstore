@@ -54,9 +54,10 @@ public class CustomerBuybackService(
             sellerPhone,
             cancellationToken);
 
+        var policy = await BuybackPolicyHelper.ReadAsync(dbContext, cancellationToken);
         var totalAmount = resolvedLines.Sum(l => l.AgreedBuyPrice * l.Quantity);
-        var hasOverLimitItem = resolvedLines.Any(l => l.AgreedBuyPrice > CustomerBuybackHelper.SingleItemApprovalLimit);
-        var isTotalOverLimit = totalAmount > CustomerBuybackHelper.SlipTotalApprovalLimit;
+        var hasOverLimitItem = resolvedLines.Any(l => l.AgreedBuyPrice > policy.SingleItemApprovalLimit);
+        var isTotalOverLimit = totalAmount > policy.SlipTotalApprovalLimit;
         var needsApproval = hasOverLimitItem || isTotalOverLimit;
 
         var isApprovedNow = !needsApproval || isAdmin;

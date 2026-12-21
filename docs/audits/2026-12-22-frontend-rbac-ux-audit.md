@@ -51,7 +51,7 @@
 | 🟠 | A9 | Còn luồng tự đăng ký, mâu thuẫn PDR-009 | |
 | 🟠 | A10 | Admin không mở khóa được tài khoản bị khóa do đăng nhập sai | |
 | 🟠 | B5 | Backend trả "tiền két trước" = tiền đầu ca + 5.000.000 (số bịa) | |
-| 🟠 | B6 | Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ; không kiểm tra thứ tự ngưỡng | |
+| 🟠 | B6 | Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ; không kiểm tra thứ tự ngưỡng | ✅ Đã xử lý |
 | 🟠 | B7 | Xuất kho: không có API từ chối, bản sách không bị khóa khi phiếu chờ duyệt | |
 | 🟠 | B8 | Thu mua khớp ISBN bằng `Contains` và tải toàn bộ ấn bản vào bộ nhớ | |
 | 🟠 | U2 | Thu mua chỉ tìm được trong 100 ấn bản đầu tiên | ✅ Đã xử lý |
@@ -67,7 +67,7 @@
 | 🟡 | Y9 | Hiệu ứng tuyết rơi trên toàn app | |
 | 🟡 | M6–M8 | Fallback giả trong Cấu hình, modal nhập trọn bộ, POS | |
 | 🟡 | A11 | CSR-001, OPS-002 chưa chốt | |
-| 🟡 | B9 | Chặn thuê "quá hạn" không tính thời gian miễn phạt | |
+| 🟡 | B9 | Chặn thuê "quá hạn" không tính thời gian miễn phạt | ✅ Đã xử lý |
 | 🟡 | B10 | Phiếu thu mua lưu dữ liệu có cấu trúc trong chuỗi ghi chú | |
 | 🟡 | U4 | Thư mục `features/bookseries` không được route (code chết) | |
 | 🟡 | U5 | Tên trang/breadcrumb kiểu slop ("Hồ sơ 360°", "Lập & Quản lý…") | |
@@ -467,7 +467,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - Số dư lý thuyết thật đã có ở `CashSessionBalanceHelper.CalculateAsync` (đang dùng để chặn chi vượt két). Phần hiển thị nên dùng cùng nguồn đó.
 - Hạn mức duyệt `SingleItemApprovalLimit = 200_000`, `SlipTotalApprovalLimit = 1_000_000` cũng viết cứng (`:23-24`) → cùng gốc với A8 / O1.
 
-### 🟠 B6. Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ
+### 🟠 B6. Đổi ngưỡng hạng thành viên không tính lại hạng khách cũ — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý (+ P5):** `SystemSettingsService` bổ sung kiểm tra chặt thứ tự hạng (`REGULAR.MinSpend == 0`, `Thường < Bạc < Vàng`, quyền lợi sách/ngày/chiết khấu không giảm dần), tự động tính lại `TierId` cho toàn bộ khách hàng trong cùng transaction khi lưu và ghi `RecalculatedCustomers`/`UpgradedCount`/`DowngradedCount` vào audit log. Bổ sung API `POST /api/settings/membership-policy/preview` và hiển thị xem trước số khách hàng nâng/hạ hạng ngay trong modal xác nhận của `ScrSys02MembershipTiers.tsx`.
 
 - `app/backend/src/Services/SystemSettingsService.cs:186-207` (`UpdateMembershipPolicyAsync`): chỉ cập nhật bảng `MembershipTiers`, **không tính lại `TierId` của khách hàng**. Khách giữ hạng và mức giảm cũ cho tới giao dịch kế tiếp → giảm giá sai.
 - Không kiểm tra tính hợp lệ giữa các hạng: hạng Thường có `MinSpend = 0`, `Thường < Bạc < Vàng`, mức giảm/hạn mức không giảm dần. Admin có thể lưu cấu hình khiến `ResolveTierAsync` trả hạng sai.
@@ -485,7 +487,9 @@ Bảng tổng hợp độ phủ (chỉ liệt kê nhóm có thiếu sót; các n
 - `:141-146`: khớp ISBN bằng `Contains` → ISBN ngắn/không đầy đủ khớp nhầm ấn bản khác. `:149-155`: khớp tên bằng `Contains` hai chiều → càng dễ nhầm.
 - Sẽ hết tác dụng khi B2 được sửa (bắt buộc `EditionId`).
 
-### 🟡 B9. Chặn thuê "quá hạn" không tính thời gian miễn phạt
+### 🟡 B9. Chặn thuê "quá hạn" không tính thời gian miễn phạt — ✅ Đã xử lý 2026-12-22
+
+> **Đã xử lý:** `RentalValidator.EnsureCustomerEligibleForRentalAsync` áp dụng `overdueCutoffUtc = NowUtc.AddHours(-GracePeriodHours)` và `RentalService` truyền `GracePeriodHours` từ `SystemSettingsService.GetRentalPolicyAsync` (khớp công thức phạt `PDR-010`). Đã thêm test `OverdueBlock_RespectsConfiguredGracePeriodHours_BeforeBlockingNewRental` trong `RentalServiceTests.cs`.
 
 - `app/backend/src/Helpers/RentalValidator.cs:167-180`: khách bị chặn thuê mới ngay khi `DueAt < now`, trong khi PDR-010 cho 2 giờ miễn phạt. Khách đang trả trong giờ miễn phạt (chưa bị phạt) vẫn bị chặn lập phiếu mới.
 - **Sửa:** dùng `DueAt + gracePeriodHours` như công thức phạt.
@@ -578,7 +582,7 @@ Các đề xuất dưới đây sửa tận gốc nhiều lỗi cùng lúc. Mụ
 - [x] **B3, B4, M2 (+ P2, P3)** — Bỏ mọi giá tự đặt ở backend và frontend; bản sách thu mua vào trạng thái chờ định giá.
 - [x] **U1, U2** — Phân trang server cho Bộ sách, Đầu sách, Ấn bản, Bản sách; dropdown dùng typeahead.
 - [ ] **R5, O1, A8, B5, M1, M3–M5 (+ P4, P8)** — Bỏ dữ liệu giả còn lại: POS chọn nhanh, số két, giá bìa 80k, ma trận tập Bộ sách, nút toast; thêm cấu hình thu mua ở backend.
-- [ ] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
+- [x] **B6, B9 (+ P5)** — Tính lại hạng khi đổi chính sách, validate ngưỡng; chặn quá hạn theo thời gian miễn phạt.
 - [ ] **A2, A3, B7, B10 + Y8 (+ P1)** — Chốt lại schema rồi chạy lại migration: bảng phiếu xuất kho, phiếu kiểm kê, `ApprovalRequest` dùng chung, cột riêng cho dòng thu mua; gộp migration nếu DB còn ở giai đoạn dev.
 - [ ] **A1, A5** — Thêm danh sách hóa đơn bán và luồng đảo giao dịch thật (bán, thu mua, thanh toán) qua hàng chờ P1.
 - [ ] **O5, O6, U3, U5 (+ P6)** — Chuyển các trang danh sách sang `DataTable` có phân trang, bỏ KPI khỏi trang danh sách, đổi tên trang.

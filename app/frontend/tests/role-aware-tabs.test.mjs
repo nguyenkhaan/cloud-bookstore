@@ -16,7 +16,7 @@ before(async () => {
     appType: 'custom',
     server: { hmr: false, middlewareMode: true },
   })
-  posFixture = await server.ssrLoadModule('/src/features/pos/pos-transaction.fixture.ts')
+  posFixture = await server.ssrLoadModule('/src/features/pos/pos-tabs.ts')
   approvalTabs = await server.ssrLoadModule('/src/features/approvals/approvals-tabs.ts')
   settingsTabs = await server.ssrLoadModule('/src/features/settings/settings-tabs.ts')
   catalogWorkspace = await server.ssrLoadModule('/src/features/catalog/catalog-tabs.ts')
@@ -54,10 +54,10 @@ test('Approvals hides inventory adjustment from Employee but keeps it for Admin 
   assert.equal(approvalTabs.getVisibleApprovalTabs('ADMIN', grants('ADMIN')).some((tab) => tab.key === 'inventory-adjustment'), true)
 })
 
-test('Settings child policy exposes only Rental and Membership to non-Admin roles', () => {
-  assert.deepEqual(settingsTabs.getVisibleSettingsTabs('CASHIER', grants('CASHIER')).map((tab) => tab.key), ['rental', 'tiers'])
-  assert.deepEqual(settingsTabs.getVisibleSettingsTabs('INVENTORY_MANAGER', grants('INVENTORY_MANAGER')).map((tab) => tab.key), ['rental', 'tiers'])
-  assert.deepEqual(settingsTabs.getVisibleSettingsTabs('ADMIN', grants('ADMIN')).map((tab) => tab.key), ['rental', 'tiers', 'rbac', 'integrations'])
+test('Settings child policy exposes Rental, Membership and Buyback read-only to non-Admin roles', () => {
+  assert.deepEqual(settingsTabs.getVisibleSettingsTabs('CASHIER', grants('CASHIER')).map((tab) => tab.key), ['rental', 'tiers', 'buyback'])
+  assert.deepEqual(settingsTabs.getVisibleSettingsTabs('INVENTORY_MANAGER', grants('INVENTORY_MANAGER')).map((tab) => tab.key), ['rental', 'tiers', 'buyback'])
+  assert.deepEqual(settingsTabs.getVisibleSettingsTabs('ADMIN', grants('ADMIN')).map((tab) => tab.key), ['rental', 'tiers', 'buyback', 'rbac', 'integrations'])
 })
 
 test('Catalog hides each tab whose read permission is unavailable', () => {

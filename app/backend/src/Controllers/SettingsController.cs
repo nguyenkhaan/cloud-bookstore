@@ -69,6 +69,23 @@ public sealed class SettingsController(SystemSettingsService settingsService) : 
     }
     #endregion
 
+    #region Buyback Policy
+    [HttpGet("buyback-policy")]
+    [Permission(AllStaffRoles)]
+    [ProducesResponseType<BuybackPolicyConfigDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<BuybackPolicyConfigDto>> GetBuybackPolicy(CancellationToken cancellationToken)
+        => Ok(await settingsService.GetBuybackPolicyAsync(cancellationToken));
+
+    [HttpPut("buyback-policy")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<BuybackPolicyConfigDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BuybackPolicyConfigDto>> UpdateBuybackPolicy(
+        [FromBody] UpdateBuybackPolicyRequest request,
+        CancellationToken cancellationToken)
+        => Ok(await settingsService.UpdateBuybackPolicyAsync(request, CurrentActorId, cancellationToken));
+    #endregion
+
     #region SCR-SYS-02: Membership Policy
     [HttpGet("membership-policy")]
     [Permission(AllStaffRoles)]
@@ -76,6 +93,23 @@ public sealed class SettingsController(SystemSettingsService settingsService) : 
     public async Task<ActionResult<MembershipPolicyConfigDto>> GetMembershipPolicy(CancellationToken cancellationToken)
     {
         var result = await settingsService.GetMembershipPolicyAsync(cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("membership-policy/preview")]
+    [Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<MembershipPolicyImpactPreviewDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MembershipPolicyImpactPreviewDto>> PreviewMembershipPolicyImpact(
+        [FromBody] PreviewMembershipPolicyRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Tiers == null || request.Tiers.Count == 0)
+        {
+            return BadRequest(new { message = "Danh sách phân hạng thành viên không được rỗng." });
+        }
+
+        var result = await settingsService.PreviewMembershipPolicyImpactAsync(request, cancellationToken);
         return Ok(result);
     }
 

@@ -62,6 +62,7 @@ const matrix = {
   settings: ['R', 'R,U', 'R'],
   settingsRental: ['R', 'R,U', 'R'],
   settingsTiers: ['R', 'R,U', 'R'],
+  settingsBuyback: ['R', 'R,U', 'R'],
   settingsRbac: ['N', 'R,U', 'N'],
   settingsIntegrations: ['N', 'R,U', 'N'],
   bookSeries: ['N', 'N', 'N'],
@@ -104,7 +105,7 @@ test('parent workspaces expose only readable children and aggregate Inventory PO
   assert.deepEqual(policy.getReadableChildIds('pos', 'INVENTORY_MANAGER'), ['posBuyback'])
   assert.deepEqual(
     policy.getReadableChildIds('settings', 'CASHIER'),
-    ['settingsRental', 'settingsTiers'],
+    ['settingsRental', 'settingsTiers', 'settingsBuyback'],
   )
   assert.equal(policy.getEffectiveAccess('pos', 'INVENTORY_MANAGER'), 'U')
   assert.equal(policy.getEffectiveAccess('settings', 'CASHIER'), 'R')

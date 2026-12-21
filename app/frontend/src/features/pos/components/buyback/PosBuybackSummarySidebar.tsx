@@ -1,7 +1,6 @@
 import { Button, Card, SelectBox } from '@/components/common'
 import { formatVnd } from '../../pos-transaction.utils'
 import {
-  CASH_DRAWER_BEFORE,
   EXCEED_REASON_OPTIONS,
   type BuybackApprovalStage,
   type BuybackPayoutMethod,
@@ -9,7 +8,8 @@ import {
 
 type PosBuybackSummarySidebarProps = {
   approvalStatus: BuybackApprovalStage
-  drawerAfter: number
+  drawerAfter: number | null
+  drawerBefore: number | null
   exceedReason: string
   isBusy: boolean
   onChangeExceedReason: (value: string) => void
@@ -25,6 +25,7 @@ type PosBuybackSummarySidebarProps = {
 export function PosBuybackSummarySidebar({
   approvalStatus,
   drawerAfter,
+  drawerBefore,
   exceedReason,
   isBusy,
   onChangeExceedReason,
@@ -88,14 +89,22 @@ export function PosBuybackSummarySidebar({
         </div>
 
         <div className="space-y-2 border-t border-slate-100 pt-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">Két trước chi</span>
-            <strong className="font-bold text-slate-900">{formatVnd(CASH_DRAWER_BEFORE)}</strong>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">Két dự kiến sau chi</span>
-            <strong className="font-bold text-slate-900">{formatVnd(drawerAfter)}</strong>
-          </div>
+          {drawerBefore === null ? (
+            <p className="text-slate-600">Chưa mở ca két</p>
+          ) : (
+            <>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Két trước chi</span>
+                <strong className="font-bold text-slate-900">{formatVnd(drawerBefore)}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Két dự kiến sau chi</span>
+                <strong className={drawerAfter !== null && drawerAfter < 0 ? 'font-bold text-rose-700' : 'font-bold text-slate-900'}>
+                  {formatVnd(drawerAfter ?? drawerBefore)}
+                </strong>
+              </div>
+            </>
+          )}
         </div>
 
         <SelectBox

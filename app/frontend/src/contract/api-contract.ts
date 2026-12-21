@@ -9736,6 +9736,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/buyback-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BuybackPolicyConfigDto"];
+                        "application/json": components["schemas"]["BuybackPolicyConfigDto"];
+                        "text/json": components["schemas"]["BuybackPolicyConfigDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateBuybackPolicyRequest"];
+                    "text/json": components["schemas"]["UpdateBuybackPolicyRequest"];
+                    "application/*+json": components["schemas"]["UpdateBuybackPolicyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BuybackPolicyConfigDto"];
+                        "application/json": components["schemas"]["BuybackPolicyConfigDto"];
+                        "text/json": components["schemas"]["BuybackPolicyConfigDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/membership-policy": {
         parameters: {
             query?: never;
@@ -11432,6 +11507,14 @@ export interface components {
             quantity: number;
             imageUrl: null | string;
         };
+        BuybackGradeRuleDto: {
+            grade: string;
+            /** Format: double */
+            minPctOfCover: number;
+            /** Format: double */
+            maxPctOfCover: number;
+            warnReject: boolean;
+        };
         BuybackIsbnLookupResponse: {
             /** Format: uuid */
             editionId: string;
@@ -11470,6 +11553,17 @@ export interface components {
             quantity: number;
             /** Format: int64 */
             unitCost: number;
+        };
+        BuybackPolicyConfigDto: {
+            /** Format: int64 */
+            singleItemApprovalLimit: number;
+            /** Format: int64 */
+            slipTotalApprovalLimit: number;
+            grades: components["schemas"]["BuybackGradeRuleDto"][];
+            /** Format: date-time */
+            lastUpdatedAt: null | string;
+            lastUpdatedByName: null | string;
+            changeReason: null | string;
         };
         CancelInventoryAdjustmentRequestDto: {
             reason?: null | string;
@@ -11750,7 +11844,6 @@ export interface components {
         };
         CompleteCustomerBuybackRequest: {
             payoutMethod?: components["schemas"]["PaymentMethod"];
-            managerPin?: null | string;
             note?: null | string;
         };
         CompleteRentalRequest: {
@@ -11880,7 +11973,6 @@ export interface components {
             sellerPhone: null | string;
             payoutMethod?: components["schemas"]["PaymentMethod"];
             exceedReason?: null | string;
-            managerPin?: null | string;
             /** @default false */
             completeImmediately: boolean;
             lines?: null | components["schemas"]["CreateCustomerBuybackLineRequest"][];
@@ -12129,9 +12221,9 @@ export interface components {
             payoutMethod: components["schemas"]["PaymentMethod"];
             paymentNo: null | string;
             /** Format: int64 */
-            cashDrawerBefore: number;
+            cashDrawerBefore: null | number;
             /** Format: int64 */
-            cashDrawerAfter: number;
+            cashDrawerAfter: null | number;
             note: null | string;
             /** Format: uuid */
             createdBy: string;
@@ -14990,6 +15082,14 @@ export interface components {
         };
         UpdateBookSeriesStatusRequest: {
             isActive: boolean;
+        };
+        UpdateBuybackPolicyRequest: {
+            /** Format: int64 */
+            singleItemApprovalLimit: number;
+            /** Format: int64 */
+            slipTotalApprovalLimit: number;
+            grades: components["schemas"]["BuybackGradeRuleDto"][];
+            changeReason: string;
         };
         UpdateCategoryRequest: {
             name: string;

@@ -39,7 +39,6 @@ type PosBuybackEvaluatorCardProps = {
   onChangeIsbnQuery: (value: string) => void
   onChangeTitle: (value: string) => void
   onIsbnLookup: (event: FormEvent<HTMLFormElement>) => void
-  onOpenQuickPicker: () => void
   onRegisterExternalCandidate: (candidate: IsbnLookupCandidate) => void
   onSelectEditionOption: (editionId: string) => void
   onSelectGrade: (grade: BuybackGrade) => void
@@ -75,7 +74,6 @@ export function PosBuybackEvaluatorCard({
   onChangeIsbnQuery,
   onChangeTitle,
   onIsbnLookup,
-  onOpenQuickPicker,
   onRegisterExternalCandidate,
   onSelectEditionOption,
   onSelectGrade,
@@ -87,10 +85,6 @@ export function PosBuybackEvaluatorCard({
   return (
     <Card bodyClassName="space-y-5" padding="lg">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button onClick={onOpenQuickPicker} type="button" variant="outline">
-          + Thu mua theo Bộ truyện (Series Quick-Picker)
-        </Button>
-
         <div className="w-full min-w-0 sm:w-72">
           <SelectBox
             hideLabel
