@@ -46,7 +46,7 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | ID | Step | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
 | `P00-S01` | [Chốt cơ chế xác thực](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | BLOCKED | `OQ-002` |
-| `P00-S02` | [Chốt chính sách tài chính thuê](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | TODO | — |
+| `P00-S02` | [Chốt chính sách tài chính thuê](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Khánh | IN_PROGRESS | Đã chốt `OQ-003` và `OQ-004` tại [`PDR-010`](../decisions/PDR-010-rental-pricing-rounding-and-damage-policy.md) và đặc tả [`RENT-001`](../specs/RENT-001-rental-extension-return.md). Còn mở `OQ-006` (VietQR/webhook) và các OQ P1 của phase 06. |
 | `P00-S03` | [Chốt phạm vi tích hợp](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | TODO | — |
 | `P00-S04` | [Duyệt đầu vào triển khai](./phase-00-chot-yeu-cau-va-quyet-dinh.md) | Chưa gán | TODO | — |
 | `P01-S01` | [Chuẩn hóa môi trường local](./phase-01-setup-nen-tang.md) | Chưa gán | TODO | — |
@@ -105,14 +105,14 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | `P07-S02` | [Tính giá thành viên](./phase-07-ban-sach-tai-quay.md) | Chưa gán | IN_REVIEW | Spec [`SALE-001-pos-sales.md`](../specs/SALE-001-pos-sales.md). BE: `PATCH /api/sales/{id}`, `POST /api/sales/{id}/quote` (preview mặc định + `ApplyToDraft`), làm tròn `AwayFromZero`, snapshot `ListPrice`/`DiscountPct`/`DiscountAmount`/`FinalPrice`; FE: chọn/đổi khách hàng, kiểm tra & cập nhật giá trên `PosSalePanel`. Còn: E2E tự động. |
 | `P07-S03` | [Hoàn tất thanh toán bán](./phase-07-ban-sach-tai-quay.md) | Chưa gán | IN_REVIEW | Spec [`SALE-001-pos-sales.md`](../specs/SALE-001-pos-sales.md). BE: `POST /api/sales/{id}/complete` (CASH + `BANK_TRANSFER` đã `SUCCEEDED`), idempotency key, sequence `seq_sale_invoice_no` (`HD-xxxxxx`), chuyển `BookCopy.Status = SOLD`, cộng `EligibleSpend` + `MembershipService.RecalculateCustomerTierAsync(..., saveChanges: false)`; FE: hoàn tất tiền mặt tại quầy. Còn: nối VietQR Phase 06 & E2E tự động. |
 | `P07-S04` | [Đảo giao dịch quét nhầm](./phase-07-ban-sach-tai-quay.md) | Chưa gán | TODO | Tái sử dụng phê duyệt xuất hủy/đảo hiện có; hiện service chủ yếu ghi audit, cần liên kết chứng từ và thực hiện đảo tiền, tồn, chi tiêu hợp lệ trong transaction. |
-| `P08-S01` | [Kiểm tra điều kiện thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P08-S02` | [Khóa bản cho phiếu thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P08-S03` | [Thu cọc](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P08-S04` | [Phát hành chứng từ thuê](./phase-08-thue-sach.md) | Chưa gán | TODO | — |
-| `P09-S01` | [Gia hạn tại quầy](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
-| `P09-S02` | [Tiếp nhận trả toàn bộ](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
-| `P09-S03` | [Tính nghĩa vụ trả](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
-| `P09-S04` | [Đóng phiếu thuê](./phase-09-gia-han-tra-sach.md) | Chưa gán | TODO | — |
+| `P08-S01` | [Kiểm tra điều kiện thuê](./phase-08-thue-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST /api/rentals`, tìm khách, hiển thị lý do chặn & hạn mức); chờ UAT trực tiếp trên UI. |
+| `P08-S02` | [Khóa bản cho phiếu thuê](./phase-08-thue-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST/DELETE /api/rentals/{id}/lines`, `POST /api/rentals/{id}/cancel`, quét `CopyBarcode`, xem trước phí); chờ UAT trực tiếp trên UI. |
+| `P08-S03` | [Thu cọc](./phase-08-thue-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST /api/rentals/{id}/complete`, cọc 100%, cập nhật CCCD/địa chỉ > 1 triệu tại chỗ, idempotency); chờ UAT trực tiếp trên UI. |
+| `P08-S04` | [Phát hành chứng từ thuê](./phase-08-thue-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`GET /api/rentals`, `GET /api/rentals/{id}`, OpenAPI `api-contract.ts` đã sinh lại); chờ UAT trực tiếp trên UI. |
+| `P09-S01` | [Gia hạn tại quầy](./phase-09-gia-han-tra-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST /api/rentals/{id}/extensions`, chọn số ngày 1–7, hiển thị lịch sử gia hạn & lý do chặn); chờ UAT trực tiếp trên UI. |
+| `P09-S02` | [Tiếp nhận trả toàn bộ](./phase-09-gia-han-tra-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (quét kiểm định đủ 100% `CopyBarcode`, chọn `NORMAL`/`DAMAGED`/`LOST` từng cuốn); chờ UAT trực tiếp trên UI. |
+| `P09-S03` | [Tính nghĩa vụ trả](./phase-09-gia-han-tra-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST /api/rentals/{id}/return-quotes`, bảng khấu trừ từ BE, `DamageReviewModal` nối `approvalsService` duyệt hư hỏng ngoại lệ); chờ UAT trực tiếp trên UI. |
+| `P09-S04` | [Đóng phiếu thuê](./phase-09-gia-han-tra-sach.md) | Khánh | IN_REVIEW | BE + FE `/pos` xong (`POST /api/rentals/{id}/returns`, hoàn cọc/thu bổ sung idempotent, cập nhật `BookCopy`, `EligibleSpend` & hạng); chờ UAT trực tiếp trên UI. |
 | `P10-S01` | [Điều chỉnh tồn thông thường](./phase-10-kiem-ke-va-dieu-chinh-kho.md) | Chưa gán | TODO | — |
 | `P10-S02` | [Quét kiểm kê](./phase-10-kiem-ke-va-dieu-chinh-kho.md) | Chưa gán | TODO | — |
 | `P10-S03` | [Duyệt chênh lệch & Ngoại lệ SCR-APP-01](./phase-10-kiem-ke-va-dieu-chinh-kho.md) | Antigravity / Codex | IN_REVIEW | Spec: [`INV-005-inventory-adjustment-requests.md`](../specs/INV-005-inventory-adjustment-requests.md); `SCR-APP-01` hoàn thiện 4 tab nghiệp vụ (Giá thu mua, Phạt hư hỏng, Điều chỉnh tồn kho, Xuất hủy/Đảo hóa đơn) kèm 4 StatCards, filter, drawer chi tiết, duyệt/từ chối bảo vệ RBAC Admin; Backend: `dotnet test backend.sln`: 178/178 pass; Frontend: `bun run test`: 121/121 pass, `oxlint`: 0 errors, `bun run build`: pass. UI 22/11: từ frame Figma `326:7155`, chuyển điều hướng bốn phân hệ thành thanh tab gạch chân dưới tiêu đề, dùng toàn bộ độ rộng và giữ badge yêu cầu chờ duyệt; bỏ mã màn hình và mô tả vai trò lặp. Focused `approvals.test.mjs`: 9/9 pass; lint không có lỗi (9 warnings có sẵn); build hiện bị chặn bởi hai lỗi TypeScript ngoài phạm vi tại `BookCopyLifecycleDrawer.tsx:508` (`number | null | undefined` truyền vào tham số không nhận `undefined`). |

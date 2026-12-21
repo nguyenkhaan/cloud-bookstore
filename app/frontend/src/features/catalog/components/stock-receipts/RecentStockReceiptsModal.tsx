@@ -1,0 +1,148 @@
+import { Button } from '@/components/common'
+import type { StockReceiptSummary } from '../../catalog.type'
+import { CatalogDialog } from '../CatalogDialog'
+import { formatDateVi, formatVnd, receiptStatusBadgeMeta } from './stock-receipts.utils'
+
+type RecentStockReceiptsModalProps = {
+  activeReceiptId: string | null
+  activeSupplierLabel: string
+  isFilteringBySupplier: boolean
+  isLoading: boolean
+  onClose: () => void
+  onSelectReceipt: (receiptId: string) => void
+  onToggleShowAll: (showAll: boolean) => void
+  receipts: readonly StockReceiptSummary[]
+}
+
+export function RecentStockReceiptsModal({
+  activeReceiptId,
+  activeSupplierLabel,
+  isFilteringBySupplier,
+  isLoading,
+  onClose,
+  onSelectReceipt,
+  onToggleShowAll,
+  receipts,
+}: RecentStockReceiptsModalProps) {
+  return (
+    <CatalogDialog
+      onClose={onClose}
+      size="lg"
+      title={`Phiếu nhập gần đây (${receipts.length})`}
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-xs text-slate-500">
+              Nhấn vào một phiếu bất kỳ để nạp chi tiết và mã vạch đã sinh vào biểu mẫu.
+            </p>
+            {isFilteringBySupplier && activeSupplierLabel && (
+              <p className="text-xs font-semibold text-indigo-700">
+                Đang lọc theo: {activeSupplierLabel}
+              </p>
+            )}
+          </div>
+
+          <div
+            aria-label="Phạm vi lọc phiếu nhập"
+            className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+            role="group"
+          >
+            <button
+              aria-pressed={isFilteringBySupplier}
+              className={`rounded-md px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                isFilteringBySupplier
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              disabled={!activeSupplierLabel}
+              onClick={() => onToggleShowAll(false)}
+              type="button"
+            >
+              Chỉ NCC đang chọn
+            </button>
+            <button
+              aria-pressed={!isFilteringBySupplier}
+              className={`rounded-md px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                !isFilteringBySupplier
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => onToggleShowAll(true)}
+              type="button"
+            >
+              Tất cả NCC
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="min-w-full divide-y divide-slate-100 text-xs">
+            <thead className="bg-slate-50 text-slate-600 font-semibold">
+              <tr>
+                <th className="px-4 py-3 text-left" scope="col">Mã phiếu / NCC</th>
+                <th className="px-4 py-3 text-left" scope="col">Ngày nhập</th>
+                <th className="px-4 py-3 text-left" scope="col">Số lượng</th>
+                <th className="px-4 py-3 text-left" scope="col">Giá trị</th>
+                <th className="px-4 py-3 text-left" scope="col">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {isLoading ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
+                    Đang tải danh sách phiếu nhập...
+                  </td>
+                </tr>
+              ) : receipts.length === 0 ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
+                    {isFilteringBySupplier
+                      ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
+                      : 'Chưa có phiếu nhập kho nào.'}
+                  </td>
+                </tr>
+              ) : (
+                receipts.map((rec) => {
+                  const badge = receiptStatusBadgeMeta(rec.status)
+                  return (
+                    <tr
+                      className={`cursor-pointer transition hover:bg-slate-50/70 ${
+                        activeReceiptId === rec.id ? 'bg-indigo-50/60' : ''
+                      }`}
+                      key={rec.id}
+                      onClick={() => onSelectReceipt(rec.id)}
+                    >
+                      <td className="px-4 py-3.5">
+                        <span className="font-mono font-bold text-slate-900 block">{rec.code}</span>
+                        <span className="text-slate-600">{rec.supplierName ?? 'Nhà cung cấp'}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-500">{formatDateVi(rec.createdAt)}</td>
+                      <td className="px-4 py-3.5 text-slate-700">
+                        {rec.totalCopies} cuốn ({rec.generatedCopyCount} mã vạch)
+                      </td>
+                      <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex justify-end border-t border-slate-100 pt-3">
+          <Button onClick={onClose} type="button" variant="ghost">
+            Đóng
+          </Button>
+        </div>
+      </div>
+    </CatalogDialog>
+  )
+}

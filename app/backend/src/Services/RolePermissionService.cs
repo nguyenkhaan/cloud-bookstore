@@ -80,6 +80,7 @@ public sealed class RolePermissionService(AppDbContext db)
             ["HrShifts"] = "Bản ghi ca", ["HrAttendance"] = "Chấm công",
             ["HrRequests"] = "Đơn xét duyệt", ["Uploads"] = "Tải ảnh",
             ["HrPayroll"] = "Bảng lương", ["HrPayslips"] = "Phiếu lương",
+            ["Rentals"] = "Cho thuê sách",
             ["Sales"] = "Bán hàng tại quầy", ["CashSessions"] = "Ca két tiền mặt", ["Payments"] = "Thanh toán & PayOS"
         };
         var result = new List<RbacMatrixItemDto>();
@@ -109,6 +110,11 @@ public sealed class RolePermissionService(AppDbContext db)
                     "GetHistory" => "lịch sử cấu hình", "GetSales" => "mua sách", "GetRentals" => "thuê sách",
                     "GetBuybacks" => "thu mua", "GetViolations" => "vi phạm",
                     "GetSummary" => "tổng hợp", "CheckDuplicate" => "kiểm tra trùng khách hàng",
+                    "AddLine" => "thêm bản sách vào phiếu", "RemoveLine" => "gỡ bản sách khỏi phiếu",
+                    "CancelRental" => "hủy phiếu thuê nháp", "CompleteRental" => "thu cọc và kích hoạt phiếu",
+                    "GetRentalById" => "chi tiết phiếu thuê", "CreateRental" => "lập phiếu thuê nháp",
+                    "ExtendRental" => "gia hạn phiếu thuê", "QuoteReturn" => "báo giá trả sách",
+                    "SettleReturn" => "quyết toán trả sách",
                     "GetAvailableReceiptLines" => "dòng nhập kho còn số lượng", "CreateSignature" => "chữ ký tải ảnh",
                     "CreateSale" => "hóa đơn nháp", "GetSaleById" => "chi tiết hóa đơn",
                     "UpdateSaleCustomer" => "khách hàng hóa đơn", "AddSaleLine" => "quét bản sách",

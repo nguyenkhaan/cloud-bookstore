@@ -42,7 +42,6 @@ test('catalog action screens use screen access and exact permissions', () => {
     ['features/catalog/pages/EditionDetailPage.tsx', ['Editions.UpdateEdition', 'Editions.DeleteEdition', 'Editions.UpdateEditionStatus', 'BookCopies.CreateBookCopy']],
     ['features/catalog/pages/CopyDetailPage.tsx', ['BookCopies.UpdateBookCopy', 'BookCopies.DeleteBookCopy', 'BookCopies.UpdateBookCopyStatus', 'BookCopies.CreateBookCopyLabel']],
     ['features/catalog/components/BookCopyLifecycleDrawer.tsx', ['BookCopies.CreateBookCopyLabel', 'BookCopies.UpdateBookCopyShelf']],
-    ['features/catalog/pages/SuppliersPage.tsx', ['Suppliers.CreateSupplier', 'Suppliers.UpdateSupplier', 'Suppliers.UpdateSupplierStatus', 'Suppliers.DeleteSupplier']],
     ['features/catalog/pages/StockAlertsPage.tsx', ['Editions.UpdateEditionThresholds']],
   ]
 
@@ -51,6 +50,16 @@ test('catalog action screens use screen access and exact permissions', () => {
     assert.match(content, /useScreenAccess\(/, `${file} must use the shared screen policy`)
     assert.match(content, /usePermissions\(/, `${file} must use live permissions`)
     for (const permission of permissions) assert.match(content, new RegExp(`can\\(['"]${permission.replace('.', '\\.')}`), `${file} is missing ${permission}`)
+    assert.doesNotMatch(content, /\[['"]ADMIN['"],\s*['"]INVENTORY_MANAGER['"]\]\.?includes\(/, `${file} still gates actions by raw role`)
+  }
+
+  for (const file of [
+    'features/catalog/pages/SuppliersPage.tsx',
+    'features/catalog/pages/StockReceiptsPage.tsx',
+    'features/catalog/pages/StockOutPage.tsx',
+  ]) {
+    const content = source(file)
+    assert.match(content, /useScreenAccess\(/, `${file} must use the shared screen policy`)
     assert.doesNotMatch(content, /\[['"]ADMIN['"],\s*['"]INVENTORY_MANAGER['"]\]\.?includes\(/, `${file} still gates actions by raw role`)
   }
 })

@@ -1,0 +1,326 @@
+import type { SelectOption } from '@/components/common'
+import type {
+  BookEdition,
+  BookTitle,
+  CopyAvailability,
+  StockReceiptDetail,
+  StockReceiptStatus,
+} from '../../catalog.type'
+
+export type ReceiptStage = 'DRAFT' | 'BARCODE_READY' | 'AVAILABLE' | 'CANCELLED'
+
+export const AVAILABILITY_OPTIONS: SelectOption<CopyAvailability>[] = [
+  { value: 'BOTH', label: 'Bán & Cho thuê' },
+  { value: 'SALE_ONLY', label: 'Chỉ bán' },
+  { value: 'RENTAL_ONLY', label: 'Chỉ cho thuê' },
+]
+
+export const RECEIPT_STAGE_BADGE_MAP: Record<ReceiptStage, { label: string; className: string }> = {
+  DRAFT: {
+    label: 'Bản nháp - Chờ xác nhận nhập kho',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  BARCODE_READY: {
+    label: 'Đã sinh Barcode - Chờ mở bán',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  AVAILABLE: {
+    label: 'Đã hoàn tất & mở bán (AVAILABLE)',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  CANCELLED: {
+    label: 'Phiếu đã hủy',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+}
+
+export type DraftReceiptLine = {
+  id: string
+  lineId?: string
+  editionId: string
+  titleName: string
+  isbn: string
+  editionInfo: string
+  formatInfo: string
+  discountPct: number
+  quantity: number
+  unitCost: number
+  coverPrice: number
+  sellingPrice: number
+  rentalRate: number
+  availability: CopyAvailability
+  firstBarcode?: string | null
+  lastBarcode?: string | null
+  barcodes: string[]
+  status: 'PENDING_BARCODE' | 'BARCODE_GENERATED' | 'AVAILABLE'
+}
+
+export type ReceiptStatusBadgeMeta = {
+  label: string
+  className: string
+}
+
+const DEFAULT_COVER_PRICE = 60000
+const DEFAULT_COST_RATIO = 0.65
+const MIN_RENTAL_RATE = 2000
+
+export function formatVnd(amount: number): string {
+  return `${amount.toLocaleString('vi-VN')}đ`
+}
+
+export function formatDateVi(iso?: string | null): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleDateString('vi-VN')
+}
+
+export function computeDiscountPct(coverPrice: number, unitCost: number): number {
+  if (coverPrice <= 0) return 0
+  return Math.max(0, Math.round(((coverPrice - unitCost) / coverPrice) * 10000) / 100)
+}
+
+export function suggestRentalRate(sellingPrice: number): number {
+  return Math.max(MIN_RENTAL_RATE, Math.round(sellingPrice / 15 / 500) * 500)
+}
+
+export function resolveReceiptStage(
+  detail: Pick<StockReceiptDetail, 'status'> & {
+    lines: Array<{ generatedCopyCount: number; copyStatus?: string | null }>
+  },
+): ReceiptStage {
+  if (detail.status === 'CANCELLED' || detail.status === 'REJECTED') {
+    return 'CANCELLED'
+  }
+
+  const allAvailable =
+    detail.lines.length > 0 &&
+    detail.lines.every((line) => line.generatedCopyCount > 0 && line.copyStatus === 'AVAILABLE')
+  if (allAvailable) {
+    return 'AVAILABLE'
+  }
+
+  const anyGenerated = detail.lines.some((line) => line.generatedCopyCount > 0)
+  if (detail.status === 'COMPLETED' || anyGenerated) {
+    return 'BARCODE_READY'
+  }
+
+  return 'DRAFT'
+}
+
+const RECEIPT_STATUS_META: Record<StockReceiptStatus, ReceiptStatusBadgeMeta> = {
+  COMPLETED: {
+    label: 'Hoàn tất',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  DRAFT: {
+    label: 'Bản nháp',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  CANCELLED: {
+    label: 'Đã hủy',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+  REJECTED: {
+    label: 'Từ chối',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  PENDING_APPROVAL: {
+    label: 'Chờ duyệt',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  APPROVED: {
+    label: 'Đã duyệt',
+    className: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
+}
+
+export function receiptStatusBadgeMeta(status: StockReceiptStatus): ReceiptStatusBadgeMeta {
+  return (
+    RECEIPT_STATUS_META[status] ?? {
+      label: status,
+      className: 'bg-slate-100 text-slate-600 border-slate-200',
+    }
+  )
+}
+
+export function parseVolumeNumber(volumeLabel?: string | null, titleName?: string | null): number | null {
+  const fromLabel = volumeLabel?.match(/\d+/)
+  if (fromLabel) return Number(fromLabel[0])
+
+  const fromTitle = titleName?.match(/(?:tập|tap|vol\.?|#)\s*(\d+)/i)
+  if (fromTitle) return Number(fromTitle[1])
+
+  return null
+}
+
+export function selectSeriesEditionsForRange<
+  TTitle extends Pick<BookTitle, 'id' | 'name' | 'seriesId' | 'volumeLabel'>,
+  TEdition extends Pick<BookEdition, 'id' | 'titleId'>,
+>(
+  seriesId: string,
+  fromVol: number,
+  toVol: number,
+  titles: readonly TTitle[],
+  editions: readonly TEdition[],
+): TEdition[] {
+  if (!seriesId) return []
+
+  const seriesTitlesById = new Map<string, TTitle>()
+  for (const title of titles) {
+    if (title.seriesId === seriesId) {
+      seriesTitlesById.set(title.id, title)
+    }
+  }
+
+  if (seriesTitlesById.size === 0) return []
+
+  const candidates = editions
+    .filter((edition) => seriesTitlesById.has(edition.titleId))
+    .map((edition) => {
+      const title = seriesTitlesById.get(edition.titleId)!
+      return {
+        edition,
+        titleName: title.name,
+        volumeNumber: parseVolumeNumber(title.volumeLabel, title.name),
+      }
+    })
+
+  if (candidates.length === 0) return []
+
+  const hasNumberedVolumes = candidates.some((item) => item.volumeNumber !== null)
+  if (hasNumberedVolumes) {
+    return candidates
+      .filter(
+        (item) =>
+          item.volumeNumber !== null &&
+          item.volumeNumber >= fromVol &&
+          item.volumeNumber <= toVol,
+      )
+      .sort((a, b) => (a.volumeNumber ?? 0) - (b.volumeNumber ?? 0))
+      .map((item) => item.edition)
+  }
+
+  return candidates
+    .sort((a, b) => a.titleName.localeCompare(b.titleName, 'vi'))
+    .slice(Math.max(0, fromVol - 1), Math.max(fromVol, toVol))
+    .map((item) => item.edition)
+}
+
+export function mergeReceiptLines<
+  TLine extends Pick<DraftReceiptLine, 'editionId' | 'quantity' | 'unitCost' | 'coverPrice' | 'discountPct'>,
+>(existingLines: readonly TLine[], incomingLines: readonly TLine[]): TLine[] {
+  const result = existingLines.map((line) => ({ ...line }))
+  const indexByEdition = new Map<string, number>()
+
+  result.forEach((line, idx) => {
+    indexByEdition.set(line.editionId, idx)
+  })
+
+  for (const incoming of incomingLines) {
+    const existingIndex = indexByEdition.get(incoming.editionId)
+    if (existingIndex === undefined) {
+      indexByEdition.set(incoming.editionId, result.length)
+      result.push({ ...incoming })
+    } else {
+      const target = result[existingIndex]
+      const nextQuantity = target.quantity + incoming.quantity
+      result[existingIndex] = {
+        ...target,
+        quantity: nextQuantity,
+        discountPct: computeDiscountPct(target.coverPrice, target.unitCost),
+      }
+    }
+  }
+
+  return result
+}
+
+export function buildLineFromEdition(
+  edition: BookEdition,
+  title: BookTitle | undefined,
+  lineKey: string,
+  quantity = 1,
+  customCost?: number,
+): DraftReceiptLine {
+  const coverPrice = edition.coverPrice > 0 ? edition.coverPrice : DEFAULT_COVER_PRICE
+  const unitCost = customCost ?? Math.round(coverPrice * DEFAULT_COST_RATIO)
+  const sellingPrice = coverPrice
+
+  return {
+    id: lineKey,
+    editionId: edition.id,
+    titleName: title
+      ? `${title.name}${title.volumeLabel ? ` - ${title.volumeLabel}` : ''}`
+      : 'Đầu sách',
+    isbn: edition.isbn ?? 'Chưa có ISBN',
+    editionInfo: [edition.publisher ?? 'NXB', edition.publishYear ?? ''].filter(Boolean).join(' - ') || '—',
+    formatInfo: edition.format ?? edition.editionStatement ?? 'Bìa mềm',
+    discountPct: computeDiscountPct(coverPrice, unitCost),
+    quantity,
+    unitCost,
+    coverPrice,
+    sellingPrice,
+    rentalRate: suggestRentalRate(sellingPrice),
+    availability: 'BOTH',
+    barcodes: [],
+    status: 'PENDING_BARCODE',
+  }
+}
+
+export function canPrintReceiptBarcodes(
+  stage: ReceiptStage,
+  lines: ReadonlyArray<{ barcodes: readonly string[] }>,
+): boolean {
+  if (stage !== 'BARCODE_READY' && stage !== 'AVAILABLE') {
+    return false
+  }
+  return lines.some((line) => line.barcodes.length > 0)
+}
+
+export function canEditReceiptDraft(stage: ReceiptStage, canUpdate: boolean): boolean {
+  return canUpdate && stage === 'DRAFT'
+}
+
+export function mapReceiptDetailToDraftLines(detail: StockReceiptDetail): DraftReceiptLine[] {
+  return detail.lines.map((line) => {
+    const coverPrice = line.coverPrice > 0 ? line.coverPrice : Math.max(line.unitCost, 50000)
+    const sellingPrice =
+      line.sellingPrice && line.sellingPrice > 0 ? line.sellingPrice : coverPrice
+    const rentalRate =
+      line.rentalRate && line.rentalRate > 0
+        ? line.rentalRate
+        : suggestRentalRate(sellingPrice)
+    const lineStatus: DraftReceiptLine['status'] =
+      line.copyStatus === 'AVAILABLE'
+        ? 'AVAILABLE'
+        : line.generatedCopyCount > 0
+          ? 'BARCODE_GENERATED'
+          : 'PENDING_BARCODE'
+
+    return {
+      id: line.id,
+      lineId: line.id,
+      editionId: line.editionId,
+      titleName: `${line.titleName}${line.volumeLabel ? ` - ${line.volumeLabel}` : ''}`,
+      isbn: line.isbn ?? 'Chưa có ISBN',
+      editionInfo: [line.publisher ?? 'NXB', line.publishYear ?? ''].filter(Boolean).join(' - ') || '—',
+      formatInfo: line.format ?? line.editionStatement ?? 'Bìa mềm',
+      discountPct: computeDiscountPct(coverPrice, line.unitCost),
+      quantity: line.quantity,
+      unitCost: line.unitCost,
+      coverPrice,
+      sellingPrice,
+      rentalRate,
+      availability: line.availability,
+      firstBarcode: line.firstBarcode,
+      lastBarcode: line.lastBarcode,
+      barcodes: line.barcodes,
+      status: lineStatus,
+    }
+  })
+}
+
+export function canEditReceiptPricing(stage: ReceiptStage, canUpdate: boolean): boolean {
+  return canUpdate && (stage === 'DRAFT' || stage === 'BARCODE_READY')
+}

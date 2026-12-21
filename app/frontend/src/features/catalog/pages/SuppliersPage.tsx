@@ -5,13 +5,12 @@ import { ArrowUpRight, Search } from 'lucide-react'
 import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { usePermissions } from '@/hooks/usePermissions'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import {
   useCreateSupplierMutation,
   useDeleteSupplierMutation,
-  useSuppliersQuery,
+  useSuppliersPageQuery,
   useSupplierStatsQuery,
   useUpdateSupplierMutation,
   useUpdateSupplierStatusMutation,
@@ -19,6 +18,8 @@ import {
 import type { SupplierItem } from '../catalog.type'
 import { CatalogDialog } from '../components/CatalogDialog'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
+
+const SUPPLIER_PAGE_SIZE = 10
 
 const STATUS_FILTER_OPTIONS: SelectOption<'ACTIVE' | 'ALL' | 'INACTIVE'>[] = [
   { value: 'ACTIVE', label: 'Đang hợp tác' },
@@ -38,16 +39,16 @@ function formatVnd(amount: number): string {
 
 export default function SuppliersPage() {
   const navigate = useNavigate()
-  const { can } = usePermissions()
   const screenAccess = useScreenAccess('suppliers')
-  const canCreate = screenAccess.canUpdate && can('Suppliers.CreateSupplier')
-  const canUpdate = screenAccess.canUpdate && can('Suppliers.UpdateSupplier')
-  const canUpdateStatus = screenAccess.canUpdate && can('Suppliers.UpdateSupplierStatus')
-  const canDelete = screenAccess.canUpdate && can('Suppliers.DeleteSupplier')
+  const canCreate = screenAccess.canUpdate
+  const canUpdate = screenAccess.canUpdate
+  const canUpdateStatus = screenAccess.canUpdate
+  const canDelete = screenAccess.canUpdate
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'INACTIVE'>('ALL')
   const [debtFilter, setDebtFilter] = useState<'ALL' | 'HAS_PENDING' | 'NO_PENDING'>('ALL')
+  const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string>('')
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
@@ -65,10 +66,12 @@ export default function SuppliersPage() {
   const [editAddress, setEditAddress] = useState('')
   const [editError, setEditError] = useState('')
 
-  const suppliersQuery = useSuppliersQuery({
+  const suppliersQuery = useSuppliersPageQuery({
     search: search.trim() || undefined,
     isActive: statusFilter === 'ALL' ? undefined : statusFilter === 'ACTIVE',
     hasPending: debtFilter === 'ALL' ? undefined : debtFilter === 'HAS_PENDING',
+    page,
+    pageSize: SUPPLIER_PAGE_SIZE,
   })
   const statsQuery = useSupplierStatsQuery()
 
@@ -77,7 +80,11 @@ export default function SuppliersPage() {
   const updateStatus = useUpdateSupplierStatusMutation()
   const deleteSupplier = useDeleteSupplierMutation()
 
-  const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
+  const suppliersPage = suppliersQuery.data
+  const suppliers = useMemo(() => suppliersPage?.items ?? [], [suppliersPage?.items])
+  const totalSuppliers = suppliersPage?.totalCount ?? suppliers.length
+  const totalPages = Math.max(1, suppliersPage?.totalPages ?? 1)
+  const currentPage = Math.min(page, totalPages)
   const stats = statsQuery.data
 
   const selectedSupplier = useMemo(
@@ -206,6 +213,9 @@ export default function SuppliersPage() {
       await deleteSupplier.mutateAsync(selectedSupplier.id)
       setConfirmDeleteOpen(false)
       setSelectedId('')
+      if (suppliers.length === 1 && currentPage > 1) {
+        setPage(currentPage - 1)
+      }
       notify.success(`Đã xóa nhà cung cấp "${selectedSupplier.name}".`)
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : 'Không thể xóa nhà cung cấp.')
@@ -262,7 +272,7 @@ export default function SuppliersPage() {
         <div className="space-y-4 p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">Danh sách nhà cung cấp</h2>
-            <span className="text-xs text-slate-500">{suppliers.length} đối tác</span>
+            <span className="text-xs text-slate-500">{totalSuppliers} đối tác</span>
           </div>
 
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px_190px]">
@@ -271,7 +281,10 @@ export default function SuppliersPage() {
               <input
                 aria-label="Tìm nhà cung cấp"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-hidden"
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setPage(1)
+                }}
                 placeholder="Tên NCC, mã số thuế, số điện thoại..."
                 type="search"
                 value={search}
@@ -281,7 +294,10 @@ export default function SuppliersPage() {
             <SelectBox
               hideLabel
               label="Lọc trạng thái hợp tác"
-              onChange={(val) => setStatusFilter(val)}
+              onChange={(val) => {
+                setStatusFilter(val)
+                setPage(1)
+              }}
               options={STATUS_FILTER_OPTIONS}
               searchable={false}
               value={statusFilter}
@@ -290,7 +306,10 @@ export default function SuppliersPage() {
             <SelectBox
               hideLabel
               label="Lọc công nợ"
-              onChange={(val) => setDebtFilter(val)}
+              onChange={(val) => {
+                setDebtFilter(val)
+                setPage(1)
+              }}
               options={DEBT_FILTER_OPTIONS}
               searchable={false}
               value={debtFilter}
@@ -373,6 +392,35 @@ export default function SuppliersPage() {
             </tbody>
           </table>
         </div>
+
+        {!suppliersQuery.isLoading && !suppliersQuery.error && totalSuppliers > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-600">
+            <span>
+              Trang <strong className="text-slate-900">{currentPage}</strong> / {totalPages} · Hiển thị{' '}
+              <strong className="text-slate-900">{suppliers.length}</strong> / {totalSuppliers} đối tác
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                disabled={currentPage <= 1 || suppliersQuery.isFetching}
+                onClick={() => setPage(Math.max(1, currentPage - 1))}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Trang trước
+              </Button>
+              <Button
+                disabled={currentPage >= totalPages || suppliersQuery.isFetching}
+                onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Trang sau
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
 
       {selectedSupplier && (

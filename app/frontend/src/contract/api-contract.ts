@@ -8089,6 +8089,703 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rentals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["RentalSlipStatus"];
+                    CustomerId?: string;
+                    OverdueOnly?: boolean;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfRentalListItemResponse"];
+                        "application/json": components["schemas"]["PagedResultOfRentalListItemResponse"];
+                        "text/json": components["schemas"]["PagedResultOfRentalListItemResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateRentalRequest"];
+                    "text/json": components["schemas"]["CreateRentalRequest"];
+                    "application/*+json": components["schemas"]["CreateRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    previewDays?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddRentalLineRequest"];
+                    "text/json": components["schemas"]["AddRentalLineRequest"];
+                    "application/*+json": components["schemas"]["AddRentalLineRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/lines/{lineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    lineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CancelRentalRequest"];
+                    "text/json": null | components["schemas"]["CancelRentalRequest"];
+                    "application/*+json": null | components["schemas"]["CancelRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompleteRentalRequest"];
+                    "text/json": components["schemas"]["CompleteRentalRequest"];
+                    "application/*+json": components["schemas"]["CompleteRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExtendRentalRequest"];
+                    "text/json": components["schemas"]["ExtendRentalRequest"];
+                    "application/*+json": components["schemas"]["ExtendRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/return-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReturnQuoteRequest"];
+                    "text/json": components["schemas"]["ReturnQuoteRequest"];
+                    "application/*+json": components["schemas"]["ReturnQuoteRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReturnQuoteResponse"];
+                        "application/json": components["schemas"]["ReturnQuoteResponse"];
+                        "text/json": components["schemas"]["ReturnQuoteResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SettleReturnRequest"];
+                    "text/json": components["schemas"]["SettleReturnRequest"];
+                    "application/*+json": components["schemas"]["SettleReturnRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReturnSettlementResponse"];
+                        "application/json": components["schemas"]["ReturnSettlementResponse"];
+                        "text/json": components["schemas"]["ReturnSettlementResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/overview": {
         parameters: {
             query?: never;
@@ -10309,6 +11006,11 @@ export interface components {
         ActivateStockReceiptCopiesRequest: {
             lines?: null | components["schemas"]["CompleteStockReceiptLinePricingRequest"][];
         };
+        AddRentalLineRequest: {
+            copyBarcode: string;
+            /** Format: int16 */
+            rentalDays: number;
+        };
         AddSaleLineRequest: {
             copyBarcode: string;
         };
@@ -10772,6 +11474,9 @@ export interface components {
         CancelInventoryAdjustmentRequestDto: {
             reason?: null | string;
         };
+        CancelRentalRequest: {
+            reason?: null | string;
+        };
         CancelSaleRequest: {
             reason?: null | string;
         };
@@ -11048,6 +11753,15 @@ export interface components {
             managerPin?: null | string;
             note?: null | string;
         };
+        CompleteRentalRequest: {
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            idempotencyKey: string;
+            /** Format: int64 */
+            cashReceived?: null | number;
+            bankReference?: null | string;
+            /** Format: int16 */
+            rentalDays?: null | number;
+        };
         CompleteSaleRequest: {
             idempotencyKey: string;
             method: components["schemas"]["PaymentMethod"];
@@ -11318,6 +12032,12 @@ export interface components {
             category: components["schemas"]["PayslipDisputeCategory"];
             content: string;
             proofUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
+        };
+        CreateRentalRequest: {
+            /** Format: uuid */
+            customerId: string;
+            /** Format: int16 */
+            rentalDays?: null | number;
         };
         CreateSaleRequest: {
             /** Format: uuid */
@@ -12051,6 +12771,11 @@ export interface components {
             approvedPayroll: number;
             payrollPeriodCode: string;
         };
+        ExtendRentalRequest: {
+            /** Format: int16 */
+            daysAdded: number;
+            note?: null | string;
+        };
         ForgotPasswordRequest: {
             email: string;
         };
@@ -12675,6 +13400,19 @@ export interface components {
             hasPreviousPage?: boolean;
             hasNextPage?: boolean;
         };
+        PagedResultOfRentalListItemResponse: {
+            items: components["schemas"]["RentalListItemResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
         PagedResultOfRevenueExpenseDocumentRowDto: {
             items: components["schemas"]["RevenueExpenseDocumentRowDto"][];
             /** Format: int32 */
@@ -13263,6 +14001,119 @@ export interface components {
             password: string;
             phone: string;
         };
+        RentalCustomerSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            phone: string;
+            nationalId: null | string;
+            address: null | string;
+            isFlagged: boolean;
+            flagReason: null | string;
+            /** Format: int64 */
+            eligibleSpend: number;
+        };
+        RentalDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            slipNo: string;
+            status: components["schemas"]["RentalSlipStatus"];
+            /** Format: date */
+            rentDate: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            activatedAt: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            customer: components["schemas"]["RentalCustomerSummaryResponse"];
+            tier: components["schemas"]["RentalTierSnapshotResponse"];
+            lines: components["schemas"]["RentalLineItemResponse"][];
+            extensions: components["schemas"]["RentalExtensionItemResponse"][];
+            payments: components["schemas"]["RentalPaymentItemResponse"][];
+            /** Format: int64 */
+            totalDeposit: number;
+            requiresIdentityVerification: boolean;
+            hasRequiredIdentity: boolean;
+            /** Format: int64 */
+            estimatedRentFee: number;
+            /** Format: int64 */
+            estimatedExtensionFee: number;
+            /** Format: int16 */
+            previewDays: null | number;
+            /** Format: int64 */
+            previewFeeForRequestedDays: null | number;
+            isOverdue: boolean;
+            policy: components["schemas"]["RentalPolicySnapshotResponse"];
+        };
+        RentalExtensionItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            rentalLineId: string;
+            copyBarcode: string;
+            /** Format: int16 */
+            seq: number;
+            /** Format: date-time */
+            extendedAt: string;
+            /** Format: int16 */
+            daysAdded: number;
+            /** Format: int64 */
+            extensionFee: number;
+            /** Format: date-time */
+            oldDueAt: string;
+            /** Format: date-time */
+            newDueAt: string;
+            /** Format: uuid */
+            performedBy: string;
+            performedByName: string;
+        };
+        RentalLineItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            volumeLabel: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** Format: int64 */
+            dailyRate: number;
+            /** Format: int64 */
+            bookPriceSnapshot: number;
+            /** Format: int64 */
+            depositAmount: number;
+            /** Format: double */
+            rentDiscountPct: number;
+            /** Format: int16 */
+            initialDays: number;
+            /** Format: int16 */
+            totalDays: number;
+            /** Format: date-time */
+            dueAt: string;
+            isOverdue: boolean;
+            /** Format: int16 */
+            extensionCount: number;
+            /** Format: int64 */
+            baseRentFee: number;
+            /** Format: int64 */
+            extensionFeeTotal: number;
+            status: components["schemas"]["RentalLineStatus"];
+            copyCondition: null | components["schemas"]["CopyCondition"];
+            damageNote: null | string;
+            damageNeedsApproval: boolean;
+            damageApprovalStatus: null | components["schemas"]["ApprovalStatus"];
+            /** Format: int64 */
+            chargedDamagePenalty: number;
+            /** Format: uuid */
+            damageApprovedBy: null | string;
+            damageApprovalReason: null | string;
+        };
+        /** @enum {unknown} */
+        RentalLineStatus: "PENDING_DEPOSIT" | "RENTING" | "RETURNED" | "LOST" | "CANCELLED";
         RentalLineSummary: {
             /** Format: uuid */
             lineId: string;
@@ -13274,6 +14125,59 @@ export interface components {
             status: string;
             /** Format: int64 */
             depositAmount: number;
+        };
+        RentalListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            slipNo: string;
+            status: components["schemas"]["RentalSlipStatus"];
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            customerPhone: string;
+            tierName: components["schemas"]["MembershipTierName"];
+            /** Format: date */
+            rentDate: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            activatedAt: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            bookCount: number;
+            /** Format: int64 */
+            totalDeposit: number;
+            /** Format: date-time */
+            earliestDueAt: null | string;
+            /** Format: date-time */
+            latestDueAt: null | string;
+            isOverdue: boolean;
+            /** Format: int16 */
+            maxExtensionCountUsed: number;
+            /** Format: int16 */
+            maxExtensionsAllowed: number;
+        };
+        RentalPaymentItemResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            amount: number;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: uuid */
+            cashSessionId: null | string;
+            /** Format: int64 */
+            cashReceived: null | number;
+            bankReference: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
         };
         RentalPolicyConfigDto: {
             /** Format: double */
@@ -13293,6 +14197,36 @@ export interface components {
             lastUpdatedAt: null | string;
             lastUpdatedByName: null | string;
             changeReason: null | string;
+        };
+        RentalPolicySnapshotResponse: {
+            /** Format: double */
+            depositRatePct: number;
+            /** Format: int16 */
+            maxExtensions: number;
+            /** Format: int16 */
+            extensionDaysPerTime: number;
+            /** Format: int16 */
+            gracePeriodHours: number;
+            /** Format: double */
+            latePenaltyRatePct: number;
+            damagePenalties: components["schemas"]["DamagePenaltyConfigDto"][];
+        };
+        /** @enum {unknown} */
+        RentalSlipStatus: "DRAFT" | "AWAITING_DEPOSIT" | "ACTIVE" | "RETURNED" | "CANCELLED";
+        RentalTierSnapshotResponse: {
+            /** Format: uuid */
+            tierId: string;
+            name: components["schemas"]["MembershipTierName"];
+            /** Format: int16 */
+            maxBooks: number;
+            /** Format: int16 */
+            maxRentalDays: number;
+            /** Format: double */
+            rentDiscountPct: number;
+            /** Format: int32 */
+            heldBookCount: number;
+            /** Format: int32 */
+            remainingBookQuota: number;
         };
         ResendVerificationRequest: {
             email: string;
@@ -13316,6 +14250,128 @@ export interface components {
             adjustmentAmount?: null | number;
             adjustmentType?: null | components["schemas"]["PayrollAdjustmentType"];
         };
+        ReturnLineEvaluationRequest: {
+            copyBarcode: string;
+            condition: components["schemas"]["CopyCondition"];
+            damageConditionName?: null | string;
+            /** @default false */
+            isCustomDamage: boolean;
+            /** Format: int64 */
+            customDamagePenaltyAmount?: null | number;
+            damageNote?: null | string;
+        };
+        ReturnLineQuoteItemResponse: {
+            /** Format: uuid */
+            rentalLineId: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            volumeLabel: null | string;
+            /** Format: int64 */
+            depositAmount: number;
+            /** Format: int64 */
+            bookPriceSnapshot: number;
+            /** Format: int64 */
+            dailyRate: number;
+            /** Format: double */
+            rentDiscountPct: number;
+            /** Format: int16 */
+            initialDays: number;
+            /** Format: int16 */
+            totalDays: number;
+            /** Format: int16 */
+            actualDaysHeld: number;
+            condition: components["schemas"]["CopyCondition"];
+            copyStatusAfter: components["schemas"]["BookCopyStatus"];
+            /** Format: int16 */
+            lateDays: number;
+            /** Format: int64 */
+            chargedRentFee: number;
+            /** Format: int64 */
+            chargedExtensionFee: number;
+            /** Format: int64 */
+            chargedLatePenalty: number;
+            /** Format: int64 */
+            chargedDamagePenalty: number;
+            /** Format: int64 */
+            lostRetainedAmount: number;
+            /** Format: int64 */
+            lineTotalObligation: number;
+            /** Format: int64 */
+            lineNetSettlement: number;
+            damageConditionName: null | string;
+            damageNote: null | string;
+            isCustomDamage: boolean;
+            requiresApproval: boolean;
+            damageApprovalStatus: null | components["schemas"]["ApprovalStatus"];
+            damageApprovalReason: null | string;
+        };
+        ReturnQuoteRequest: {
+            items: components["schemas"]["ReturnLineEvaluationRequest"][];
+            /** Format: date-time */
+            returnedAt?: null | string;
+        };
+        ReturnQuoteResponse: {
+            /** Format: uuid */
+            slipId: string;
+            slipNo: string;
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            tierName: components["schemas"]["MembershipTierName"];
+            /** Format: date-time */
+            activatedAt: string;
+            /** Format: date-time */
+            evaluatedAt: string;
+            /** Format: int64 */
+            totalDeposit: number;
+            /** Format: int64 */
+            totalRentFee: number;
+            /** Format: int64 */
+            totalExtensionFee: number;
+            /** Format: int64 */
+            totalLatePenalty: number;
+            /** Format: int64 */
+            totalDamagePenalty: number;
+            /** Format: int64 */
+            totalLostRetained: number;
+            /** Format: int64 */
+            totalObligation: number;
+            /** Format: int64 */
+            netSettlement: number;
+            /** Format: int64 */
+            refundAmount: number;
+            /** Format: int64 */
+            additionalAmountDue: number;
+            /** Format: int64 */
+            eligibleSpendGain: number;
+            canSettle: boolean;
+            blockingReasons: string[];
+            lines: components["schemas"]["ReturnLineQuoteItemResponse"][];
+        };
+        ReturnSettlementResponse: {
+            /** Format: uuid */
+            returnId: string;
+            returnNo: string;
+            /** Format: uuid */
+            slipId: string;
+            slipNo: string;
+            status: components["schemas"]["ReturnStatus"];
+            /** Format: date-time */
+            returnedAt: string;
+            /** Format: date-time */
+            settledAt: string;
+            quote: components["schemas"]["ReturnQuoteResponse"];
+            payment: null | components["schemas"]["RentalPaymentItemResponse"];
+            /** Format: int64 */
+            newEligibleSpend: number;
+            previousTierName: components["schemas"]["MembershipTierName"];
+            newTierName: components["schemas"]["MembershipTierName"];
+            tierChanged: boolean;
+        };
+        /** @enum {unknown} */
+        ReturnStatus: "DRAFT" | "AWAITING_DEPOSIT" | "READY" | "SETTLED" | "CANCELLED";
         RevenueBreakdownDto: {
             /** Format: int64 */
             counterSales: number;
@@ -13564,6 +14620,14 @@ export interface components {
             reason: string;
             beforeJson: null | string;
             afterJson: string;
+        };
+        SettleReturnRequest: {
+            items: components["schemas"]["ReturnLineEvaluationRequest"][];
+            idempotencyKey: string;
+            settlementMethod?: null | components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            cashReceived?: null | number;
+            bankReference?: null | string;
         };
         ShiftDto: {
             /** Format: uuid */

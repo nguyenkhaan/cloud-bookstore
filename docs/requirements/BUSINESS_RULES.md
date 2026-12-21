@@ -79,7 +79,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-RENT-003 | Proposed | Chặn thuê mới khi khách có phiếu quá hạn, nghĩa vụ chưa thanh toán hoặc vượt hạn mức hạng. |
 | BR-RENT-004 | Accepted | Cọc mỗi bản bằng 100% giá bán thực tế và phải được xác nhận đủ trước khi giao sách. |
 | BR-RENT-005 | Accepted | Giảm giá thành viên không áp dụng cho cọc. |
-| BR-RENT-006 | Accepted | Phí thuê và phí gia hạn được tính theo thời gian thực tế, thu khi trả sách. |
+| BR-RENT-006 | Accepted | Phí thuê và phí gia hạn tính theo thời gian thực tế đã giữ (làm tròn lên theo block 24 giờ, tối thiểu 1 ngày, bắt buộc `BookCopy.RentalRate > 0`), làm tròn tiền về số nguyên VNĐ và thu khi trả sách (`PDR-003`, `PDR-010`). |
 | BR-RENT-007 | Accepted | Chỉ gia hạn khi phiếu còn hạn, tại quầy, tối đa 2 lần và mỗi lần tối đa 7 ngày. |
 | BR-RENT-008 | Proposed | Một phiếu nhiều bản phải trả toàn bộ trong một lần; MVP không trả từng phần. |
 
@@ -90,11 +90,11 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-RETURN-001 | Proposed | Chỉ quyết toán khi tất cả bản đã quét hoặc được đánh dấu Mất theo quyền phù hợp. |
 | BR-RETURN-002 | Accepted | Phí thuê, gia hạn, phạt và bồi thường được khấu trừ vào cọc trước khi hoàn phần còn lại. |
 | BR-RETURN-003 | Proposed | Nếu cọc không đủ, phiếu chờ thanh toán bổ sung và chỉ hoàn tất khi nghĩa vụ bằng không. |
-| BR-LATE-001 | Proposed | Có thời gian miễn phạt 2 giờ sau hạn trả. |
-| BR-LATE-002 | Proposed | Sau thời gian miễn phạt, ngày trễ được làm tròn lên. |
-| BR-LATE-003 | Proposed | Phạt quá hạn mỗi ngày bằng 150% đơn giá thuê/ngày và không vượt giá bán thực tế của bản. |
-| BR-DAMAGE-001 | Open | Mức hư hỏng và tỷ lệ bồi thường do cấu hình; cần giải quyết `OQ-004`. |
-| BR-LOST-001 | Proposed | Với bản mất, cửa hàng giữ toàn bộ cọc của bản đó và không thu thêm giá trị sách lần hai. |
+| BR-LATE-001 | Accepted | Có thời gian miễn phạt theo cấu hình `SCR-SYS-01` (mặc định 2 giờ sau hạn trả) (`PDR-010`). |
+| BR-LATE-002 | Accepted | Sau thời gian miễn phạt, số ngày trễ được làm tròn lên theo từng block 24 giờ (`PDR-010`). |
+| BR-LATE-003 | Accepted | Phạt quá hạn mỗi ngày bằng tỷ lệ phạt cấu hình (mặc định 150%) nhân đơn giá thuê/ngày, làm tròn số nguyên VNĐ, không áp giảm giá hạng và không vượt giá bán thực tế của bản (`PDR-010`). |
+| BR-DAMAGE-001 | Accepted | Khung mức hư hỏng và tỷ lệ bồi thường chuẩn đọc từ cấu hình `SCR-SYS-01` (`SystemSettingsService`); hư hỏng ngoài khung phải qua Admin phê duyệt (`DamagePenaltyApprovalService`); mọi bản hư hỏng sau khi trả chuyển về trạng thái `DAMAGED` (`PDR-010`). |
+| BR-LOST-001 | Accepted | Với bản mất, cửa hàng giữ 100% tiền cọc của bản đó (`BookCopy → LOST`), không tính thêm phí thuê, phí gia hạn hay phạt quá hạn cho cuốn mất; các cuốn khác cùng phiếu vẫn tính bình thường (`PDR-010`). |
 
 ## Thành viên
 

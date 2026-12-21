@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+
+const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const readSource = (...parts) => readFileSync(path.join(frontendRoot, 'src', ...parts), 'utf8')
+
+let server
+let utils
+let catalogService
+
+before(async () => {
+  server = await createServer({
+    appType: 'custom',
+    server: { hmr: false, middlewareMode: true },
+  })
+  utils = await server.ssrLoadModule('/src/features/catalog/components/inventory-check/inventory-check.utils.ts')
+  catalogService = await server.ssrLoadModule('/src/features/catalog/catalog.service.ts')
+})
+
+after(async () => {
+  await server?.close()
+})
+
+test('catalog service exposes listBookCopiesPage for paginated warehouse inventory', () => {
+  assert.equal(typeof catalogService.listBookCopiesPage, 'function')
+})
+
+test('upsertSelectedCopy and toggleSelectedCopy manage cross-page selection cleanly', () => {
+  const sample = {
+    id: 'c-1',
+    copyBarcode: 'BC00000001',
+    titleName: 'Doraemon',
+    volumeLabel: 'Tập 1',
+    status: 'AVAILABLE',
+    shelfCode: 'A1',
+    sellingPrice: 25000,
+    rentalRate: 2000,
+    availability: 'BOTH',
+    categoryName: 'Thiếu nhi',
+    seriesName: 'Doraemon',
+  }
+
+  const first = utils.upsertSelectedCopy({}, sample)
+  assert.equal(first.alreadySelected, false)
+  assert.equal(Object.keys(first.next).length, 1)
+  assert.equal(first.next['c-1'].titleName, 'Doraemon - Tập 1')
+
+  const second = utils.upsertSelectedCopy(first.next, sample)
+  assert.equal(second.alreadySelected, true)
+  assert.equal(Object.keys(second.next).length, 1)
+
+  const toggledOff = utils.toggleSelectedCopy(second.next, sample)
+  assert.equal(Object.keys(toggledOff).length, 0)
+})
+
+test('calculatePageForIndex computes 1-based page numbers for auto-pagination', () => {
+  assert.equal(utils.calculatePageForIndex(0, 15), 1)
+  assert.equal(utils.calculatePageForIndex(14, 15), 1)
+  assert.equal(utils.calculatePageForIndex(15, 15), 2)
+  assert.equal(utils.calculatePageForIndex(31, 15), 3)
+})
+
+test('isLikelyBarcodeSearch distinguishes CopyBarcode queries from title names', () => {
+  assert.equal(utils.isLikelyBarcodeSearch('BC00000012'), true)
+  assert.equal(utils.isLikelyBarcodeSearch('bc-10293'), true)
+  assert.equal(utils.isLikelyBarcodeSearch('Doraemon'), false)
+  assert.equal(utils.isLikelyBarcodeSearch(''), false)
+})
+
+test('buildDiscrepancyRowsFromCopies maps selected copies to adjustment rows with sensible defaults', () => {
+  const rows = utils.buildDiscrepancyRowsFromCopies([
+    {
+      id: 'c-1',
+      copyBarcode: 'BC00000001',
+      titleName: 'Doraemon - Tập 1',
+      status: 'LOST',
+      shelfCode: 'A1',
+      sellingPrice: 25000,
+      rentalRate: 2000,
+      availability: 'BOTH',
+      categoryName: 'Thiếu nhi',
+      seriesName: 'Doraemon',
+    },
+    {
+      id: 'c-2',
+      copyBarcode: 'BC00000002',
+      titleName: 'Conan - Tập 2',
+      status: 'AVAILABLE',
+      shelfCode: 'B2',
+      sellingPrice: 30000,
+      rentalRate: 2500,
+      availability: 'BOTH',
+      categoryName: 'Trinh thám',
+      seriesName: 'Conan',
+    },
+  ])
+
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].copyBarcode, 'BC00000001')
+  assert.equal(rows[0].titleName, 'Doraemon - Tập 1')
+  assert.equal(rows[0].varianceType, 'UNEXPECTED_STATUS')
+  assert.equal(rows[0].requestedStatus, 'AVAILABLE')
+
+  assert.equal(rows[1].copyBarcode, 'BC00000002')
+  assert.equal(rows[1].varianceType, 'DAMAGED')
+  assert.equal(rows[1].requestedStatus, 'DAMAGED')
+})
+
+test('InventoryCheckPage unifies full warehouse inventory with barcode auto-select, auto-pagination, and no row delete icon', () => {
+  const page = readSource('features', 'catalog', 'pages', 'InventoryCheckPage.tsx')
+  const table = readSource('features', 'catalog', 'components', 'inventory-check', 'InventoryCatalogTable.tsx')
+  const modal = readSource('features', 'catalog', 'components', 'inventory-check', 'AdjustmentRequestsModal.tsx')
+
+  assert.match(page, /const currentUserId = session\?\.user\?\.id/)
+  assert.match(page, /const currentUserName = session\?\.user\?\.name/)
+  assert.doesNotMatch(page, /Người kiểm:\s*\{currentUserId/)
+  assert.match(page, /canCreateRequest\s*\?\s*\(/)
+  assert.doesNotMatch(page, /Trash2/)
+  assert.doesNotMatch(table, /Trash2/)
+  assert.match(page, /useBookCopiesPageQuery/)
+  assert.match(page, /useCategoriesQuery/)
+  assert.match(page, /useSeriesQuery/)
+  assert.match(page, /InventoryCatalogTable/)
+  assert.match(page, /AdjustmentRequestsModal/)
+  assert.match(page, /BookCopyLifecycleDrawer/)
+  assert.match(table, /highlightedRowRef/)
+  assert.match(table, /Lập đề nghị/)
+  assert.match(table, /Lịch sử/)
+  assert.match(table, /Trang trước/)
+  assert.match(table, /Trang sau/)
+  assert.match(modal, /Thử lại/)
+})

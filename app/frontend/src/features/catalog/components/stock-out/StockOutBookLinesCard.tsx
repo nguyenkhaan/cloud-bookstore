@@ -2,10 +2,11 @@ import type { FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Card, SelectBox } from '@/components/common'
 import type { SelectOption } from '@/components/common'
-import { formatVnd, type StockOutApprovalStage, type StockOutBookLine } from './stock-out.utils'
+import { formatVnd, type StockOutBookLine } from './stock-out.utils'
 
 type StockOutBookLinesCardProps = {
-  approvalStage: StockOutApprovalStage
+  canEditDraft: boolean
+  isLookingUpBarcode: boolean
   lines: StockOutBookLine[]
   onAddBarcode: (barcode: string) => void
   onChangeLineReason: (lineId: string, reason: string) => void
@@ -20,7 +21,8 @@ type StockOutBookLinesCardProps = {
 }
 
 export function StockOutBookLinesCard({
-  approvalStage,
+  canEditDraft,
+  isLookingUpBarcode,
   lines,
   onAddBarcode,
   onChangeLineReason,
@@ -33,7 +35,7 @@ export function StockOutBookLinesCard({
   selectedDropdownBarcode,
   totalCost,
 }: StockOutBookLinesCardProps) {
-  const isLocked = approvalStage !== 'DRAFT'
+  const isLocked = !canEditDraft
 
   return (
     <Card bodyClassName="space-y-5" padding="lg">
@@ -42,6 +44,7 @@ export function StockOutBookLinesCard({
         {selectableCopyOptions.length > 0 && !isLocked && (
           <div className="w-64">
             <SelectBox
+              disabled={isLookingUpBarcode}
               hideLabel
               label="Chọn nhanh CopyBarcode từ kho"
               onChange={(barcode) => {
@@ -61,24 +64,24 @@ export function StockOutBookLinesCard({
         <div className="relative">
           <input
             aria-label="Quét Barcode độc bản cần xuất"
-            className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/20 py-3 pl-4 pr-20 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-hidden disabled:opacity-60"
-            disabled={isLocked}
+            className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/20 py-3 pl-4 pr-24 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-hidden disabled:opacity-60"
+            disabled={isLocked || isLookingUpBarcode}
             onChange={(e) => onChangeScanInput(e.target.value)}
-            placeholder="Quét Barcode độc bản cần xuất..."
+            placeholder="Quét hoặc nhập CopyBarcode độc bản cần xuất..."
             type="text"
             value={scanBarcodeInput}
           />
           <button
             className="absolute right-3 top-2.5 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
-            disabled={isLocked}
+            disabled={isLocked || isLookingUpBarcode}
             type="submit"
           >
-            Enter ↵
+            {isLookingUpBarcode ? 'Đang tìm...' : 'Enter ↵'}
           </button>
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          Máy quét đang lắng nghe - Nhấn Enter để thêm bản sách từ cơ sở dữ liệu
+          Tra cứu trực tiếp CopyBarcode từ toàn bộ kho khi nhấn Enter
         </p>
       </form>
 
@@ -99,7 +102,7 @@ export function StockOutBookLinesCard({
             {lines.length === 0 ? (
               <tr>
                 <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
-                  Chưa có bản sách nào được chọn. Hãy quét hoặc chọn CopyBarcode từ danh sách trên.
+                  Chưa có bản sách nào được chọn. Hãy quét hoặc nhập CopyBarcode ở trên để thêm vào phiếu xuất.
                 </td>
               </tr>
             ) : (
@@ -116,6 +119,7 @@ export function StockOutBookLinesCard({
                       className="w-full min-w-40 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-hidden disabled:opacity-60"
                       disabled={isLocked}
                       onChange={(e) => onChangeLineReason(line.id, e.target.value)}
+                      placeholder="Nhập lý do riêng cho cuốn này (tùy chọn)..."
                       type="text"
                       value={line.lineReason}
                     />

@@ -217,6 +217,7 @@ builder.Services.AddScoped<BookCopyService>();
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<MembershipService>();
+builder.Services.AddScoped<RentalService>();
 builder.Services.AddScoped<SaleService>();
 builder.Services.AddScoped<CashSessionService>();
 builder.Services.AddScoped<PaymentService>();
