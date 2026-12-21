@@ -191,7 +191,7 @@ export function InventoryCatalogTable({
                           onClick={() => onOpenLifecycle(copy.id)}
                           type="button"
                         >
-                          Lịch sử 360°
+                          Lịch sử
                         </button>
                       </div>
                     </td>
