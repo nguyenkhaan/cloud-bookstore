@@ -10,6 +10,7 @@ const readSource = (...parts) => readFileSync(path.join(frontendRoot, 'src', ...
 
 let server
 let utils
+let catalogService
 
 before(async () => {
   server = await createServer({
@@ -17,48 +18,60 @@ before(async () => {
     server: { hmr: false, middlewareMode: true },
   })
   utils = await server.ssrLoadModule('/src/features/catalog/components/inventory-check/inventory-check.utils.ts')
+  catalogService = await server.ssrLoadModule('/src/features/catalog/catalog.service.ts')
 })
 
 after(async () => {
   await server?.close()
 })
 
-test('addScannedCopy accumulates unique copies with titleName and rejects duplicates case-insensitively', () => {
-  const first = utils.addScannedCopy(
-    [],
-    {
-      id: 'c-1',
-      copyBarcode: 'BC00000001',
-      titleName: 'Doraemon',
-      volumeLabel: 'Tập 1',
-      status: 'AVAILABLE',
-      shelfCode: 'A1',
-      sellingPrice: 25000,
-    },
-    '08:15:00',
-  )
-  assert.equal(first.added, true)
-  assert.equal(first.items.length, 1)
-  assert.equal(first.items[0].titleName, 'Doraemon - Tập 1')
-
-  const duplicate = utils.addScannedCopy(
-    first.items,
-    {
-      id: 'c-1',
-      copyBarcode: 'bc00000001',
-      titleName: 'Doraemon',
-      volumeLabel: 'Tập 1',
-      status: 'AVAILABLE',
-      shelfCode: 'A1',
-      sellingPrice: 25000,
-    },
-    '08:16:00',
-  )
-  assert.equal(duplicate.added, false)
-  assert.equal(duplicate.items.length, 1)
+test('catalog service exposes listBookCopiesPage for paginated warehouse inventory', () => {
+  assert.equal(typeof catalogService.listBookCopiesPage, 'function')
 })
 
-test('buildDiscrepancyRowsFromCopies maps scanned copies to adjustment rows with sensible defaults', () => {
+test('upsertSelectedCopy and toggleSelectedCopy manage cross-page selection cleanly', () => {
+  const sample = {
+    id: 'c-1',
+    copyBarcode: 'BC00000001',
+    titleName: 'Doraemon',
+    volumeLabel: 'Tập 1',
+    status: 'AVAILABLE',
+    shelfCode: 'A1',
+    sellingPrice: 25000,
+    rentalRate: 2000,
+    availability: 'BOTH',
+    categoryName: 'Thiếu nhi',
+    seriesName: 'Doraemon',
+  }
+
+  const first = utils.upsertSelectedCopy({}, sample)
+  assert.equal(first.alreadySelected, false)
+  assert.equal(Object.keys(first.next).length, 1)
+  assert.equal(first.next['c-1'].titleName, 'Doraemon - Tập 1')
+
+  const second = utils.upsertSelectedCopy(first.next, sample)
+  assert.equal(second.alreadySelected, true)
+  assert.equal(Object.keys(second.next).length, 1)
+
+  const toggledOff = utils.toggleSelectedCopy(second.next, sample)
+  assert.equal(Object.keys(toggledOff).length, 0)
+})
+
+test('calculatePageForIndex computes 1-based page numbers for auto-pagination', () => {
+  assert.equal(utils.calculatePageForIndex(0, 15), 1)
+  assert.equal(utils.calculatePageForIndex(14, 15), 1)
+  assert.equal(utils.calculatePageForIndex(15, 15), 2)
+  assert.equal(utils.calculatePageForIndex(31, 15), 3)
+})
+
+test('isLikelyBarcodeSearch distinguishes CopyBarcode queries from title names', () => {
+  assert.equal(utils.isLikelyBarcodeSearch('BC00000012'), true)
+  assert.equal(utils.isLikelyBarcodeSearch('bc-10293'), true)
+  assert.equal(utils.isLikelyBarcodeSearch('Doraemon'), false)
+  assert.equal(utils.isLikelyBarcodeSearch(''), false)
+})
+
+test('buildDiscrepancyRowsFromCopies maps selected copies to adjustment rows with sensible defaults', () => {
   const rows = utils.buildDiscrepancyRowsFromCopies([
     {
       id: 'c-1',
@@ -67,8 +80,10 @@ test('buildDiscrepancyRowsFromCopies maps scanned copies to adjustment rows with
       status: 'LOST',
       shelfCode: 'A1',
       sellingPrice: 25000,
-      scannedAt: '08:15:00',
-      selected: true,
+      rentalRate: 2000,
+      availability: 'BOTH',
+      categoryName: 'Thiếu nhi',
+      seriesName: 'Doraemon',
     },
     {
       id: 'c-2',
@@ -77,8 +92,10 @@ test('buildDiscrepancyRowsFromCopies maps scanned copies to adjustment rows with
       status: 'AVAILABLE',
       shelfCode: 'B2',
       sellingPrice: 30000,
-      scannedAt: '08:16:00',
-      selected: true,
+      rentalRate: 2500,
+      availability: 'BOTH',
+      categoryName: 'Trinh thám',
+      seriesName: 'Conan',
     },
   ])
 
@@ -93,19 +110,27 @@ test('buildDiscrepancyRowsFromCopies maps scanned copies to adjustment rows with
   assert.equal(rows[1].requestedStatus, 'DAMAGED')
 })
 
-test('InventoryCheckPage fixes dead header CTA, raw UUID, redirect interruption, and moves submitted requests to modal', () => {
+test('InventoryCheckPage unifies full warehouse inventory with barcode auto-select, auto-pagination, and no row delete icon', () => {
   const page = readSource('features', 'catalog', 'pages', 'InventoryCheckPage.tsx')
+  const table = readSource('features', 'catalog', 'components', 'inventory-check', 'InventoryCatalogTable.tsx')
   const modal = readSource('features', 'catalog', 'components', 'inventory-check', 'AdjustmentRequestsModal.tsx')
 
   assert.match(page, /const currentUserId = session\?\.user\?\.id/)
   assert.match(page, /const currentUserName = session\?\.user\?\.name/)
   assert.doesNotMatch(page, /Người kiểm:\s*\{currentUserId/)
   assert.match(page, /canCreateRequest\s*\?\s*\(/)
-  assert.doesNotMatch(page, /Hành động đề nghị điều chỉnh/)
-  assert.doesNotMatch(page, /Đang chuyển đến Trung tâm Phê duyệt/)
+  assert.doesNotMatch(page, /Trash2/)
+  assert.doesNotMatch(table, /Trash2/)
+  assert.match(page, /useBookCopiesPageQuery/)
+  assert.match(page, /useCategoriesQuery/)
+  assert.match(page, /useSeriesQuery/)
+  assert.match(page, /InventoryCatalogTable/)
   assert.match(page, /AdjustmentRequestsModal/)
-  assert.match(page, /Đề nghị đã lập/)
+  assert.match(page, /BookCopyLifecycleDrawer/)
+  assert.match(table, /Vừa quét/)
+  assert.match(table, /Lập đề nghị/)
+  assert.match(table, /Lịch sử 360°/)
+  assert.match(table, /Trang trước/)
+  assert.match(table, /Trang sau/)
   assert.match(modal, /Thử lại/)
-  assert.match(modal, /Trang trước/)
-  assert.match(modal, /Trang sau/)
 })

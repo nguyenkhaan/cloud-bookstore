@@ -9,6 +9,7 @@ import type {
   BookCopy,
   BookCopyHistoryItem,
   BookCopyLabelResponse,
+  BookCopyListFilters,
   AvailableReceiptLine,
   BookEdition,
   BookSeries,
@@ -588,6 +589,31 @@ export async function deleteEditionImage(editionId: string): Promise<void> {
 // ----------------------------------------------------------------------
 // BOOK COPIES APIS
 // ----------------------------------------------------------------------
+
+export async function listBookCopiesPage(
+  filters: BookCopyListFilters = {},
+): Promise<PagedCatalogResult<BookCopy>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<CopyResponse>>(endpoints.copies, {
+      params: params({
+        CopyBarcode: filters.copyBarcode,
+        Name: filters.name,
+        CategoryId: filters.categoryId,
+        SeriesId: filters.seriesId,
+        TitleId: filters.titleId,
+        EditionId: filters.editionId,
+        Status: filters.status,
+        Availability: filters.availability,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(copyForView) }
+}
 
 export async function listCopies(editionId: string): Promise<BookCopy[]> {
   const response = await requestData(() =>

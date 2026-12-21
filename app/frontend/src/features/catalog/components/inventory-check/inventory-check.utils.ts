@@ -1,26 +1,61 @@
+import type { SelectOption } from '@/components/common'
 import { copyStatusLabel } from '@/features/approvals/approvals.presentation'
 import type { DiscrepancyRow } from '@/features/approvals/components/CreateAdjustmentModal'
 import type { BookCopyStatus, InventoryVarianceType } from '@/features/approvals/approvals.type'
+import type { CopyAvailability, CopyStatus } from '../../catalog.type'
 
-export type ScannedInventoryCopy = {
+export const INVENTORY_PAGE_SIZE = 15
+export const INVENTORY_LOOKUP_BATCH_SIZE = 100
+export const INVENTORY_LOOKUP_MAX_BATCHES = 20
+
+export type InventoryStatusFilter = CopyStatus | ''
+export type InventoryAvailabilityFilter = CopyAvailability | ''
+
+export const INVENTORY_STATUS_OPTIONS: SelectOption<InventoryStatusFilter>[] = [
+  { value: '', label: 'Trạng thái: Trong kho' },
+  { value: 'AVAILABLE', label: 'Sẵn sàng (AVAILABLE)' },
+  { value: 'RENTED', label: 'Đang cho thuê (RENTED)' },
+  { value: 'PENDING_RECEIPT', label: 'Chờ hoàn tất nhập' },
+  { value: 'DAMAGED', label: 'Hư hỏng (DAMAGED)' },
+  { value: 'LOST', label: 'Thất lạc (LOST)' },
+  { value: 'INVENTORY_LOCKED', label: 'Đang khóa kiểm kê' },
+  { value: 'DISCONTINUED', label: 'Ngừng lưu hành' },
+  { value: 'SOLD', label: 'Đã bán (SOLD)' },
+  { value: 'DISPOSED', label: 'Đã xuất hủy (DISPOSED)' },
+]
+
+export const INVENTORY_AVAILABILITY_OPTIONS: SelectOption<InventoryAvailabilityFilter>[] = [
+  { value: '', label: 'Kênh: Tất cả' },
+  { value: 'BOTH', label: 'Bán & Cho thuê' },
+  { value: 'SALE_ONLY', label: 'Chỉ bán' },
+  { value: 'RENTAL_ONLY', label: 'Chỉ cho thuê' },
+]
+
+export type SelectedInventoryCopy = {
   id: string
   copyBarcode: string
   titleName: string
   status: string
+  availability?: CopyAvailability
   shelfCode: string | null
   sellingPrice: number | null
-  scannedAt: string
-  selected: boolean
+  rentalRate: number | null
+  categoryName?: string | null
+  seriesName?: string | null
 }
 
-export type ScannableCopyInput = {
+export type InventoryCopyInput = {
   id: string
   copyBarcode: string
   titleName?: string | null
   volumeLabel?: string | null
   status: string
+  availability?: CopyAvailability
   shelfCode: string | null
   sellingPrice: number | null
+  rentalRate: number | null
+  categoryName?: string | null
+  seriesName?: string | null
 }
 
 export function formatScannedTitle(titleName?: string | null, volumeLabel?: string | null): string {
@@ -29,54 +64,75 @@ export function formatScannedTitle(titleName?: string | null, volumeLabel?: stri
   return volume ? `${base} - ${volume}` : base
 }
 
-export function addScannedCopy(
-  items: readonly ScannedInventoryCopy[],
-  copy: ScannableCopyInput,
-  scannedAt: string,
-): { added: boolean; items: ScannedInventoryCopy[] } {
-  const normalized = copy.copyBarcode.trim().toLowerCase()
-  if (items.some((item) => item.copyBarcode.toLowerCase() === normalized)) {
-    return { added: false, items: [...items] }
-  }
-
-  const nextItem: ScannedInventoryCopy = {
+export function toSelectedInventoryCopy(copy: InventoryCopyInput): SelectedInventoryCopy {
+  return {
     id: copy.id,
     copyBarcode: copy.copyBarcode,
     titleName: formatScannedTitle(copy.titleName, copy.volumeLabel),
     status: copy.status,
+    availability: copy.availability,
     shelfCode: copy.shelfCode,
     sellingPrice: copy.sellingPrice,
-    scannedAt,
-    selected: false,
+    rentalRate: copy.rentalRate,
+    categoryName: copy.categoryName ?? null,
+    seriesName: copy.seriesName ?? null,
   }
+}
 
+export function upsertSelectedCopy(
+  selectedMap: Record<string, SelectedInventoryCopy>,
+  copy: InventoryCopyInput,
+): { alreadySelected: boolean; next: Record<string, SelectedInventoryCopy> } {
+  const alreadySelected = Boolean(selectedMap[copy.id])
   return {
-    added: true,
-    items: [nextItem, ...items],
+    alreadySelected,
+    next: {
+      ...selectedMap,
+      [copy.id]: toSelectedInventoryCopy(copy),
+    },
   }
 }
 
-export function toggleScannedCopySelection(
-  items: readonly ScannedInventoryCopy[],
-  copyId: string,
-): ScannedInventoryCopy[] {
-  return items.map((item) =>
-    item.id === copyId ? { ...item, selected: !item.selected } : item,
-  )
+export function toggleSelectedCopy(
+  selectedMap: Record<string, SelectedInventoryCopy>,
+  copy: InventoryCopyInput,
+): Record<string, SelectedInventoryCopy> {
+  if (selectedMap[copy.id]) {
+    const next = { ...selectedMap }
+    delete next[copy.id]
+    return next
+  }
+  return {
+    ...selectedMap,
+    [copy.id]: toSelectedInventoryCopy(copy),
+  }
 }
 
-export function toggleAllScannedCopies(
-  items: readonly ScannedInventoryCopy[],
-  selected: boolean,
-): ScannedInventoryCopy[] {
-  return items.map((item) => ({ ...item, selected }))
+export function toggleVisibleCopiesSelection(
+  selectedMap: Record<string, SelectedInventoryCopy>,
+  visibleCopies: readonly InventoryCopyInput[],
+  shouldSelect: boolean,
+): Record<string, SelectedInventoryCopy> {
+  const next = { ...selectedMap }
+  for (const copy of visibleCopies) {
+    if (shouldSelect) {
+      next[copy.id] = toSelectedInventoryCopy(copy)
+    } else {
+      delete next[copy.id]
+    }
+  }
+  return next
 }
 
-export function removeScannedCopy(
-  items: readonly ScannedInventoryCopy[],
-  copyId: string,
-): ScannedInventoryCopy[] {
-  return items.filter((item) => item.id !== copyId)
+export function calculatePageForIndex(index: number, pageSize = INVENTORY_PAGE_SIZE): number {
+  const safeSize = Math.max(1, pageSize)
+  return Math.floor(Math.max(0, index) / safeSize) + 1
+}
+
+export function isLikelyBarcodeSearch(term: string): boolean {
+  const trimmed = term.trim()
+  if (!trimmed) return false
+  return /^BC[-0-9]/i.test(trimmed)
 }
 
 function defaultAdjustmentForScannedStatus(status: string): {
@@ -90,7 +146,7 @@ function defaultAdjustmentForScannedStatus(status: string): {
 }
 
 export function buildDiscrepancyRowsFromCopies(
-  copies: readonly ScannedInventoryCopy[],
+  copies: readonly SelectedInventoryCopy[],
 ): DiscrepancyRow[] {
   return copies.map((copy) => {
     const defaults = defaultAdjustmentForScannedStatus(copy.status)

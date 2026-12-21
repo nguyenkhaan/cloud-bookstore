@@ -1,29 +1,67 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ExternalLink, History, Trash2 } from 'lucide-react'
-import { Button, StatCard } from '@/components/common'
+import { ExternalLink, History, Search } from 'lucide-react'
+import { Button, SelectBox, StatCard } from '@/components/common'
+import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useApprovalsStatsQuery } from '@/features/approvals/approvals.hook'
-import { copyStatusLabel, formatVnd } from '@/features/approvals/approvals.presentation'
-import type { BookCopyStatus } from '@/features/approvals/approvals.type'
 import { AdjustmentDetailDrawer } from '@/features/approvals/components/AdjustmentDetailDrawer'
 import { CreateAdjustmentModal } from '@/features/approvals/components/CreateAdjustmentModal'
 import type { DiscrepancyRow } from '@/features/approvals/components/CreateAdjustmentModal'
 import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
-import { getCopyByBarcode } from '../catalog.service'
+import {
+  useBookCopiesPageQuery,
+  useCategoriesQuery,
+  useSeriesQuery,
+} from '../catalog.hook'
+import { getCopyByBarcode, listBookCopiesPage } from '../catalog.service'
+import type { BookCopyListFilters } from '../catalog.type'
+import { BookCopyLifecycleDrawer } from '../components/BookCopyLifecycleDrawer'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { AdjustmentRequestsModal } from '../components/inventory-check/AdjustmentRequestsModal'
+import { InventoryCatalogTable } from '../components/inventory-check/InventoryCatalogTable'
 import {
-  addScannedCopy,
+  INVENTORY_AVAILABILITY_OPTIONS,
+  INVENTORY_LOOKUP_BATCH_SIZE,
+  INVENTORY_LOOKUP_MAX_BATCHES,
+  INVENTORY_PAGE_SIZE,
+  INVENTORY_STATUS_OPTIONS,
   buildDiscrepancyRowsFromCopies,
-  removeScannedCopy,
-  toggleAllScannedCopies,
-  toggleScannedCopySelection,
-  type ScannedInventoryCopy,
+  calculatePageForIndex,
+  isLikelyBarcodeSearch,
+  toSelectedInventoryCopy,
+  toggleSelectedCopy,
+  toggleVisibleCopiesSelection,
+  upsertSelectedCopy,
+  type InventoryAvailabilityFilter,
+  type InventoryStatusFilter,
+  type SelectedInventoryCopy,
 } from '../components/inventory-check/inventory-check.utils'
+
+async function locateCopyPageInCatalog(
+  baseFilters: Omit<BookCopyListFilters, 'page' | 'pageSize'>,
+  targetCopyId: string,
+): Promise<number | null> {
+  for (let batchPage = 1; batchPage <= INVENTORY_LOOKUP_MAX_BATCHES; batchPage++) {
+    const batch = await listBookCopiesPage({
+      ...baseFilters,
+      page: batchPage,
+      pageSize: INVENTORY_LOOKUP_BATCH_SIZE,
+    })
+    const localIndex = batch.items.findIndex((item) => item.id === targetCopyId)
+    if (localIndex >= 0) {
+      const globalIndex = (batchPage - 1) * INVENTORY_LOOKUP_BATCH_SIZE + localIndex
+      return calculatePageForIndex(globalIndex, INVENTORY_PAGE_SIZE)
+    }
+    if (!batch.hasNextPage || batch.items.length === 0) {
+      return null
+    }
+  }
+  return null
+}
 
 export default function InventoryCheckPage() {
   const navigate = useNavigate()
@@ -35,14 +73,46 @@ export default function InventoryCheckPage() {
 
   const [scanInput, setScanInput] = useState('')
   const [scanning, setScanning] = useState(false)
-  const [scannedCopies, setScannedCopies] = useState<ScannedInventoryCopy[]>([])
   const [scanError, setScanError] = useState('')
+  const [lastScannedCopyId, setLastScannedCopyId] = useState<string | null>(null)
+
+  const [searchTerm, setSearchTerm] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [seriesFilter, setSeriesFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<InventoryStatusFilter>('')
+  const [availabilityFilter, setAvailabilityFilter] = useState<InventoryAvailabilityFilter>('')
+  const [page, setPage] = useState(1)
+  const [showSelectedOnly, setShowSelectedOnly] = useState(false)
+  const [selectedMap, setSelectedMap] = useState<Record<string, SelectedInventoryCopy>>({})
 
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalSeed, setModalSeed] = useState(0)
   const [modalRows, setModalRows] = useState<DiscrepancyRow[] | undefined>(undefined)
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null)
+  const [lifecycleCopyId, setLifecycleCopyId] = useState<string | null>(null)
+
+  const categoriesQuery = useCategoriesQuery()
+  const seriesQuery = useSeriesQuery()
+
+  const trimmedSearch = searchTerm.trim()
+  const catalogFilterBase = useMemo<Omit<BookCopyListFilters, 'page' | 'pageSize'>>(() => ({
+    copyBarcode: trimmedSearch && isLikelyBarcodeSearch(trimmedSearch) ? trimmedSearch : undefined,
+    name: trimmedSearch && !isLikelyBarcodeSearch(trimmedSearch) ? trimmedSearch : undefined,
+    categoryId: categoryFilter || undefined,
+    seriesId: seriesFilter || undefined,
+    status: statusFilter || undefined,
+    availability: availabilityFilter || undefined,
+  }), [availabilityFilter, categoryFilter, seriesFilter, statusFilter, trimmedSearch])
+
+  const copiesQuery = useBookCopiesPageQuery(
+    {
+      ...catalogFilterBase,
+      page,
+      pageSize: INVENTORY_PAGE_SIZE,
+    },
+    !showSelectedOnly,
+  )
 
   const {
     data: stats,
@@ -54,11 +124,46 @@ export default function InventoryCheckPage() {
   const currentUserName = session?.user?.name ?? 'Thủ kho'
   const isAdmin = canDecideRequest
 
-  const selectedCopies = useMemo(
-    () => scannedCopies.filter((copy) => copy.selected),
-    [scannedCopies],
+  const categoryOptions = useMemo<SelectOption<string>[]>(() => {
+    const list = categoriesQuery.data ?? []
+    return [{ value: '', label: 'Thể loại: Tất cả' }, ...list.map((c) => ({ value: c.id, label: c.name }))]
+  }, [categoriesQuery.data])
+
+  const seriesOptions = useMemo<SelectOption<string>[]>(() => {
+    const list = seriesQuery.data ?? []
+    return [{ value: '', label: 'Bộ sách: Tất cả' }, ...list.map((s) => ({ value: s.id, label: s.name }))]
+  }, [seriesQuery.data])
+
+  const selectedCopies = useMemo(() => Object.values(selectedMap), [selectedMap])
+
+  const selectedModePaging = useMemo(() => {
+    const totalCount = selectedCopies.length
+    const totalPages = Math.max(1, Math.ceil(totalCount / INVENTORY_PAGE_SIZE))
+    const currentPage = Math.min(page, totalPages)
+    const start = (currentPage - 1) * INVENTORY_PAGE_SIZE
+    return {
+      items: selectedCopies.slice(start, start + INVENTORY_PAGE_SIZE),
+      currentPage,
+      totalPages,
+      totalCount,
+    }
+  }, [page, selectedCopies])
+
+  const catalogPage = copiesQuery.data
+  const visibleCopies = showSelectedOnly ? selectedModePaging.items : (catalogPage?.items ?? [])
+  const visibleTotalCount = showSelectedOnly
+    ? selectedModePaging.totalCount
+    : (catalogPage?.totalCount ?? visibleCopies.length)
+  const visibleTotalPages = showSelectedOnly
+    ? selectedModePaging.totalPages
+    : Math.max(1, catalogPage?.totalPages ?? 1)
+  const visibleCurrentPage = showSelectedOnly
+    ? selectedModePaging.currentPage
+    : Math.min(page, visibleTotalPages)
+
+  const hasActiveFilters = Boolean(
+    trimmedSearch || categoryFilter || seriesFilter || statusFilter || availabilityFilter,
   )
-  const allSelected = scannedCopies.length > 0 && selectedCopies.length === scannedCopies.length
 
   const openModal = (rows?: DiscrepancyRow[]) => {
     if (!canCreateRequest) return
@@ -76,18 +181,62 @@ export default function InventoryCheckPage() {
     setScanError('')
     try {
       const copy = await getCopyByBarcode(barcode)
-      const result = addScannedCopy(
-        scannedCopies,
-        copy,
-        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      )
-      if (!result.added) {
-        notify.error(`Mã vạch ${copy.copyBarcode} đã có trong phiên kiểm kê hiện tại.`)
-      } else {
-        setScannedCopies(result.items)
-        notify.success(`Đã quét ${copy.copyBarcode} (${copy.titleName ?? 'Bản sách'}).`)
-      }
+      const { alreadySelected, next } = upsertSelectedCopy(selectedMap, copy)
+      setSelectedMap(next)
+      setLastScannedCopyId(copy.id)
       setScanInput('')
+
+      if (showSelectedOnly) {
+        const nextValues = Object.values(next)
+        const idx = nextValues.findIndex((item) => item.id === copy.id)
+        if (idx >= 0) {
+          setPage(calculatePageForIndex(idx, INVENTORY_PAGE_SIZE))
+        }
+        notify.success(
+          alreadySelected
+            ? `Bản sách ${copy.copyBarcode} đã được tick chọn từ trước.`
+            : `Đã tự động tick chọn ${copy.copyBarcode}.`,
+        )
+        return
+      }
+
+      const alreadyOnCurrentPage = (catalogPage?.items ?? []).some((item) => item.id === copy.id)
+      if (alreadyOnCurrentPage) {
+        notify.success(
+          alreadySelected
+            ? `Bản sách ${copy.copyBarcode} đã được tick chọn từ trước.`
+            : `Đã tự động tick chọn ${copy.copyBarcode}.`,
+        )
+        return
+      }
+
+      const pageInCurrentFilter = await locateCopyPageInCatalog(catalogFilterBase, copy.id)
+      if (pageInCurrentFilter !== null) {
+        setPage(pageInCurrentFilter)
+        notify.success(
+          `Đã tick chọn ${copy.copyBarcode} và tự chuyển tới trang ${pageInCurrentFilter}.`,
+        )
+        return
+      }
+
+      const archivedStatus: InventoryStatusFilter =
+        copy.status === 'SOLD' || copy.status === 'DISPOSED' ? copy.status : ''
+      const fallbackFilter: Omit<BookCopyListFilters, 'page' | 'pageSize'> = {
+        status: archivedStatus || undefined,
+      }
+      const fallbackPage = await locateCopyPageInCatalog(fallbackFilter, copy.id)
+
+      setSearchTerm('')
+      setCategoryFilter('')
+      setSeriesFilter('')
+      setAvailabilityFilter('')
+      setStatusFilter(archivedStatus)
+      setPage(fallbackPage ?? 1)
+      notify.success(
+        `Đã tick chọn ${copy.copyBarcode} và tự điều chỉnh bộ lọc${
+          fallbackPage ? ` (trang ${fallbackPage})` : ''
+        } để hiển thị.`,
+      )
     } catch (cause) {
       setScanError(cause instanceof Error ? cause.message : 'Không tìm thấy bản sách với mã vạch này.')
     } finally {
@@ -95,10 +244,24 @@ export default function InventoryCheckPage() {
     }
   }
 
-  const handleCreateFromCopies = (copies: readonly ScannedInventoryCopy[]) => {
+  const handleResetFilters = () => {
+    setSearchTerm('')
+    setCategoryFilter('')
+    setSeriesFilter('')
+    setStatusFilter('')
+    setAvailabilityFilter('')
+    setPage(1)
+  }
+
+  const handleCreateFromCopies = (copies: readonly SelectedInventoryCopy[]) => {
     if (!canCreateRequest || copies.length === 0) return
     openModal(buildDiscrepancyRowsFromCopies(copies))
   }
+
+  const activeLifecycleCopy = useMemo(
+    () => (catalogPage?.items ?? []).find((c) => c.id === lifecycleCopyId) ?? null,
+    [catalogPage?.items, lifecycleCopyId],
+  )
 
   return (
     <WarehouseWorkspace
@@ -113,7 +276,10 @@ export default function InventoryCheckPage() {
     >
       <div className="space-y-6">
         {isStatsError ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-3" role="alert">
+          <div
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-3"
+            role="alert"
+          >
             <span>Không tải được số liệu tổng quan đề nghị điều chỉnh kho.</span>
             <button
               className="font-bold text-rose-700 underline hover:text-rose-900"
@@ -152,14 +318,14 @@ export default function InventoryCheckPage() {
         )}
 
         <section
-          aria-label="Phiên quét kiểm kê theo mã vạch"
+          aria-label="Danh mục kiểm kê toàn bộ kho sách"
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Phiên quét kiểm kê tại kệ</h2>
+              <h2 className="text-sm font-bold text-slate-900">Danh mục kiểm kê toàn bộ kho sách</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Người kiểm: <strong className="text-slate-800">{currentUserName}</strong> · Quét liên tiếp từng cuốn để đối chiếu trạng thái; tồn kho chỉ thay đổi sau khi Quản lý duyệt đề nghị.
+                Người kiểm: <strong className="text-slate-800">{currentUserName}</strong> · Quét mã vạch để tự động tick chọn & nhảy đến đúng bản sách trên bảng; tồn kho chỉ thay đổi sau khi Quản lý duyệt đề nghị.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -184,15 +350,15 @@ export default function InventoryCheckPage() {
 
           <form className="flex flex-wrap gap-2" onSubmit={(e) => void handleScanSubmit(e)}>
             <input
-              aria-label="Quét hoặc nhập CopyBarcode cần kiểm kê"
+              aria-label="Quét hoặc nhập CopyBarcode để tự động tick chọn"
               className="flex-1 min-w-60 rounded-xl border-2 border-indigo-200 bg-indigo-50/20 py-3 px-4 font-mono text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-hidden"
               onChange={(e) => setScanInput(e.target.value)}
-              placeholder="Quét hoặc nhập CopyBarcode để thêm vào phiên kiểm kê..."
+              placeholder="Quét hoặc nhập CopyBarcode để tự động tick chọn & nhảy tới đúng dòng..."
               type="text"
               value={scanInput}
             />
             <Button disabled={scanning} type="submit" variant="primary">
-              {scanning ? 'Đang tra cứu...' : 'Quét / Tra cứu'}
+              {scanning ? 'Đang định vị...' : 'Quét & Chọn'}
             </Button>
           </form>
 
@@ -202,121 +368,177 @@ export default function InventoryCheckPage() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-            <p className="text-xs text-slate-600">
-              Đã quét <strong className="text-slate-900">{scannedCopies.length}</strong> bản sách trong phiên hiện tại
-              {selectedCopies.length > 0 && (
-                <>
-                  {' · '}Đang chọn <strong className="text-indigo-700">{selectedCopies.length}</strong> cuốn có sai lệch
-                </>
-              )}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {canCreateRequest && selectedCopies.length > 0 && (
-                <Button
-                  onClick={() => handleCreateFromCopies(selectedCopies)}
-                  size="sm"
-                  type="button"
-                  variant="primary"
+          <div className="space-y-3 border-t border-slate-100 pt-4">
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_180px_180px_185px_150px]">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                <input
+                  aria-label="Tìm theo tên đầu sách hoặc CopyBarcode"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-hidden disabled:opacity-60"
+                  disabled={showSelectedOnly}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value)
+                    setPage(1)
+                  }}
+                  placeholder="Tìm tên đầu sách hoặc CopyBarcode..."
+                  type="search"
+                  value={searchTerm}
+                />
+              </div>
+
+              <SelectBox
+                disabled={showSelectedOnly}
+                hideLabel
+                label="Lọc theo thể loại"
+                onChange={(val) => {
+                  setCategoryFilter(val)
+                  setPage(1)
+                }}
+                options={categoryOptions}
+                searchPlaceholder="Tìm thể loại..."
+                value={categoryFilter}
+              />
+
+              <SelectBox
+                disabled={showSelectedOnly}
+                hideLabel
+                label="Lọc theo bộ sách"
+                onChange={(val) => {
+                  setSeriesFilter(val)
+                  setPage(1)
+                }}
+                options={seriesOptions}
+                searchPlaceholder="Tìm bộ sách..."
+                value={seriesFilter}
+              />
+
+              <SelectBox
+                disabled={showSelectedOnly}
+                hideLabel
+                label="Lọc theo trạng thái"
+                onChange={(val) => {
+                  setStatusFilter(val)
+                  setPage(1)
+                }}
+                options={INVENTORY_STATUS_OPTIONS}
+                searchable={false}
+                value={statusFilter}
+              />
+
+              <SelectBox
+                disabled={showSelectedOnly}
+                hideLabel
+                label="Lọc theo kênh sử dụng"
+                onChange={(val) => {
+                  setAvailabilityFilter(val)
+                  setPage(1)
+                }}
+                options={INVENTORY_AVAILABILITY_OPTIONS}
+                searchable={false}
+                value={availabilityFilter}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  aria-label="Chế độ hiển thị kho kiểm kê"
+                  className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+                  role="group"
                 >
-                  Lập đề nghị cho {selectedCopies.length} cuốn đã chọn
-                </Button>
-              )}
-              {scannedCopies.length > 0 && (
-                <Button
-                  onClick={() => setScannedCopies([])}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Xóa phiên quét
-                </Button>
-              )}
+                  <button
+                    aria-pressed={!showSelectedOnly}
+                    className={`rounded-md px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                      !showSelectedOnly
+                        ? 'bg-white text-indigo-700 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => {
+                      setShowSelectedOnly(false)
+                      setPage(1)
+                    }}
+                    type="button"
+                  >
+                    Toàn bộ kho ({catalogPage?.totalCount ?? 0})
+                  </button>
+                  <button
+                    aria-pressed={showSelectedOnly}
+                    className={`rounded-md px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                      showSelectedOnly
+                        ? 'bg-white text-indigo-700 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    onClick={() => {
+                      setShowSelectedOnly(true)
+                      setPage(1)
+                    }}
+                    type="button"
+                  >
+                    Đã chọn ({selectedCopies.length})
+                  </button>
+                </div>
+
+                {hasActiveFilters && !showSelectedOnly && (
+                  <Button onClick={handleResetFilters} size="sm" type="button" variant="ghost">
+                    Xóa bộ lọc
+                  </Button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedCopies.length > 0 && (
+                  <>
+                    <span className="text-xs text-slate-600">
+                      Đã chọn <strong className="text-indigo-700">{selectedCopies.length}</strong> bản sách
+                    </span>
+                    {canCreateRequest && (
+                      <Button
+                        onClick={() => handleCreateFromCopies(selectedCopies)}
+                        size="sm"
+                        type="button"
+                        variant="primary"
+                      >
+                        Lập đề nghị cho {selectedCopies.length} cuốn đã chọn
+                      </Button>
+                    )}
+                    <Button
+                      onClick={() => {
+                        setSelectedMap({})
+                        setLastScannedCopyId(null)
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Bỏ chọn tất cả
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50 text-slate-600 font-semibold">
-                <tr>
-                  <th className="w-10 px-3 py-2.5 text-center" scope="col">
-                    <input
-                      aria-label="Chọn tất cả bản sách đã quét"
-                      checked={allSelected}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
-                      disabled={scannedCopies.length === 0}
-                      onChange={(e) => setScannedCopies((prev) => toggleAllScannedCopies(prev, e.target.checked))}
-                      type="checkbox"
-                    />
-                  </th>
-                  <th className="px-4 py-2.5 text-left" scope="col">CopyBarcode / Đầu sách</th>
-                  <th className="px-3 py-2.5 text-left" scope="col">Vị trí kệ</th>
-                  <th className="px-3 py-2.5 text-left" scope="col">Trạng thái hệ thống</th>
-                  <th className="px-3 py-2.5 text-left" scope="col">Giá bán</th>
-                  <th className="px-3 py-2.5 text-left" scope="col">Giờ quét</th>
-                  <th className="px-4 py-2.5 text-right" scope="col">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {scannedCopies.length === 0 ? (
-                  <tr>
-                    <td className="px-4 py-10 text-center text-slate-400" colSpan={7}>
-                      Chưa có bản sách nào trong phiên quét. Quét mã vạch từng cuốn trên kệ để đối chiếu trạng thái thực tế với hệ thống.
-                    </td>
-                  </tr>
-                ) : (
-                  scannedCopies.map((copy) => (
-                    <tr
-                      className={copy.selected ? 'bg-indigo-50/40' : 'hover:bg-slate-50/70'}
-                      key={copy.id}
-                    >
-                      <td className="px-3 py-3 text-center">
-                        <input
-                          aria-label={`Chọn bản sách ${copy.copyBarcode}`}
-                          checked={copy.selected}
-                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
-                          onChange={() => setScannedCopies((prev) => toggleScannedCopySelection(prev, copy.id))}
-                          type="checkbox"
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="font-mono font-bold text-indigo-700 block">{copy.copyBarcode}</span>
-                        <span className="text-slate-700 block">{copy.titleName}</span>
-                      </td>
-                      <td className="px-3 py-3 font-mono text-slate-600">{copy.shelfCode || '—'}</td>
-                      <td className="px-3 py-3 font-semibold text-slate-800">
-                        {copyStatusLabel(copy.status as BookCopyStatus)}
-                      </td>
-                      <td className="px-3 py-3 text-slate-700">{formatVnd(copy.sellingPrice)}</td>
-                      <td className="px-3 py-3 font-mono text-slate-500">{copy.scannedAt}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          {canCreateRequest && (
-                            <Button
-                              onClick={() => handleCreateFromCopies([copy])}
-                              size="sm"
-                              type="button"
-                              variant="outline"
-                            >
-                              Lập đề nghị
-                            </Button>
-                          )}
-                          <button
-                            aria-label={`Gỡ ${copy.copyBarcode} khỏi phiên quét`}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            onClick={() => setScannedCopies((prev) => removeScannedCopy(prev, copy.id))}
-                            type="button"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <InventoryCatalogTable
+            canCreateRequest={canCreateRequest}
+            copies={visibleCopies}
+            currentPage={visibleCurrentPage}
+            isError={!showSelectedOnly && copiesQuery.isError}
+            isFetching={!showSelectedOnly && copiesQuery.isFetching}
+            isLoading={!showSelectedOnly && copiesQuery.isLoading}
+            lastScannedCopyId={lastScannedCopyId}
+            onChangePage={setPage}
+            onCreateRequestForCopy={(copy) => handleCreateFromCopies([toSelectedInventoryCopy(copy)])}
+            onOpenLifecycle={(copyId) => setLifecycleCopyId(copyId)}
+            onRetry={() => void copiesQuery.refetch()}
+            onToggleAllVisible={(shouldSelect) =>
+              setSelectedMap((prev) => toggleVisibleCopiesSelection(prev, visibleCopies, shouldSelect))
+            }
+            onToggleCopy={(copy) => setSelectedMap((prev) => toggleSelectedCopy(prev, copy))}
+            selectedMap={selectedMap}
+            showSelectedOnly={showSelectedOnly}
+            totalCount={visibleTotalCount}
+            totalPages={visibleTotalPages}
+          />
         </section>
       </div>
 
@@ -341,6 +563,12 @@ export default function InventoryCheckPage() {
         requestId={selectedRequestId}
       />
 
+      <BookCopyLifecycleDrawer
+        copyId={lifecycleCopyId}
+        initialCopy={activeLifecycleCopy}
+        onClose={() => setLifecycleCopyId(null)}
+      />
+
       {canCreateRequest && (
         <CreateAdjustmentModal
           initialRows={modalRows}
@@ -348,8 +576,11 @@ export default function InventoryCheckPage() {
           key={modalSeed}
           onClose={() => setIsModalOpen(false)}
           onSuccess={() => {
-            notify.success('Đã gửi đề nghị điều chỉnh kho thành công! Bạn có thể tiếp tục kiểm kê hoặc xem trong "Đề nghị đã lập".')
-            setScannedCopies((prev) => toggleAllScannedCopies(prev, false))
+            notify.success(
+              'Đã gửi đề nghị điều chỉnh kho thành công! Bạn có thể tiếp tục kiểm kê hoặc xem trong "Đề nghị đã lập".',
+            )
+            setSelectedMap({})
+            setLastScannedCopyId(null)
             setIsModalOpen(false)
           }}
         />
