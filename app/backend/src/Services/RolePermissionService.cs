@@ -35,7 +35,7 @@ public sealed class RolePermissionService(AppDbContext db)
         var grants = safeItems.ToDictionary(item => item.PermissionCode);
         return Defaults.Select(item => grants.TryGetValue(item.PermissionCode, out var grant)
             ? item with { CashierAllowed = grant.CashierAllowed, WarehouseAllowed = grant.WarehouseAllowed, AdminAllowed = grant.AdminAllowed }
-            : item with { CashierAllowed = false, WarehouseAllowed = false, AdminAllowed = item.AdminOnly }).ToArray();
+            : item).ToArray();
     }
 
     public async Task<bool> IsAllowedAsync(string code, string? role, CancellationToken ct = default)

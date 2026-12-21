@@ -127,7 +127,7 @@ public sealed class CashSessionsControllerAuthTests
     }
 
     [Fact]
-    public async Task Pre_feature_matrix_denies_missing_grants_until_admin_provisions_cash_access()
+    public async Task Pre_feature_matrix_uses_default_grants_for_new_actions_and_honors_explicit_updates()
     {
         await using var app = await StartApiAsync();
         await using var scope = app.Services.CreateAsyncScope();
@@ -139,34 +139,37 @@ public sealed class CashSessionsControllerAuthTests
         await db.SaveChangesAsync();
 
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        foreach (var role in new[] { "ADMIN", "CASHIER", "INVENTORY_MANAGER" })
-            await AssertCurrentStatusAsync(client, role, HttpStatusCode.Forbidden);
+        await AssertCurrentStatusAsync(client, "ADMIN", HttpStatusCode.OK);
+        await AssertCurrentStatusAsync(client, "CASHIER", HttpStatusCode.OK);
+        await AssertCurrentStatusAsync(client, "INVENTORY_MANAGER", HttpStatusCode.Forbidden);
 
         var permissions = scope.ServiceProvider.GetRequiredService<RolePermissionService>();
         foreach (var action in Actions.Where(action => !IsDecision(action)))
         {
-            Assert.False(await permissions.IsAllowedAsync($"CashSessions.{action}", "ADMIN"));
-            Assert.False(await permissions.IsAllowedAsync($"CashSessions.{action}", "CASHIER"));
+            Assert.True(await permissions.IsAllowedAsync($"CashSessions.{action}", "ADMIN"));
+            Assert.True(await permissions.IsAllowedAsync($"CashSessions.{action}", "CASHIER"));
+            Assert.False(await permissions.IsAllowedAsync($"CashSessions.{action}", "INVENTORY_MANAGER"));
         }
-        Assert.False(await permissions.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
+        Assert.True(await permissions.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
         Assert.True(await permissions.IsAllowedAsync("Settings.GetRbacMatrix", "ADMIN"));
         Assert.True(await permissions.IsAllowedAsync("Settings.UpdateRbacMatrix", "ADMIN"));
         Assert.True(await permissions.IsAllowedAsync("CashSessions.DecideVariance", "ADMIN"));
 
         client.DefaultRequestHeaders.Add("X-Test-Role", "ADMIN");
         var matrix = Assert.IsType<RbacMatrixConfigDto>(await client.GetFromJsonAsync<RbacMatrixConfigDto>("/api/settings/rbac-matrix"));
-        var provisioned = matrix.Items.Select(item => item.PermissionCode == "CashSessions.GetCurrent"
-            ? item with { AdminAllowed = true, CashierAllowed = true }
+        var revoked = matrix.Items.Select(item => item.PermissionCode == "CashSessions.GetCurrent"
+            ? item with { CashierAllowed = false }
             : item).ToArray();
-        using var saved = await client.PutAsJsonAsync("/api/settings/rbac-matrix", new UpdateRbacMatrixRequest(provisioned, "Provision cash session access"));
+        using var saved = await client.PutAsJsonAsync("/api/settings/rbac-matrix", new UpdateRbacMatrixRequest(revoked, "Revoke cashier current cash session"));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         client.DefaultRequestHeaders.Remove("X-Test-Role");
 
         await AssertCurrentStatusAsync(client, "ADMIN", HttpStatusCode.OK);
-        await AssertCurrentStatusAsync(client, "CASHIER", HttpStatusCode.OK);
+        await AssertCurrentStatusAsync(client, "CASHIER", HttpStatusCode.Forbidden);
         await AssertCurrentStatusAsync(client, "INVENTORY_MANAGER", HttpStatusCode.Forbidden);
-        Assert.False(await permissions.IsAllowedAsync("CashSessions.Open", "ADMIN"));
-        Assert.False(await permissions.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
+        Assert.True(await permissions.IsAllowedAsync("CashSessions.Open", "ADMIN"));
+        Assert.True(await permissions.IsAllowedAsync("CashSessions.Open", "CASHIER"));
+        Assert.True(await permissions.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
     }
 
     private static async Task AssertCurrentStatusAsync(HttpClient client, string role, HttpStatusCode expected)

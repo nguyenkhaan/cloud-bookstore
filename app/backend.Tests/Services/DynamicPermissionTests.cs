@@ -115,17 +115,28 @@ public sealed class DynamicPermissionTests
     }
 
     [Fact]
-    public async Task Missing_stored_grants_deny_access_but_preserve_admin_recovery()
+    public async Task Missing_stored_grants_fall_back_to_defaults_while_honoring_saved_revocations()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var oneRow = RolePermissionService.Defaults.First(x => x.AdminOnly);
+        var revokedTitleRead = RolePermissionService.Defaults.Single(x => x.PermissionCode == "BookTitles.GetTitles") with { CashierAllowed = false };
         db.SystemSettings.Add(new backend.src.Models.SystemSettingModel {
             Key = RolePermissionService.SettingKey,
-            Description = System.Text.Json.JsonSerializer.Serialize(new[] { oneRow }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+            Description = System.Text.Json.JsonSerializer.Serialize(new[] { oneRow, revokedTitleRead }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
         });
         await db.SaveChangesAsync();
         var service = new RolePermissionService(db);
+        // Saved revocation is preserved
         Assert.False(await service.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
+        Assert.True(await service.IsAllowedAsync("BookTitles.GetTitles", "ADMIN"));
+        // Missing permissions fall back to Defaults instead of locking out roles (especially Admin)
+        Assert.True(await service.IsAllowedAsync("Sales.CreateSale", "ADMIN"));
+        Assert.True(await service.IsAllowedAsync("Sales.CreateSale", "CASHIER"));
+        Assert.False(await service.IsAllowedAsync("Sales.CreateSale", "INVENTORY_MANAGER"));
+        Assert.True(await service.IsAllowedAsync("BookTitles.CreateTitle", "ADMIN"));
+        Assert.True(await service.IsAllowedAsync("BookTitles.CreateTitle", "INVENTORY_MANAGER"));
+        Assert.False(await service.IsAllowedAsync("BookTitles.CreateTitle", "CASHIER"));
         Assert.True(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "ADMIN"));
+        Assert.False(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "CASHIER"));
     }
 }
