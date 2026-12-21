@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Printer } from 'lucide-react'
-import { Button, Card, TextField } from '@/components/common'
+import { Button, Card, ConfirmationDialog, TextField } from '@/components/common'
 import {
   BarcodeLabelsPrintModal,
   type PrintableBarcodeLabelItem,
@@ -34,6 +34,7 @@ import {
   createCustomerBuyback,
   fetchRecentBuybacks,
   lookupBuybackIsbn,
+  requestBuybackReversal,
 } from './buyback/pos-buyback.api'
 import {
   EXCEED_REASON_OPTIONS,
@@ -98,6 +99,8 @@ export function PosBuybackPanel() {
   const [isBusy, setIsBusy] = useState(false)
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+  const [isReversalDialogOpen, setIsReversalDialogOpen] = useState(false)
+  const [reversalReason, setReversalReason] = useState('')
 
   const editionsPageQuery = useEditionsPageQuery({
     search: editionSearch.trim() || undefined,
@@ -556,6 +559,26 @@ export function PosBuybackPanel() {
     }
   }
 
+  const handleRequestBuybackReversal = async () => {
+    if (!activeBuybackId) return
+    const trimmed = reversalReason.trim()
+    if (!trimmed) {
+      notify.error('Vui lòng nhập lý do đảo phiếu thu mua.')
+      return
+    }
+    setIsBusy(true)
+    try {
+      const result = await requestBuybackReversal(activeBuybackId, trimmed)
+      setReversalReason('')
+      setIsReversalDialogOpen(false)
+      notify.success(`Đã gửi yêu cầu đảo phiếu thu mua ${result.referenceCode} tới hàng chờ phê duyệt Admin.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể gửi yêu cầu đảo phiếu thu mua.')
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
   const printableLabels = useMemo<PrintableBarcodeLabelItem[]>(() => printableBuybackLabels(lines, approvalStatus), [lines, approvalStatus])
 
   return (
@@ -667,6 +690,7 @@ export function PosBuybackPanel() {
           onChangePayoutMethod={setPayoutMethod}
           onCompleteBuyback={handleOpenCompleteConfirm}
           onRequestApproval={() => void handleRequestApproval()}
+          onRequestReversal={activeBuybackId && approvalStatus === 'COMPLETED' ? () => setIsReversalDialogOpen(true) : undefined}
           payoutMethod={payoutMethod}
           requiresApproval={summary.requiresApproval}
           policyAvailable={Boolean(buybackPolicy)}
@@ -724,6 +748,42 @@ export function PosBuybackPanel() {
           items={printableLabels}
           onClose={() => setIsPrintModalOpen(false)}
           title={`In nhãn CopyBarcode sách thu mua (${printableLabels.length} tem)`}
+        />
+      )}
+
+      {isReversalDialogOpen && activeBuybackId && (
+        <ConfirmationDialog
+          actions={
+            <div className="w-full space-y-3">
+              <label className="block text-left text-xs font-medium text-slate-700">
+                Lý do đảo phiếu thu mua *
+                <textarea
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                  placeholder="VD: Nhập nhầm giá mua, khách đổi ý không bán nữa..."
+                  rows={2}
+                  value={reversalReason}
+                  onChange={(e) => setReversalReason(e.target.value)}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setIsReversalDialogOpen(false)} type="button" variant="ghost">
+                  Quay lại
+                </Button>
+                <Button
+                  disabled={!reversalReason.trim() || isBusy}
+                  loading={isBusy}
+                  onClick={() => void handleRequestBuybackReversal()}
+                  type="button"
+                  variant="danger"
+                >
+                  Gửi duyệt đảo phiếu
+                </Button>
+              </div>
+            </div>
+          }
+          message={`Gửi yêu cầu đảo phiếu thu mua ${activeBuybackCode} tới Admin? Khi Admin duyệt, các bản sách sinh ra từ phiếu này sẽ ngừng kinh doanh và phát sinh bút toán thu hồi tiền tương ứng.`}
+          onClose={() => setIsReversalDialogOpen(false)}
+          title="Yêu cầu đảo phiếu thu mua"
         />
       )}
     </div>
