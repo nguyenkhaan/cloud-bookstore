@@ -91,3 +91,14 @@ export function createIdempotencyKey(prefix: string): string {
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   return `${prefix}-${randomPart}`.slice(0, 80)
 }
+
+export const DEFAULT_RENEWAL_DAYS = 7
+
+export function resolveDefaultRenewalDays(maxDaysPerRenewal?: number): number {
+  return clampRenewalDays(DEFAULT_RENEWAL_DAYS, maxDaysPerRenewal)
+}
+
+export function clampRenewalDays(days: number, maxDaysPerRenewal?: number): number {
+  if (!maxDaysPerRenewal || maxDaysPerRenewal <= 0 || !Number.isFinite(days)) return 1
+  return Math.max(1, Math.min(days, maxDaysPerRenewal))
+}

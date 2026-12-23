@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, History } from 'lucide-react'
 import { Badge, Button, Card, SelectBox, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
@@ -9,9 +9,12 @@ import {
 } from '../pos-rental.hook'
 import { listRentals } from '../pos-rental.service'
 import {
+  clampRenewalDays,
+  DEFAULT_RENEWAL_DAYS,
   formatRentalDate,
   formatRentalDateTime,
   formatTierName,
+  resolveDefaultRenewalDays,
 } from '../pos-rental.utils'
 import { formatVnd } from '../pos-transaction.utils'
 import { PosScannerField } from './PosScannerField'
@@ -19,10 +22,12 @@ import { PosScannerField } from './PosScannerField'
 export function PosRenewalPanel() {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedSlipId, setSelectedSlipId] = useState<string | null>(null)
-  const [requestedDays, setRequestedDays] = useState<number>(7)
+  const [requestedDays, setRequestedDays] = useState(1)
+  const [hasUserSelectedDays, setHasUserSelectedDays] = useState(false)
   const [note, setNote] = useState('')
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [scannerResetKey, setScannerResetKey] = useState(0)
+  const scannerLookupVersion = useRef(0)
 
   const activeListQuery = useRentalsQuery({
     status: 'ACTIVE',
@@ -40,6 +45,13 @@ export function PosRenewalPanel() {
   const currentExtensionCount = detail
     ? detail.lines.reduce((max, line) => Math.max(max, line.extensionCount), 0)
     : 0
+
+  if (maxDaysPerRenewal > 0) {
+    const nextDays = hasUserSelectedDays
+      ? clampRenewalDays(requestedDays, maxDaysPerRenewal)
+      : resolveDefaultRenewalDays(maxDaysPerRenewal)
+    if (nextDays !== requestedDays) setRequestedDays(nextDays)
+  }
 
   const dayOptions = useMemo(
     () =>
@@ -74,23 +86,47 @@ export function PosRenewalPanel() {
     return undefined
   }, [currentExtensionCount, detail, maxExtensions])
 
+  const resetScannerField = () => {
+    scannerLookupVersion.current += 1
+    setScannerResetKey((key) => key + 1)
+  }
+
+  const selectSlip = (slipId: string, { resetScanner = true } = {}) => {
+    setSelectedSlipId(slipId)
+    setRequestedDays(DEFAULT_RENEWAL_DAYS)
+    setHasUserSelectedDays(false)
+    setNote('')
+    setSubmitError(null)
+    if (resetScanner) resetScannerField()
+  }
+
+  const resetForm = () => {
+    setSelectedSlipId(null)
+    setSearchTerm('')
+    setRequestedDays(1)
+    setHasUserSelectedDays(false)
+    setNote('')
+    setSubmitError(null)
+    resetScannerField()
+  }
+
   const handleLookupScan = async (query: string): Promise<string | undefined> => {
+    const lookupVersion = ++scannerLookupVersion.current
     setSearchTerm(query)
     setSubmitError(null)
-    setSuccessMessage(null)
     const result = await listRentals({ status: 'ACTIVE', search: query, page: 1, pageSize: 10 })
+    if (lookupVersion !== scannerLookupVersion.current) return undefined
     const items = result.items ?? []
     if (items.length === 0) {
       return `Không tìm thấy phiếu đang cho thuê khớp "${query}".`
     }
-    setSelectedSlipId(items[0].id)
+    selectSlip(items[0].id, { resetScanner: false })
     return undefined
   }
 
   const handleConfirmExtend = async () => {
-    if (!detail || blockedReason || extendMutation.isPending) return
+    if (!detail || blockedReason || extendMutation.isPending || requestedDays > maxDaysPerRenewal) return
     setSubmitError(null)
-    setSuccessMessage(null)
     try {
       const updated = await extendMutation.mutateAsync({
         slipId: detail.id,
@@ -100,9 +136,8 @@ export function PosRenewalPanel() {
         },
       })
       const nextDue = updated.lines[0]?.dueAt ? formatRentalDateTime(updated.lines[0].dueAt) : projectedNewDueAt
-      setNote('')
-      setSuccessMessage(`Đã gia hạn phiếu ${updated.slipNo} thêm ${requestedDays} ngày (hạn mới: ${nextDue}).`)
-      notify.success(`Gia hạn thành công phiếu ${updated.slipNo}.`)
+      resetForm()
+      notify.success(`Đã gia hạn phiếu ${updated.slipNo} thêm ${requestedDays} ngày (hạn mới: ${nextDue}).`)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Không thể thực hiện gia hạn phiếu thuê.'
       setSubmitError(message)
@@ -115,6 +150,7 @@ export function PosRenewalPanel() {
       <div className="space-y-4">
         <Card title="Tra cứu phiếu đang cho thuê" bodyClassName="space-y-4">
           <PosScannerField
+            key={scannerResetKey}
             label="Mã phiếu thuê / CopyBarcode / SĐT khách"
             placeholder="Nhập RENT-..., CopyBarcode hoặc SĐT khách…"
             hint="Tìm theo mã phiếu, CopyBarcode hoặc thông tin khách"
@@ -141,11 +177,7 @@ export function PosRenewalPanel() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedSlipId(item.id)
-                      setSubmitError(null)
-                      setSuccessMessage(null)
-                    }}
+                    onClick={() => selectSlip(item.id)}
                     className={`flex flex-col gap-1 rounded-xl border p-3 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                       isSelected
                         ? 'border-indigo-500 bg-indigo-50/70'
@@ -284,11 +316,12 @@ export function PosRenewalPanel() {
         >
           <SelectBox<string>
             label={detail ? `Số ngày gia hạn thêm (tối đa ${maxDaysPerRenewal} ngày)` : 'Số ngày gia hạn thêm'}
-            value={String(requestedDays)}
+            value={detail ? String(requestedDays) : '1'}
             options={dayOptions}
+            disabled={!detail || Boolean(blockedReason)}
             onChange={(value) => {
               setRequestedDays(Number(value))
-              setSuccessMessage(null)
+              setHasUserSelectedDays(true)
             }}
             searchable={false}
           />
@@ -334,16 +367,10 @@ export function PosRenewalPanel() {
             </div>
           )}
 
-          {successMessage && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-              {successMessage}
-            </div>
-          )}
-
           <Button
             type="button"
             fullWidth
-            disabled={Boolean(blockedReason) || extendMutation.isPending}
+            disabled={Boolean(blockedReason) || extendMutation.isPending || requestedDays > maxDaysPerRenewal}
             onClick={() => void handleConfirmExtend()}
             icon={<CheckCircle2 aria-hidden="true" className="size-4" />}
           >
