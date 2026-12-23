@@ -45,7 +45,7 @@ function resolvePlaywrightModule() {
   }
 
   throw new Error(
-    'Playwright module not found. Install playwright or set PLAYWRIGHT_MODULE to run renewal browser regressions.',
+    'Playwright module not found. Run `npm install --no-save playwright && npx playwright install chromium` or set PLAYWRIGHT_MODULE (and optionally CHROMIUM_PATH) to run renewal browser regressions.',
   )
 }
 
@@ -236,6 +236,7 @@ describe('renewal browser regressions', () => {
     await panel.submit.click()
 
     await expect(panel.first).toContainText('Gia hạn 1/2')
+    await expect(panel.first).toContainText('04/02/2030')
     assert.deepEqual(requestBody, { daysAdded: 3, note: 'Confirm this draft' })
     await expect(panel.second).toBeVisible()
     await expect(panel.scanner).toBeEmpty()
@@ -245,7 +246,11 @@ describe('renewal browser regressions', () => {
     await expect(panel.days).toBeDisabled()
     await expect(panel.due).toHaveValue('\u2014')
     await expect(panel.submit).toBeDisabled()
-    await expect(panel.page.getByText(/^Đã gia hạn phiếu RENT-FIRST thêm 3 ngày/)).toHaveCount(1)
+    const toast = panel.page.locator('.Toastify__toast')
+    await expect(toast).toHaveCount(1)
+    await expect(toast).toContainText(/^Đã gia hạn phiếu RENT-FIRST thêm 3 ngày \(hạn mới: .*04\/02\/2030\)\.$/)
+    const renewalCard = panel.page.getByRole('heading', { name: 'Gia hạn tại quầy' }).locator('xpath=ancestor::section[1]')
+    await expect(renewalCard.getByText(/Đã gia hạn phiếu/)).toHaveCount(0)
     assert.deepEqual(panel.errors, [])
   })
 
