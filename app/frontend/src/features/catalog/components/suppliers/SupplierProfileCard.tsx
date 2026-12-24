@@ -51,7 +51,6 @@ export function SupplierProfileCard({
         phone: phone.trim() || null,
         taxCode: taxCode.trim() || null,
         address: address.trim() || null,
-        isActive: supplier.isActive,
       })
       if (updated) {
         setName(updated.name)

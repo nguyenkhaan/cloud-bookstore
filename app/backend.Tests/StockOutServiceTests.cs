@@ -206,4 +206,64 @@ public class StockOutServiceTests
         Assert.Equal(BookCopyStatus.INVENTORY_LOCKED, firstCopyAfter.Status);
         Assert.Equal(ApprovalStatus.APPROVED, slipAfter.Status);
     }
+
+    [Fact]
+    public async Task CreateStockOut_BlocksPendingReceiptLostAndDiscontinued_ValidatesLengths_AndRejectsUnknownActor()
+    {
+        await using var dbContext = CreateDbContext();
+        var (employeeId, firstCopyId, _) = await SeedAsync(dbContext);
+        var editionId = (await dbContext.BookCopies.FindAsync(firstCopyId))!.EditionId;
+        var receiptLineId = (await dbContext.BookCopies.FindAsync(firstCopyId))!.ReceiptLineId;
+
+        dbContext.BookCopies.AddRange(
+            new BookCopyModel
+            {
+                Id = Guid.NewGuid(), CopyBarcode = "BC-PEND-01", EditionId = editionId, ReceiptLineId = receiptLineId,
+                Status = BookCopyStatus.PENDING_RECEIPT, ConditionGrade = ConditionGrade.A
+            },
+            new BookCopyModel
+            {
+                Id = Guid.NewGuid(), CopyBarcode = "BC-LOST-01", EditionId = editionId, ReceiptLineId = receiptLineId,
+                Status = BookCopyStatus.LOST, ConditionGrade = ConditionGrade.A
+            },
+            new BookCopyModel
+            {
+                Id = Guid.NewGuid(), CopyBarcode = "BC-DISC-01", EditionId = editionId, ReceiptLineId = receiptLineId,
+                Status = BookCopyStatus.DISCONTINUED, ConditionGrade = ConditionGrade.A
+            });
+        await dbContext.SaveChangesAsync();
+
+        var service = new StockOutService(dbContext, new AuditLogService(dbContext));
+        var validCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        // Missing/unknown actor must throw UnauthorizedException (never fall back to oldest employee)
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            service.CreateStockOutAsync(
+                new CreateStockOutRequest("DISPOSAL_DAMAGED", "Test", null, [new StockOutLineRequest("BC-000003")]),
+                isAdmin: true,
+                new AuditLogContext(null, IPAddress.Loopback)));
+
+        // PENDING_RECEIPT, LOST, and DISCONTINUED are blocked from stock-out
+        foreach (var blockedCode in new[] { "BC-PEND-01", "BC-LOST-01", "BC-DISC-01" })
+        {
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                service.CreateStockOutAsync(
+                    new CreateStockOutRequest("DISPOSAL_DAMAGED", "Xuất thử", null, [new StockOutLineRequest(blockedCode)]),
+                    isAdmin: true,
+                    validCtx));
+        }
+
+        // EvidenceFileName > 255 chars and LineReason > 500 chars fail with BadRequestException
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.CreateStockOutAsync(
+                new CreateStockOutRequest("DISPOSAL_DAMAGED", "Xuất thử", new string('a', 256), [new StockOutLineRequest("BC-000003")]),
+                isAdmin: true,
+                validCtx));
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.CreateStockOutAsync(
+                new CreateStockOutRequest("DISPOSAL_DAMAGED", "Xuất thử", null, [new StockOutLineRequest("BC-000003", new string('b', 501))]),
+                isAdmin: true,
+                validCtx));
+    }
 }

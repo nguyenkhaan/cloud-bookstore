@@ -61,6 +61,14 @@ test('isEvidenceImageUrl distinguishes real uploaded image URLs from plain filen
   assert.equal(utils.isEvidenceImageUrl(''), false)
 })
 
+test('isBlockedStockOutStatus blocks PENDING_RECEIPT, LOST, and DISCONTINUED to prevent double write-off', () => {
+  for (const blocked of ['RENTED', 'SOLD', 'DISPOSED', 'INVENTORY_LOCKED', 'PENDING_RECEIPT', 'LOST', 'DISCONTINUED']) {
+    assert.equal(utils.isBlockedStockOutStatus(blocked), true, `${blocked} must be blocked`)
+  }
+  assert.equal(utils.isBlockedStockOutStatus('AVAILABLE'), false)
+  assert.equal(utils.isBlockedStockOutStatus('DAMAGED'), false)
+})
+
 test('StockOutPage removes fake draft/mock data and wires backend barcode lookup, Cloudinary upload, and recent modal', () => {
   const page = readSource('features', 'catalog', 'pages', 'StockOutPage.tsx')
   const workflow = readSource('features', 'catalog', 'components', 'stock-out', 'useStockOutWorkflow.ts')

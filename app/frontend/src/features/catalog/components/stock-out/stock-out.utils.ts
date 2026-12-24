@@ -35,6 +35,9 @@ export const BLOCKED_STOCK_OUT_STATUSES = new Set([
   'SOLD',
   'DISPOSED',
   'INVENTORY_LOCKED',
+  'PENDING_RECEIPT',
+  'LOST',
+  'DISCONTINUED',
 ])
 
 export const STOCK_OUT_TYPE_OPTIONS: SelectOption<StockOutType>[] = [

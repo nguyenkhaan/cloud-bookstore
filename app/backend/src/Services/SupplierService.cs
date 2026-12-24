@@ -73,9 +73,7 @@ public class SupplierService(
                 .Where(r =>
                     r.SupplierId != null &&
                     supplierIds.Contains(r.SupplierId.Value) &&
-                    r.SourceType == StockReceiptSourceType.SUPPLIER &&
-                    r.Status != ApprovalStatus.CANCELLED &&
-                    r.Status != ApprovalStatus.REJECTED)
+                    r.SourceType == StockReceiptSourceType.SUPPLIER)
                 .Select(r => new
                 {
                     SupplierId = r.SupplierId!.Value,
@@ -279,10 +277,6 @@ public class SupplierService(
         supplier.Phone = phone;
         supplier.Address = address;
         supplier.TaxCode = taxCode;
-        if (request.IsActive.HasValue)
-        {
-            supplier.IsActive = request.IsActive.Value;
-        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -379,9 +373,7 @@ public class SupplierService(
     {
         var receiptRows = await dbContext.StockReceipts.AsNoTracking()
             .Where(r => r.SupplierId == supplier.Id &&
-                        r.SourceType == StockReceiptSourceType.SUPPLIER &&
-                        r.Status != ApprovalStatus.CANCELLED &&
-                        r.Status != ApprovalStatus.REJECTED)
+                        r.SourceType == StockReceiptSourceType.SUPPLIER)
             .Select(r => new { r.Status, r.TotalAmount })
             .ToListAsync(cancellationToken);
 

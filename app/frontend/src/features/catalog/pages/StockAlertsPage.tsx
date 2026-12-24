@@ -111,10 +111,15 @@ export default function StockAlertsPage() {
       return
     }
 
+    if (!/^\d+$/.test(trimmedSale) || !/^\d+$/.test(trimmedRental)) {
+      notify.error('Ngưỡng tồn an toàn phải là số nguyên không âm.')
+      return
+    }
+
     const parsedSale = Number.parseInt(trimmedSale, 10)
     const parsedRental = Number.parseInt(trimmedRental, 10)
-    if (Number.isNaN(parsedSale) || parsedSale < 0 || Number.isNaN(parsedRental) || parsedRental < 0) {
-      notify.error('Ngưỡng tồn an toàn phải là số nguyên không âm.')
+    if (parsedSale > 100_000 || parsedRental > 100_000) {
+      notify.error('Ngưỡng tồn an toàn không được vượt quá 100.000 cuốn.')
       return
     }
 

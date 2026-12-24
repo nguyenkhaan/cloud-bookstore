@@ -13,6 +13,7 @@ public static class EditionStockAlertHelper
 {
     private const string AuditEntityType = "Edition";
     private const string ActionUpdateThresholds = "EDITION_UPDATE_THRESHOLDS";
+    public const int MaxThreshold = 100_000;
 
     public static async Task<EditionStockAlertDashboardResponse> GetStockAlertsAsync(
         AppDbContext dbContext,
@@ -77,20 +78,27 @@ public static class EditionStockAlertHelper
             .GroupBy(r => r.EditionId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
 
-        var latestSupplierByEdition = receiptLineRows
-            .Where(r => r.SupplierId.HasValue)
-            .GroupBy(r => r.EditionId)
-            .ToDictionary(g => g.Key, g => g.First().SupplierId!.Value);
+        var pendingReceiptCopiesByEdition = copies
+            .Where(c => c.Status == BookCopyStatus.PENDING_RECEIPT)
+            .GroupBy(c => c.EditionId)
+            .ToDictionary(g => g.Key, g => g.Count());
 
         var suppliersById = suppliers.ToDictionary(s => s.Id);
+
+        var latestSupplierByEdition = receiptLineRows
+            .Where(r => r.SupplierId.HasValue && suppliersById.ContainsKey(r.SupplierId.Value))
+            .GroupBy(r => r.EditionId)
+            .ToDictionary(g => g.Key, g => g.First().SupplierId!.Value);
 
         var allBuiltItems = editions.Select(ed =>
         {
             titles.TryGetValue(ed.TitleId, out var title);
             var edCopies = copiesByEdition.GetValueOrDefault(ed.Id) ?? [];
-            var pendingCount = pendingByEdition.GetValueOrDefault(ed.Id);
+            var pendingCount =
+                pendingByEdition.GetValueOrDefault(ed.Id) +
+                pendingReceiptCopiesByEdition.GetValueOrDefault(ed.Id);
 
-            var supplier = ResolvePreferredSupplier(ed, latestSupplierByEdition, suppliersById, suppliers);
+            var supplier = ResolvePreferredSupplier(ed, latestSupplierByEdition, suppliersById);
 
             return BuildAlertItem(
                 ed,
@@ -102,12 +110,19 @@ public static class EditionStockAlertHelper
 
         var alertEditionCount = allBuiltItems.Count(i => i.IsSaleLow || i.IsRentalLow);
         var rentalLowEditionCount = allBuiltItems.Count(i => i.IsRentalLow);
-        var pendingImportCopiesCount = pendingLines.Sum(l => l.Quantity);
-        var pendingImportEditionCount = pendingLines.Select(l => l.EditionId).Distinct().Count();
+        var pendingImportCopiesCount =
+            pendingLines.Sum(l => l.Quantity) +
+            pendingReceiptCopiesByEdition.Values.Sum();
+        var pendingImportEditionCount = pendingLines
+            .Select(l => l.EditionId)
+            .Concat(pendingReceiptCopiesByEdition.Where(kv => kv.Value > 0).Select(kv => kv.Key))
+            .Distinct()
+            .Count();
         var latestPendingReceiptCode = pendingLines.FirstOrDefault()?.Code;
-        var totalSuggestedRestock = allBuiltItems
+        var totalSuggestedRestockLong = allBuiltItems
             .Where(i => i.IsSaleLow || i.IsRentalLow)
-            .Sum(i => i.SuggestedRestockCount);
+            .Sum(i => (long)i.SuggestedRestockCount);
+        var totalSuggestedRestock = (int)Math.Min(int.MaxValue, totalSuggestedRestockLong);
 
         IEnumerable<EditionStockAlertItemResponse> filtered = allBuiltItems;
 
@@ -186,19 +201,24 @@ public static class EditionStockAlertHelper
             throw new BadRequestException("Tồn an toàn kênh Thuê (MinStockRental) là bắt buộc.");
         }
 
-        if (request.MinStockSale.Value < 0)
+        if (request.MinStockSale.Value < 0 || request.MinStockSale.Value > MaxThreshold)
         {
-            throw new BadRequestException("Tồn an toàn kênh Bán (MinStockSale) không được nhỏ hơn 0.");
+            throw new BadRequestException($"Tồn an toàn kênh Bán (MinStockSale) phải nằm trong khoảng 0 đến {MaxThreshold:N0}.");
         }
 
-        if (request.MinStockRental.Value < 0)
+        if (request.MinStockRental.Value < 0 || request.MinStockRental.Value > MaxThreshold)
         {
-            throw new BadRequestException("Tồn an toàn kênh Thuê (MinStockRental) không được nhỏ hơn 0.");
+            throw new BadRequestException($"Tồn an toàn kênh Thuê (MinStockRental) phải nằm trong khoảng 0 đến {MaxThreshold:N0}.");
         }
 
         var edition = await dbContext.Editions
             .FirstOrDefaultAsync(e => e.Id == editionId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy ấn bản với ID '{editionId}'.");
+
+        if (!edition.IsActive)
+        {
+            throw new ConflictException("Không thể cấu hình ngưỡng tồn cho ấn bản đã ngừng hoạt động.");
+        }
 
         var beforeSnapshot = new
         {
@@ -244,21 +264,46 @@ public static class EditionStockAlertHelper
             .ToListAsync(cancellationToken);
 
         var suppliersById = suppliers.ToDictionary(s => s.Id);
-        var supplier = ResolvePreferredSupplier(edition, new Dictionary<Guid, Guid>(), suppliersById, suppliers);
+
+        var editionReceiptRows = await (from l in dbContext.StockReceiptLines.AsNoTracking()
+                                        where l.EditionId == edition.Id
+                                        join r in dbContext.StockReceipts.AsNoTracking() on l.ReceiptId equals r.Id
+                                        where r.SourceType == StockReceiptSourceType.SUPPLIER &&
+                                              r.Status != ApprovalStatus.CANCELLED &&
+                                              r.Status != ApprovalStatus.REJECTED
+                                        orderby r.CreatedAt descending
+                                        select new { l.Quantity, r.Status, r.SupplierId })
+            .ToListAsync(cancellationToken);
+
+        var latestActiveSupplierId = editionReceiptRows
+            .Where(r => r.SupplierId.HasValue && suppliersById.ContainsKey(r.SupplierId.Value))
+            .Select(r => r.SupplierId!.Value)
+            .FirstOrDefault();
+
+        var latestSupplierMap = latestActiveSupplierId == Guid.Empty
+            ? new Dictionary<Guid, Guid>()
+            : new Dictionary<Guid, Guid> { [edition.Id] = latestActiveSupplierId };
+
+        var pendingCount =
+            editionReceiptRows
+                .Where(r => r.Status == ApprovalStatus.DRAFT || r.Status == ApprovalStatus.PENDING_APPROVAL)
+                .Sum(r => r.Quantity) +
+            copies.Count(c => c.Status == BookCopyStatus.PENDING_RECEIPT);
+
+        var supplier = ResolvePreferredSupplier(edition, latestSupplierMap, suppliersById);
 
         return BuildAlertItem(
             edition,
             title,
             copies.Select(c => (c.Status, c.Availability)),
-            0,
+            pendingCount,
             supplier);
     }
 
     private static SupplierModel? ResolvePreferredSupplier(
         EditionModel edition,
         IReadOnlyDictionary<Guid, Guid> latestSupplierByEdition,
-        IReadOnlyDictionary<Guid, SupplierModel> suppliersById,
-        IReadOnlyList<SupplierModel> activeSuppliers)
+        IReadOnlyDictionary<Guid, SupplierModel> suppliersById)
     {
         if (latestSupplierByEdition.TryGetValue(edition.Id, out var latestSupId) &&
             suppliersById.TryGetValue(latestSupId, out var latestSup))
@@ -266,19 +311,7 @@ public static class EditionStockAlertHelper
             return latestSup;
         }
 
-        if (!string.IsNullOrWhiteSpace(edition.Publisher))
-        {
-            var pubLower = edition.Publisher.Trim().ToLowerInvariant();
-            var matched = activeSuppliers.FirstOrDefault(s =>
-                s.Name.ToLowerInvariant().Contains(pubLower) ||
-                pubLower.Contains(s.Name.ToLowerInvariant()));
-            if (matched is not null)
-            {
-                return matched;
-            }
-        }
-
-        return activeSuppliers.FirstOrDefault();
+        return null;
     }
 
     private static EditionStockAlertItemResponse BuildAlertItem(
@@ -301,9 +334,9 @@ public static class EditionStockAlertHelper
         var rentedCount = list.Count(c => c.Status == BookCopyStatus.RENTED);
         var totalPhysical = list.Count;
 
-        var isSaleLow = availableSale <= ed.MinStockSale && (ed.MinStockSale > 0 || availableSale == 0);
-        var isRentalLow = availableRental <= ed.MinStockRental && (ed.MinStockRental > 0 || availableRental == 0);
-        var isOutOfStock = availableSale == 0 && availableRental == 0;
+        var isSaleLow = ed.MinStockSale > 0 && availableSale <= ed.MinStockSale;
+        var isRentalLow = ed.MinStockRental > 0 && availableRental <= ed.MinStockRental;
+        var isOutOfStock = (isSaleLow || isRentalLow) && availableSale == 0 && availableRental == 0;
 
         var saleDeficit = Math.Max(0, ed.MinStockSale - availableSale);
         var rentalDeficit = Math.Max(0, ed.MinStockRental - availableRental);
@@ -360,7 +393,8 @@ public static class EditionStockAlertHelper
         {
             var addSale = Math.Max(1, saleDeficit);
             var addRental = Math.Max(1, rentalDeficit);
-            suggestedRestock = addSale + addRental;
+            // PDR-007: Newly imported copies default to BOTH, so one copy replenishes both sale & rental channels.
+            suggestedRestock = Math.Max(addSale, addRental);
             suggestionText = $"Kênh Bán: +{addSale} cuốn | Kênh Thuê: +{addRental} cuốn";
         }
 

@@ -137,10 +137,11 @@ export function SuppliersTableCard({
                     </td>
                     <td className="px-4 py-4 font-mono text-slate-600">{supplier.taxCode || '—'}</td>
                     <td className="px-4 py-4 text-slate-700 font-medium">
-                      {formatSupplierVnd(supplier.totalImportAmount)} ({supplier.receiptCount} phiếu)
+                      {formatSupplierVnd(supplier.totalImportAmount)}
                     </td>
                     <td className="px-4 py-4 font-semibold text-slate-700">
                       {formatSupplierVnd(supplier.pendingAmount)}
+                      {supplier.pendingReceiptCount > 0 ? ` (${supplier.pendingReceiptCount} phiếu)` : ''}
                     </td>
                     <td className="px-5 py-4">
                       {supplier.isActive ? (
