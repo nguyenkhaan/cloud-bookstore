@@ -35,7 +35,8 @@ test('shift screen presents the Figma weekly roster hierarchy', () => {
 test('weekly roster uses shift hooks and actor-scoped schedule copy', () => {
   const source = featureFiles.map(readFeatureFile).join('\n')
   assert.match(source, /Công bố lịch làm việc|Đã công bố/)
-  assert.match(source, /Chỉ hiển thị ca làm của bạn/)
+  assert.match(source, /Lịch của tôi/)
+  assert.match(source, /disabled=\{!isAdminView\}/)
   assert.match(source, /button|Button/)
   assert.match(source, /useShiftAssignment\(/)
   assert.match(source, /useShifts\(/)
