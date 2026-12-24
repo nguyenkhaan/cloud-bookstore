@@ -10,6 +10,7 @@ import {
 
 type StockReceiptPricingCardProps = {
   activeReceiptCode: string
+  canComplete?: boolean
   canEditDraft: boolean
   canEditPricing: boolean
   canPrintBarcodes: boolean
@@ -29,6 +30,7 @@ type StockReceiptPricingCardProps = {
 
 export function StockReceiptPricingCard({
   activeReceiptCode,
+  canComplete,
   canEditDraft,
   canEditPricing,
   canPrintBarcodes,
@@ -205,7 +207,7 @@ export function StockReceiptPricingCard({
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
-            disabled={!canEditDraft || isBusy || lines.length === 0}
+            disabled={!(canComplete ?? canEditDraft) || isBusy || lines.length === 0}
             onClick={onConfirmGenerateBarcodes}
             type="button"
             variant="primary"

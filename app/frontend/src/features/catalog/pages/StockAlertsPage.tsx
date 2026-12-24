@@ -29,7 +29,8 @@ export default function StockAlertsPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canConfigureThresholds = can('Editions.UpdateEditionThresholds')
-  const canCreateReceipt = can('StockReceipts.CreateStockReceipt')
+  const canReadSuppliers = can('Suppliers.GetSuppliers')
+  const canCreateReceipt = can('StockReceipts.CreateStockReceipt') && can('StockReceipts.GetStockReceipts')
 
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity>('ALL')
@@ -42,7 +43,7 @@ export default function StockAlertsPage() {
   const [formMinRental, setFormMinRental] = useState<string | null>(null)
 
   const alertsQuery = useEditionStockAlertsQuery()
-  const suppliersQuery = useSuppliersQuery({ isActive: true })
+  const suppliersQuery = useSuppliersQuery({ isActive: true }, canReadSuppliers)
   const updateThresholdsMutation = useUpdateEditionThresholdsMutation()
 
   const dashboard = alertsQuery.data
@@ -51,11 +52,19 @@ export default function StockAlertsPage() {
 
   const supplierFilterOptions = useMemo<SelectOption<string>[]>(() => {
     const base: SelectOption<string>[] = [{ value: 'ALL', label: 'NCC: Tất cả' }]
+    const seenIds = new Set<string>()
     for (const s of suppliers) {
+      seenIds.add(s.id)
       base.push({ value: s.id, label: s.name })
     }
+    for (const item of items) {
+      if (item.preferredSupplierId && item.preferredSupplierName && !seenIds.has(item.preferredSupplierId)) {
+        seenIds.add(item.preferredSupplierId)
+        base.push({ value: item.preferredSupplierId, label: item.preferredSupplierName })
+      }
+    }
     return base
-  }, [suppliers])
+  }, [items, suppliers])
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()

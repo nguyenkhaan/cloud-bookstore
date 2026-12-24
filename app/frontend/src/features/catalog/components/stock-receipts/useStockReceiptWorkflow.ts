@@ -32,6 +32,7 @@ import {
   mapReceiptDetailToDraftLines,
   matchSavedLineIdForEdition,
   mergeReceiptLines,
+  preserveDraftPricing,
   resolveReceiptStage,
   selectSeriesEditionsForRange,
   type DraftReceiptLine,
@@ -45,7 +46,8 @@ type UseStockReceiptWorkflowParams = {
   canActivateCopies: boolean
   canCancelReceipt: boolean
   canCompleteReceipt: boolean
-  canSaveDraft: boolean
+  canCreateReceipt: boolean
+  canUpdateReceipt: boolean
   onOpenIsbnModal: (initialQuery: string) => void
   restockEditionId: string
   restockQuantity: number
@@ -58,7 +60,8 @@ export function useStockReceiptWorkflow({
   canActivateCopies,
   canCancelReceipt,
   canCompleteReceipt,
-  canSaveDraft,
+  canCreateReceipt,
+  canUpdateReceipt,
   onOpenIsbnModal,
   restockEditionId,
   restockQuantity,
@@ -86,7 +89,8 @@ export function useStockReceiptWorkflow({
     page: 1,
     pageSize: 25,
   })
-  const restockEditionQuery = useEditionQuery(restockEditionId)
+  const [selectedEditionId, setSelectedEditionId] = useState('')
+  const restockEditionQuery = useEditionQuery(restockEditionId || selectedEditionId)
 
   const createReceiptMutation = useCreateStockReceiptMutation()
   const updateReceiptMutation = useUpdateStockReceiptMutation()
@@ -101,7 +105,6 @@ export function useStockReceiptWorkflow({
   const [supplierId, setSupplierId] = useState('')
   const [receiptNote, setReceiptNote] = useState('')
   const [lines, setLines] = useState<DraftReceiptLine[]>([])
-  const [selectedEditionId, setSelectedEditionId] = useState('')
   const [quickSearch, setQuickSearch] = useState('')
   const [receiptStage, setReceiptStage] = useState<ReceiptStage>('DRAFT')
   const [recentFilterMode, setRecentFilterMode] = useState<RecentReceiptsFilterMode>('supplier')
@@ -121,9 +124,11 @@ export function useStockReceiptWorkflow({
   }, [cachedEditions, editionsQuery.data?.items, restockEditionQuery.data])
 
   const effectiveSupplierId =
-    supplierId ||
-    (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId) ? supplierFilterId : '') ||
-    (suppliers[0]?.id ?? '')
+    activeSourceType === 'CUSTOMER_BUYBACK'
+      ? ''
+      : (supplierId ||
+        (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId) ? supplierFilterId : '') ||
+        (suppliers[0]?.id ?? ''))
 
   const selectedModalSupplierId = supplierId || supplierFilterId || effectiveSupplierId
   const activeReceiptsSupplierId =
@@ -155,6 +160,7 @@ export function useStockReceiptWorkflow({
 
   useEffect(() => {
     if (!restockEditionId || editions.length === 0 || titlesQuery.isLoading) return
+    if (supplierFilterId && suppliersQuery.isLoading) return
     const key = `${restockEditionId}:${restockQuantity}`
     if (prefilledRestockKeyRef.current === key) return
 
@@ -170,11 +176,14 @@ export function useStockReceiptWorkflow({
     )
     setLines((prev) => mergeReceiptLines(prev, [built]))
     setSelectedEditionId(restockEditionId)
-    if (supplierFilterId) setSupplierId(supplierFilterId)
+    if (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId)) {
+      setSupplierId(supplierFilterId)
+    }
 
     const next = new URLSearchParams(searchParams)
     next.delete('editionId')
     next.delete('quantity')
+    next.delete('supplierId')
     setSearchParams(next, { replace: true })
   }, [
     editions,
@@ -183,6 +192,8 @@ export function useStockReceiptWorkflow({
     searchParams,
     setSearchParams,
     supplierFilterId,
+    suppliers,
+    suppliersQuery.isLoading,
     titlesById,
     titlesQuery.isLoading,
   ])
@@ -198,7 +209,7 @@ export function useStockReceiptWorkflow({
         const title = titlesById.get(ed.titleId)
         const titleLabel = title
           ? `${title.name}${title.volumeLabel ? ` (${title.volumeLabel})` : ''}`
-          : 'Đầu sách'
+          : (ed.titleName?.trim() || 'Đầu sách')
         const isbnPart = ed.isbn ? `ISBN ${ed.isbn}` : 'Chưa có ISBN'
         const pubPart = [ed.publisher, ed.publishYear].filter(Boolean).join(' ')
         return {
@@ -223,8 +234,14 @@ export function useStockReceiptWorkflow({
     [lines],
   )
 
-  const canEditDraft = canEditReceiptDraft(receiptStage, canSaveDraft)
-  const canEditPricing = canEditReceiptPricing(receiptStage, canCompleteReceipt)
+  const canSaveCurrentDraft = activeReceiptId ? canUpdateReceipt : canCreateReceipt
+  const canEditDraft = canEditReceiptDraft(receiptStage, canSaveCurrentDraft)
+  const canComplete = canCompleteReceipt && receiptStage === 'DRAFT' && (Boolean(activeReceiptId) || canCreateReceipt)
+  const canEditPricing = canEditReceiptPricing(
+    receiptStage,
+    canSaveCurrentDraft || canCompleteReceipt,
+    canActivateCopies,
+  )
   const canPrintBarcodes = canPrintReceiptBarcodes(receiptStage, lines)
   const canCancelDraft = canCancelReceipt && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
 
@@ -250,10 +267,19 @@ export function useStockReceiptWorkflow({
   const handleSelectSupplier = (val: string) => {
     setSupplierId(val)
     setRecentFilterMode('supplier')
+    setRecentReceiptsPage(1)
     if (supplierFilterId) clearSupplierFilterParam()
   }
 
-  const applyReceiptDetail = (detail: StockReceiptDetail) => {
+  const handleSelectEdition = (editionId: string) => {
+    setSelectedEditionId(editionId)
+    const matched = editions.find((ed) => ed.id === editionId)
+    if (matched) {
+      setCachedEditions((prev) => (prev.some((e) => e.id === matched.id) ? prev : [matched, ...prev]))
+    }
+  }
+
+  const applyReceiptDetail = (detail: StockReceiptDetail, keepEnteredDraftPrices = false) => {
     setActiveReceiptId(detail.id)
     setActiveReceiptCode(detail.code)
     setActiveSourceType(detail.sourceType)
@@ -261,7 +287,8 @@ export function useStockReceiptWorkflow({
     setSupplierId(detail.supplierId ?? '')
     setReceiptNote(detail.note ?? '')
     setReceiptStage(resolveReceiptStage(detail))
-    setLines(mapReceiptDetailToDraftLines(detail))
+    const mapped = mapReceiptDetailToDraftLines(detail)
+    setLines((prev) => (keepEnteredDraftPrices ? preserveDraftPricing(mapped, prev) : mapped))
   }
 
   const handleLoadReceipt = async (receiptId: string): Promise<boolean> => {
@@ -476,7 +503,7 @@ export function useStockReceiptWorkflow({
     try {
       const saved = await saveDraftInternalAsync()
       if (!saved) return
-      applyReceiptDetail(saved)
+      applyReceiptDetail(saved, true)
       notify.success(`Đã lưu bản nháp phiếu nhập kho ${saved.code}.`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể lưu bản nháp phiếu nhập.')
@@ -484,7 +511,7 @@ export function useStockReceiptWorkflow({
   }
 
   const handleConfirmGenerateBarcodes = async () => {
-    if (!canEditDraft) return
+    if (!canComplete) return
     if (lines.length === 0) {
       notify.error('Phiếu nhập cần có ít nhất 1 dòng sách trước khi sinh Barcode.')
       return
@@ -492,17 +519,27 @@ export function useStockReceiptWorkflow({
     if (!validateSellingPrices()) return
 
     try {
-      const saved = await saveDraftInternalAsync()
-      if (!saved) return
+      let targetReceiptId = activeReceiptId
+      let savedLines: ReadonlyArray<{ id: string; editionId: string }> = []
+
+      if (!targetReceiptId || canUpdateReceipt) {
+        const saved = await saveDraftInternalAsync()
+        if (!saved) return
+        // Record saved draft ID immediately so a retry after /complete failure won't create duplicate drafts.
+        setActiveReceiptId(saved.id)
+        setActiveReceiptCode(saved.code)
+        targetReceiptId = saved.id
+        savedLines = saved.lines
+      }
 
       const usedSavedLineIds = new Set<string>()
       const completed = await completeReceiptMutation.mutateAsync({
-        receiptId: saved.id,
+        receiptId: targetReceiptId,
         request: {
           activateImmediately: false,
           note: receiptNote.trim() || null,
           lines: lines.map((uiLine) => ({
-            lineId: matchSavedLineIdForEdition(saved.lines, uiLine.editionId, usedSavedLineIds) ?? uiLine.lineId,
+            lineId: matchSavedLineIdForEdition(savedLines, uiLine.editionId, usedSavedLineIds) ?? uiLine.lineId,
             editionId: uiLine.editionId,
             sellingPrice: uiLine.sellingPrice,
             rentalRate: uiLine.availability === 'SALE_ONLY' ? null : uiLine.rentalRate,
@@ -568,6 +605,7 @@ export function useStockReceiptWorkflow({
     activeSupplierLabel,
     addEditionRecordToLines,
     canCancelDraft,
+    canComplete,
     canEditDraft,
     canEditPricing,
     canPrintBarcodes,
@@ -586,6 +624,7 @@ export function useStockReceiptWorkflow({
     handleRemoveLine,
     handleResetNewDraft,
     handleSaveDraft,
+    handleSelectEdition,
     handleSelectSupplier,
     handleUpdateLine,
     isActivating: activateCopiesMutation.isPending,

@@ -49,7 +49,15 @@ export default function InventoryCheckPage() {
 
   const handleCreateFromCopies = (copies: readonly SelectedInventoryCopy[]) => {
     if (!canCreateRequest || copies.length === 0) return
-    openModal(buildDiscrepancyRowsFromCopies(copies))
+    const rows = buildDiscrepancyRowsFromCopies(copies)
+    if (rows.length === 0) {
+      notify.error('Các bản sách đã chọn đang ở trạng thái Đã bán / Đang cho thuê / Đã thanh lý nên không thể lập đề nghị điều chỉnh.')
+      return
+    }
+    if (rows.length < copies.length) {
+      notify.error(`Đã bỏ qua ${copies.length - rows.length} bản sách không thể điều chỉnh thủ công (Đã bán / Đang cho thuê / Đã thanh lý).`)
+    }
+    openModal(rows)
   }
 
   const activeLifecycleCopy = useMemo(
@@ -147,6 +155,7 @@ export default function InventoryCheckPage() {
       <AdjustmentDetailDrawer
         currentUserId={currentUserId}
         isAdmin={canDecideRequest}
+        key={selectedRequestId ?? 'closed'}
         onClose={() => setSelectedRequestId(null)}
         requestId={selectedRequestId}
       />

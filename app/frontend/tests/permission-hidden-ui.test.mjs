@@ -21,6 +21,7 @@ test('a workspace opens on the first screen the user can read, never on a forbid
   assert.equal(workspace.readableSiblingPathFor('suppliers', 'CASHIER', new Set(), 'ready'), undefined)
   const full = new Set(['Suppliers.GetSuppliers', 'Editions.GetStockAlerts'])
   assert.equal(workspace.workspacePathFor('warehouse', 'INVENTORY_MANAGER', full, 'ready'), '/suppliers')
+  assert.equal(workspace.getFirstAllowedWorkspacePath('INVENTORY_MANAGER', full, 'ready'), '/suppliers')
 })
 
 test('actions the user has no grant for are not rendered (not merely disabled)', () => {

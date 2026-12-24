@@ -70,6 +70,26 @@ test('resolveSavedLineIdMatchesByEditionEvenWhenOrderDiffers', () => {
   assert.equal(utils.matchSavedLineIdForEdition(savedLines, 'ed-b', used), 'saved-b')
 })
 
+test('buildLineFromEdition uses edition.titleName fallback and preserveDraftPricing keeps entered prices on draft save', () => {
+  const line = utils.buildLineFromEdition(
+    { id: 'ed-101', titleId: 't-101', titleName: 'Thám tử lừng danh Conan', coverPrice: 25000 },
+    undefined,
+    'line-101',
+    2,
+  )
+  assert.equal(line.titleName, 'Thám tử lừng danh Conan')
+
+  const preserved = utils.preserveDraftPricing(
+    [{ id: 'saved-1', editionId: 'ed-101', sellingPrice: 0, rentalRate: 0 }],
+    [{ id: 'line-101', editionId: 'ed-101', sellingPrice: 45000, rentalRate: 3000 }],
+  )
+  assert.equal(preserved[0].sellingPrice, 45000)
+  assert.equal(preserved[0].rentalRate, 3000)
+
+  assert.equal(utils.canEditReceiptPricing('BARCODE_READY', false, true), true)
+  assert.equal(utils.canEditReceiptPricing('BARCODE_READY', true, false), false)
+})
+
 test('receiptStatusBadgeMeta formats Vietnamese labels including CANCELLED', () => {
   assert.equal(utils.receiptStatusBadgeMeta('DRAFT').label, 'Bản nháp')
   assert.equal(utils.receiptStatusBadgeMeta('COMPLETED').label, 'Hoàn tất')

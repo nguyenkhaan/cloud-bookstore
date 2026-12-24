@@ -15,6 +15,7 @@ import {
   INVENTORY_PAGE_SIZE,
   calculatePageForIndex,
   isLikelyBarcodeSearch,
+  toSelectedInventoryCopy,
   toggleSelectedCopy,
   toggleVisibleCopiesSelection,
   upsertSelectedCopy,
@@ -93,7 +94,33 @@ export function useInventoryCheckCatalog() {
     return [{ value: '', label: 'Bộ sách: Tất cả' }, ...list.map((s) => ({ value: s.id, label: s.name }))]
   }, [seriesQuery.data])
 
-  const selectedCopies = useMemo(() => Object.values(selectedMap), [selectedMap])
+  const catalogPage = copiesQuery.data
+  const catalogPageItems = catalogPage?.items
+
+  const effectiveSelectedMap = useMemo(() => {
+    if (!catalogPageItems || catalogPageItems.length === 0 || Object.keys(selectedMap).length === 0) {
+      return selectedMap
+    }
+    let changed = false
+    const next = { ...selectedMap }
+    for (const item of catalogPageItems) {
+      const existing = next[item.id]
+      if (!existing) continue
+      const fresh = toSelectedInventoryCopy(item)
+      if (
+        existing.status !== fresh.status ||
+        existing.shelfCode !== fresh.shelfCode ||
+        existing.sellingPrice !== fresh.sellingPrice ||
+        existing.availability !== fresh.availability
+      ) {
+        next[item.id] = fresh
+        changed = true
+      }
+    }
+    return changed ? next : selectedMap
+  }, [catalogPageItems, selectedMap])
+
+  const selectedCopies = useMemo(() => Object.values(effectiveSelectedMap), [effectiveSelectedMap])
 
   const selectedModePaging = useMemo(() => {
     const totalCount = selectedCopies.length
@@ -107,8 +134,6 @@ export function useInventoryCheckCatalog() {
       totalCount,
     }
   }, [page, selectedCopies])
-
-  const catalogPage = copiesQuery.data
   const visibleCopies = showSelectedOnly ? selectedModePaging.items : (catalogPage?.items ?? [])
   const visibleTotalCount = showSelectedOnly
     ? selectedModePaging.totalCount
@@ -241,7 +266,7 @@ export function useInventoryCheckCatalog() {
     scanning,
     searchTerm,
     selectedCopies,
-    selectedMap,
+    selectedMap: effectiveSelectedMap,
     seriesFilter,
     seriesOptions,
     setAvailabilityFilter: (val: InventoryAvailabilityFilter) => {

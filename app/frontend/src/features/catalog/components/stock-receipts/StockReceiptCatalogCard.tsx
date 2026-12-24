@@ -5,6 +5,7 @@ import type { SelectOption } from '@/components/common'
 import { formatVnd, type DraftReceiptLine } from './stock-receipts.utils'
 
 type StockReceiptCatalogCardProps = {
+  canCreateEdition?: boolean
   canEditDraft: boolean
   editionOptions: SelectOption<string>[]
   effectiveSelectedEditionId: string
@@ -25,6 +26,7 @@ type StockReceiptCatalogCardProps = {
 }
 
 export function StockReceiptCatalogCard({
+  canCreateEdition = true,
   canEditDraft,
   editionOptions,
   effectiveSelectedEditionId,
@@ -87,14 +89,16 @@ export function StockReceiptCatalogCard({
         <Button disabled={!canEditDraft} type="submit" variant="outline">
           Tìm & Thêm
         </Button>
-        <Button
-          disabled={!canEditDraft}
-          onClick={onOpenIsbnModal}
-          type="button"
-          variant="secondary"
-        >
-          Tra cứu ISBN / Google Books
-        </Button>
+        {canCreateEdition && (
+          <Button
+            disabled={!canEditDraft}
+            onClick={onOpenIsbnModal}
+            type="button"
+            variant="secondary"
+          >
+            Tra cứu ISBN / Google Books
+          </Button>
+        )}
       </form>
 
       <div className="space-y-1.5">

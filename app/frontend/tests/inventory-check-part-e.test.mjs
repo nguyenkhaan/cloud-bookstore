@@ -108,6 +108,38 @@ test('buildDiscrepancyRowsFromCopies maps selected copies to adjustment rows wit
   assert.equal(rows[1].copyBarcode, 'BC00000002')
   assert.equal(rows[1].varianceType, 'DAMAGED')
   assert.equal(rows[1].requestedStatus, 'DAMAGED')
+
+  // DAMAGED copy must not pre-fill DAMAGED -> DAMAGED, and SOLD/RENTED/DISPOSED copies are excluded
+  const edgeRows = utils.buildDiscrepancyRowsFromCopies([
+    {
+      id: 'c-dmg',
+      copyBarcode: 'BC00000003',
+      titleName: 'One Piece',
+      status: 'DAMAGED',
+      shelfCode: 'A1',
+      sellingPrice: 30000,
+      rentalRate: 2000,
+      availability: 'BOTH',
+      categoryName: 'Manga',
+      seriesName: 'One Piece',
+    },
+    {
+      id: 'c-sold',
+      copyBarcode: 'BC00000004',
+      titleName: 'Naruto',
+      status: 'SOLD',
+      shelfCode: null,
+      sellingPrice: 30000,
+      rentalRate: 2000,
+      availability: 'BOTH',
+      categoryName: 'Manga',
+      seriesName: 'Naruto',
+    },
+  ])
+  assert.equal(edgeRows.length, 1)
+  assert.equal(edgeRows[0].copyBarcode, 'BC00000003')
+  assert.equal(edgeRows[0].varianceType, 'UNEXPECTED_STATUS')
+  assert.equal(edgeRows[0].requestedStatus, 'AVAILABLE')
 })
 
 test('InventoryCheckPage unifies full warehouse inventory with barcode auto-select, auto-pagination, and no row delete icon', () => {

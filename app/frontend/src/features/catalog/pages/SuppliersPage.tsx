@@ -80,7 +80,12 @@ export default function SuppliersPage() {
         supplierId: selectedSupplier.id,
         isActive: nextState,
       })
-      setSelectedId(updated.id)
+      if (statusFilter !== 'ALL' && suppliers.length === 1 && currentPage > 1) {
+        setPage(currentPage - 1)
+        setSelectedId('')
+      } else {
+        setSelectedId(updated.id)
+      }
       notify.success(
         nextState
           ? `Đã mở lại hợp tác với "${updated.name}".`

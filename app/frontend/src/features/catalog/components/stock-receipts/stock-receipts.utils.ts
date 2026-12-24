@@ -309,7 +309,7 @@ export function buildLineFromEdition(
     editionId: edition.id,
     titleName: title
       ? `${title.name}${title.volumeLabel ? ` - ${title.volumeLabel}` : ''}`
-      : 'Đầu sách',
+      : (edition.titleName?.trim() || 'Đầu sách'),
     isbn: edition.isbn ?? 'Chưa có ISBN',
     editionInfo: [edition.publisher ?? 'NXB', edition.publishYear ?? ''].filter(Boolean).join(' - ') || '—',
     formatInfo: edition.format ?? edition.editionStatement ?? 'Bìa mềm',
@@ -376,6 +376,34 @@ export function mapReceiptDetailToDraftLines(detail: StockReceiptDetail): DraftR
   })
 }
 
-export function canEditReceiptPricing(stage: ReceiptStage, canUpdate: boolean): boolean {
-  return canUpdate && (stage === 'DRAFT' || stage === 'BARCODE_READY')
+export function preserveDraftPricing<
+  TLine extends Pick<DraftReceiptLine, 'editionId' | 'sellingPrice' | 'rentalRate'>,
+>(
+  mappedLines: readonly TLine[],
+  previousLines: readonly Pick<DraftReceiptLine, 'editionId' | 'sellingPrice' | 'rentalRate'>[],
+): TLine[] {
+  const usedPrevIndexes = new Set<number>()
+  return mappedLines.map((line) => {
+    const prevIdx = previousLines.findIndex(
+      (prev, idx) => prev.editionId === line.editionId && !usedPrevIndexes.has(idx),
+    )
+    if (prevIdx < 0) return line
+    usedPrevIndexes.add(prevIdx)
+    const prev = previousLines[prevIdx]
+    return {
+      ...line,
+      sellingPrice: line.sellingPrice > 0 ? line.sellingPrice : prev.sellingPrice,
+      rentalRate: line.rentalRate > 0 ? line.rentalRate : prev.rentalRate,
+    }
+  })
+}
+
+export function canEditReceiptPricing(
+  stage: ReceiptStage,
+  canEditDraftPricing: boolean,
+  canActivateCopies = canEditDraftPricing,
+): boolean {
+  if (stage === 'DRAFT') return canEditDraftPricing
+  if (stage === 'BARCODE_READY') return canActivateCopies
+  return false
 }

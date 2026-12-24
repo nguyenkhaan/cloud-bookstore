@@ -257,10 +257,11 @@ export function useAllEditionsQuery() {
   })
 }
 
-export function useSuppliersQuery(filters: SupplierListFilters = {}) {
+export function useSuppliersQuery(filters: SupplierListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: catalogQueryKeys.suppliers(filters),
     queryFn: () => listSuppliers(filters),
+    enabled,
   })
 }
 

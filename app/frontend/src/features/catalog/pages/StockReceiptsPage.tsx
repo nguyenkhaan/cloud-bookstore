@@ -29,7 +29,10 @@ export default function StockReceiptsPage() {
 
   const { can } = usePermissions()
   const canCreateTitle = can('BookTitles.CreateTitle')
-  const canSaveDraft = can('StockReceipts.CreateStockReceipt') || can('StockReceipts.UpdateStockReceipt')
+  const canCreateEdition = can('Editions.CreateEdition')
+  const canCreateSupplier = can('Suppliers.CreateSupplier')
+  const canCreateReceipt = can('StockReceipts.CreateStockReceipt')
+  const canUpdateReceipt = can('StockReceipts.UpdateStockReceipt')
   const canCompleteReceipt = can('StockReceipts.CompleteStockReceipt')
   const canCancelReceipt = can('StockReceipts.CancelStockReceipt')
   const canActivateCopies = can('StockReceipts.ActivateReceiptCopies')
@@ -48,7 +51,8 @@ export default function StockReceiptsPage() {
     canActivateCopies,
     canCancelReceipt,
     canCompleteReceipt,
-    canSaveDraft,
+    canCreateReceipt,
+    canUpdateReceipt,
     onOpenIsbnModal: (query) => {
       setIsbnModalInitialQuery(query)
       setIsIsbnModalOpen(true)
@@ -109,6 +113,7 @@ export default function StockReceiptsPage() {
 
           <StockReceiptSupplierCard
             activeSupplierLabel={workflow.activeSupplierLabel}
+            canCreateSupplier={canCreateSupplier}
             canEditDraft={workflow.canEditDraft}
             effectiveSupplierId={workflow.effectiveSupplierId}
             onChangeNote={workflow.setReceiptNote}
@@ -123,6 +128,7 @@ export default function StockReceiptsPage() {
           />
 
           <StockReceiptCatalogCard
+            canCreateEdition={canCreateEdition}
             canEditDraft={workflow.canEditDraft}
             editionOptions={workflow.editionOptions}
             effectiveSelectedEditionId={workflow.effectiveSelectedEditionId}
@@ -131,7 +137,7 @@ export default function StockReceiptsPage() {
             onAddSelectedEdition={workflow.handleAddSelectedEdition}
             onChangeEditionSearch={workflow.setEditionSearch}
             onChangeQuickSearch={workflow.setQuickSearch}
-            onChangeSelectedEdition={workflow.setSelectedEditionId}
+            onChangeSelectedEdition={workflow.handleSelectEdition}
             onOpenIsbnModal={() => {
               setIsbnModalInitialQuery(workflow.quickSearch.trim())
               setIsIsbnModalOpen(true)
@@ -148,6 +154,7 @@ export default function StockReceiptsPage() {
           <StockReceiptPricingCard
             activeReceiptCode={workflow.activeReceiptCode}
             canActivate={canActivateCopies}
+            canComplete={workflow.canComplete}
             canEditDraft={workflow.canEditDraft}
             canEditPricing={workflow.canEditPricing}
             canPrintBarcodes={workflow.canPrintBarcodes}
