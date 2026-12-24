@@ -131,14 +131,24 @@ public sealed class HrRequestService(AppDbContext dbContext, UploadIntentService
         var now = DateTime.UtcNow;
         if (review.Status == HrRequestStatus.APPROVED && request.Type == HrRequestType.ATTENDANCE_EXPLANATION)
         {
+            if (await dbContext.PayrollPeriods.AsNoTracking().AnyAsync(
+                period => period.Year == request.ApplyDate.Year
+                    && period.Month == request.ApplyDate.Month
+                    && period.Status != PayrollPeriodStatus.DRAFT, cancellationToken))
+                throw new ConflictException("Kỳ lương đã duyệt, không thể cập nhật chấm công.");
+
             var workRecord = await dbContext.EmployeeWorkRecords.SingleOrDefaultAsync(record => record.EmployeeId == request.RequesterId
                 && record.WorkDate == request.ApplyDate && record.ShiftNo == request.ShiftNo, cancellationToken)
                 ?? throw new ConflictException("The work record for this attendance request no longer exists.");
+            if (workRecord.PaymentStatus == WorkRecordPaymentStatus.PAID)
+                throw new ConflictException("Ca làm việc đã được thanh toán lương.");
             if (NormalizeToUtc(request.CorrectCheckInAt) is { } correctCheckInAt) workRecord.CheckInAt = correctCheckInAt;
             if (NormalizeToUtc(request.CorrectCheckOutAt) is { } correctCheckOutAt) workRecord.CheckOutAt = correctCheckOutAt;
             if (workRecord.CheckInAt.HasValue && workRecord.CheckOutAt.HasValue)
             {
-                workRecord.WorkedMinutes = Math.Max(0, (int)(workRecord.CheckOutAt.Value - workRecord.CheckInAt.Value).TotalMinutes);
+                if (workRecord.CheckOutAt.Value < workRecord.CheckInAt.Value)
+                    throw new BadRequestException("Giờ ra ca phải sau giờ vào ca.");
+                workRecord.WorkedMinutes = (int)(workRecord.CheckOutAt.Value - workRecord.CheckInAt.Value).TotalMinutes;
                 workRecord.OvertimeMinutes = PayrollHelper.GetOvertimeMinutes(workRecord.WorkedMinutes);
             }
             workRecord.AttendanceStatus = AttendanceStatus.PRESENT;

@@ -291,6 +291,53 @@ public sealed class HrRequestServiceTests
         Assert.Equal(expectedCheckOut, record.CheckOutAt);
     }
 
+    [Fact]
+    public async Task ReviewAsync_rejects_attendance_explanation_approval_when_payroll_period_is_locked()
+    {
+        await using var db = CreateDbContext();
+        var roles = SeedRoles(db);
+        var requester = NewEmployee(roles[RoleName.CASHIER], "Requester", "requester@comicpos.vn", "NV-0001");
+        var admin = NewEmployee(roles[RoleName.ADMIN], "Admin", "admin@comicpos.vn", "NV-0002");
+        db.Employees.AddRange(requester, admin);
+        db.EmployeeWorkRecords.Add(new EmployeeWorkRecordModel
+        {
+            EmployeeId = requester.Id,
+            WorkDate = ApplyDate,
+            ShiftNo = 1,
+            AttendanceStatus = AttendanceStatus.INCOMPLETE
+        });
+        db.PayrollPeriods.Add(new PayrollPeriodModel
+        {
+            PeriodKey = "11/2026",
+            Year = 2026,
+            Month = 11,
+            PayrollCode = "PAY-202611",
+            AttendanceSourceCode = "ATT-202611",
+            Status = PayrollPeriodStatus.APPROVED_UNPAID
+        });
+        var request = new HrRequestModel
+        {
+            Id = Guid.NewGuid(),
+            RequestCode = "HR-20261120-LCK001",
+            Type = HrRequestType.ATTENDANCE_EXPLANATION,
+            RequesterId = requester.Id,
+            ApplyDate = ApplyDate,
+            ShiftNo = 1,
+            CorrectCheckInAt = new DateTime(2026, 11, 20, 1, 0, 0, DateTimeKind.Utc),
+            CorrectCheckOutAt = new DateTime(2026, 11, 20, 6, 0, 0, DateTimeKind.Utc),
+            Reason = "Quên chấm công.",
+            Status = HrRequestStatus.PENDING
+        };
+        db.HrRequests.Add(request);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        await Assert.ThrowsAsync<ConflictException>(() => service.ReviewAsync(
+            admin.Id, request.Id,
+            new HrRequestReviewRequest(HrRequestStatus.APPROVED, "Đã duyệt."),
+            new AuditLogContext(admin.Id, null)));
+    }
+
     private static AppDbContext CreateDbContext()
         => new(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
