@@ -169,19 +169,31 @@ export function extractHrApiErrorMessage(
 ): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as
-      | { message?: string; detail?: string; title?: string }
+      | {
+          message?: string
+          detail?: string
+          title?: string
+          errors?: Record<string, string[] | undefined>
+        }
       | undefined
     if (data?.message) return data.message
     if (data?.detail) return data.detail
+    if (data?.errors) {
+      const firstValidationMessage = Object.values(data.errors)
+        .flat()
+        .find((msg): msg is string => Boolean(msg && msg.trim()))
+      if (firstValidationMessage) return firstValidationMessage
+    }
     if (error.response?.status === 403) {
       return 'Bạn không có quyền thực hiện thao tác này.'
     }
     if (error.response?.status === 404) {
-      return 'Không tìm thấy nhân viên trên hệ thống.'
+      return 'Không tìm thấy dữ liệu trên hệ thống.'
     }
     if (error.response?.status === 409) {
-      return data?.title ?? 'Dữ liệu nhân viên bị trùng hoặc đã thay đổi.'
+      return data?.title ?? 'Dữ liệu bị trùng hoặc xung đột trạng thái.'
     }
+    if (data?.title) return data.title
   }
   return error instanceof Error && error.message ? error.message : fallback
 }
