@@ -157,4 +157,53 @@ public class StockOutServiceTests
         Assert.Equal(BookCopyStatus.AVAILABLE, (await dbContext.BookCopies.FindAsync(availableCopyId))!.Status);
         Assert.Equal(ApprovalStatus.REJECTED, (await dbContext.ApprovalRequests.SingleAsync(a => a.SourceEntityId == pending.Id)).Status);
     }
+
+    [Fact]
+    public async Task ConfirmStockOut_IsAtomic_DoesNotMutateFirstCopyWhenSecondCopyIsInvalid()
+    {
+        await using var dbContext = CreateDbContext();
+        var (employeeId, firstCopyId, _) = await SeedAsync(dbContext);
+        var secondCopyId = Guid.NewGuid();
+        var editionId = (await dbContext.BookCopies.FindAsync(firstCopyId))!.EditionId;
+        var receiptLineId = (await dbContext.BookCopies.FindAsync(firstCopyId))!.ReceiptLineId;
+
+        dbContext.BookCopies.Add(new BookCopyModel
+        {
+            Id = secondCopyId,
+            CopyBarcode = "BC-000009",
+            EditionId = editionId,
+            ReceiptLineId = receiptLineId,
+            Status = BookCopyStatus.AVAILABLE,
+            ConditionGrade = ConditionGrade.B,
+            CostPrice = 30000,
+            SellingPrice = 50000
+        });
+        await dbContext.SaveChangesAsync();
+
+        var service = new StockOutService(dbContext, new AuditLogService(dbContext));
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        var created = await service.CreateStockOutAsync(
+            new CreateStockOutRequest(
+                "DISPOSAL_DAMAGED",
+                "Xuất hủy 2 cuốn bị rách",
+                null,
+                [new StockOutLineRequest("BC-000003"), new StockOutLineRequest("BC-000009")]),
+            isAdmin: true,
+            auditCtx);
+
+        // Simulate second copy being externally mutated out of INVENTORY_LOCKED (e.g. RENTED)
+        var secondCopy = (await dbContext.BookCopies.FindAsync(secondCopyId))!;
+        secondCopy.Status = BookCopyStatus.RENTED;
+        await dbContext.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.ConfirmStockOutAsync(created.Id, isAdmin: true, auditCtx));
+
+        // First copy must NOT have been partially committed to DISPOSED
+        var firstCopyAfter = await dbContext.BookCopies.AsNoTracking().SingleAsync(c => c.Id == firstCopyId);
+        var slipAfter = await dbContext.StockOuts.AsNoTracking().SingleAsync(s => s.Id == created.Id);
+        Assert.Equal(BookCopyStatus.INVENTORY_LOCKED, firstCopyAfter.Status);
+        Assert.Equal(ApprovalStatus.APPROVED, slipAfter.Status);
+    }
 }

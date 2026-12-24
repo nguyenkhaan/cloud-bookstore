@@ -41,6 +41,33 @@ test('resolveReceiptStage distinguishes CANCELLED, AVAILABLE, BARCODE_READY, and
     }),
     'AVAILABLE',
   )
+  assert.equal(
+    utils.resolveReceiptStage({
+      status: 'COMPLETED',
+      lines: [{ generatedCopyCount: 3, copyStatus: 'SOLD' }],
+    }),
+    'AVAILABLE',
+  )
+  assert.equal(
+    utils.resolveReceiptStage({
+      status: 'PENDING_APPROVAL',
+      sourceType: 'CUSTOMER_BUYBACK',
+      lines: [{ generatedCopyCount: 0, copyStatus: null }],
+    }),
+    'BUYBACK_PENDING',
+  )
+  assert.equal(utils.canEditReceiptDraft('BUYBACK_PENDING', true), false)
+  assert.equal(utils.canEditReceiptPricing('BUYBACK_PENDING', true), false)
+})
+
+test('resolveSavedLineIdMatchesByEditionEvenWhenOrderDiffers', () => {
+  const savedLines = [
+    { id: 'saved-b', editionId: 'ed-b' },
+    { id: 'saved-a', editionId: 'ed-a' },
+  ]
+  const used = new Set()
+  assert.equal(utils.matchSavedLineIdForEdition(savedLines, 'ed-a', used), 'saved-a')
+  assert.equal(utils.matchSavedLineIdForEdition(savedLines, 'ed-b', used), 'saved-b')
 })
 
 test('receiptStatusBadgeMeta formats Vietnamese labels including CANCELLED', () => {

@@ -8,7 +8,7 @@ import type {
   StockReceiptStatus,
 } from '../../catalog.type'
 
-export type ReceiptStage = 'DRAFT' | 'BARCODE_READY' | 'AVAILABLE' | 'CANCELLED'
+export type ReceiptStage = 'DRAFT' | 'BARCODE_READY' | 'AVAILABLE' | 'CANCELLED' | 'BUYBACK_PENDING'
 
 export const AVAILABILITY_OPTIONS: SelectOption<CopyAvailability>[] = [
   { value: 'BOTH', label: 'Bán & Cho thuê' },
@@ -32,6 +32,10 @@ export const RECEIPT_STAGE_BADGE_MAP: Record<ReceiptStage, { label: string; clas
   CANCELLED: {
     label: 'Phiếu đã hủy',
     className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+  BUYBACK_PENDING: {
+    label: 'Phiếu thu mua chờ duyệt (chỉ xem)',
+    className: 'bg-sky-50 text-sky-700 border-sky-200',
   },
 }
 
@@ -115,6 +119,7 @@ export function applyPricingSuggestion(
 
 export function resolveReceiptStage(
   detail: Pick<StockReceiptDetail, 'status'> & {
+    sourceType?: StockReceiptDetail['sourceType']
     lines: Array<{ generatedCopyCount: number; copyStatus?: string | null }>
   },
 ): ReceiptStage {
@@ -122,19 +127,43 @@ export function resolveReceiptStage(
     return 'CANCELLED'
   }
 
-  const allAvailable =
-    detail.lines.length > 0 &&
-    detail.lines.every((line) => line.generatedCopyCount > 0 && line.copyStatus === 'AVAILABLE')
-  if (allAvailable) {
-    return 'AVAILABLE'
+  if (detail.sourceType === 'CUSTOMER_BUYBACK' && detail.status !== 'COMPLETED') {
+    return 'BUYBACK_PENDING'
   }
 
   const anyGenerated = detail.lines.some((line) => line.generatedCopyCount > 0)
+  const hasPendingCopies = detail.lines.some(
+    (line) => line.generatedCopyCount > 0 && line.copyStatus === 'PENDING_RECEIPT',
+  )
+
+  if (hasPendingCopies) {
+    return 'BARCODE_READY'
+  }
+
+  if (detail.status === 'COMPLETED' && anyGenerated) {
+    return 'AVAILABLE'
+  }
+
   if (detail.status === 'COMPLETED' || anyGenerated) {
     return 'BARCODE_READY'
   }
 
   return 'DRAFT'
+}
+
+export function matchSavedLineIdForEdition(
+  savedLines: ReadonlyArray<{ id: string; editionId: string }>,
+  editionId: string,
+  usedSavedLineIds: Set<string>,
+): string | undefined {
+  const matched = savedLines.find(
+    (line) => line.editionId === editionId && !usedSavedLineIds.has(line.id),
+  )
+  if (matched) {
+    usedSavedLineIds.add(matched.id)
+    return matched.id
+  }
+  return undefined
 }
 
 const RECEIPT_STATUS_META: Record<StockReceiptStatus, ReceiptStatusBadgeMeta> = {
@@ -317,10 +346,10 @@ export function mapReceiptDetailToDraftLines(detail: StockReceiptDetail): DraftR
     const sellingPrice = line.sellingPrice && line.sellingPrice > 0 ? line.sellingPrice : 0
     const rentalRate = line.rentalRate && line.rentalRate > 0 ? line.rentalRate : 0
     const lineStatus: DraftReceiptLine['status'] =
-      line.copyStatus === 'AVAILABLE'
-        ? 'AVAILABLE'
+      line.generatedCopyCount > 0 && line.copyStatus === 'PENDING_RECEIPT'
+        ? 'BARCODE_GENERATED'
         : line.generatedCopyCount > 0
-          ? 'BARCODE_GENERATED'
+          ? 'AVAILABLE'
           : 'PENDING_BARCODE'
 
     return {

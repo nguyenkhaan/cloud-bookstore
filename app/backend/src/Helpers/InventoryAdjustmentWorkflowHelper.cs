@@ -138,6 +138,13 @@ public static class InventoryAdjustmentWorkflowHelper
                 request.ApprovedAt = now;
                 audits.Add(InventoryAdjustmentAuditHelper.BuildRequestAudit(
                     InventoryAdjustmentAuditHelper.ActionReject, request.Id, beforeSnapshot, request, rejectionReason, auditContext));
+                await ReleaseInventoryLockIfNeededAsync(
+                    dbContext,
+                    request,
+                    $"Mở khóa bản sách sau khi từ chối đề nghị điều chỉnh: {rejectionReason}",
+                    auditContext,
+                    audits,
+                    cancellationToken);
                 break;
             }
             case InventoryAdjustmentStatus.APPROVED:
@@ -185,5 +192,44 @@ public static class InventoryAdjustmentWorkflowHelper
         }
 
         return audits;
+    }
+
+    public static async Task ReleaseInventoryLockIfNeededAsync(
+        AppDbContext dbContext,
+        InventoryAdjustmentRequestModel request,
+        string note,
+        AuditLogContext auditContext,
+        List<CreateAuditLogEntry> audits,
+        CancellationToken cancellationToken = default)
+    {
+        var check = await dbContext.InventoryChecks.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == request.InventoryCheckId, cancellationToken);
+        if (check is null || check.ExpectedStatus == BookCopyStatus.INVENTORY_LOCKED)
+        {
+            return;
+        }
+
+        var copy = await dbContext.BookCopies
+            .FirstOrDefaultAsync(c => c.Id == check.CopyId, cancellationToken);
+        if (copy is null || copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+        {
+            return;
+        }
+
+        var lockedByActiveStockOut = await (
+            from l in dbContext.StockOutLines.AsNoTracking()
+            join s in dbContext.StockOuts.AsNoTracking() on l.StockOutId equals s.Id
+            where l.CopyId == copy.Id &&
+                  (s.Status == ApprovalStatus.PENDING_APPROVAL || s.Status == ApprovalStatus.APPROVED)
+            select l.Id).AnyAsync(cancellationToken);
+        if (lockedByActiveStockOut)
+        {
+            return;
+        }
+
+        var copyBefore = copy.ToAuditSnapshot();
+        copy.Status = check.ExpectedStatus;
+        audits.Add(InventoryAdjustmentAuditHelper.BuildCopyStatusAudit(
+            copy, copyBefore, check.CheckCode, note, auditContext));
     }
 }

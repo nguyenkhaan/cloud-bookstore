@@ -30,6 +30,7 @@ import {
   canPrintReceiptBarcodes,
   computeDiscountPct,
   mapReceiptDetailToDraftLines,
+  matchSavedLineIdForEdition,
   mergeReceiptLines,
   resolveReceiptStage,
   selectSeriesEditionsForRange,
@@ -494,13 +495,14 @@ export function useStockReceiptWorkflow({
       const saved = await saveDraftInternalAsync()
       if (!saved) return
 
+      const usedSavedLineIds = new Set<string>()
       const completed = await completeReceiptMutation.mutateAsync({
         receiptId: saved.id,
         request: {
           activateImmediately: false,
           note: receiptNote.trim() || null,
-          lines: lines.map((uiLine, idx) => ({
-            lineId: saved.lines[idx]?.id ?? uiLine.lineId,
+          lines: lines.map((uiLine) => ({
+            lineId: matchSavedLineIdForEdition(saved.lines, uiLine.editionId, usedSavedLineIds) ?? uiLine.lineId,
             editionId: uiLine.editionId,
             sellingPrice: uiLine.sellingPrice,
             rentalRate: uiLine.availability === 'SALE_ONLY' ? null : uiLine.rentalRate,

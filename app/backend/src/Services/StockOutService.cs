@@ -352,6 +352,28 @@ public class StockOutService(
             .Where(c => copyIds.Contains(c.Id))
             .ToListAsync(cancellationToken);
 
+        if (copies.Count != lines.Count)
+        {
+            throw new ConflictException(
+                $"Một hoặc nhiều bản sách trong phiếu xuất '{slip.Code}' không còn tồn tại trong kho.");
+        }
+
+        // Validate every copy before mutating any row to prevent partial commits.
+        foreach (var copy in copies)
+        {
+            if (copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+            {
+                throw new ConflictException(
+                    $"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status} (yêu cầu INVENTORY_LOCKED) nên không thể xác nhận xuất kho.");
+            }
+
+            await BookCopyValidator.EnsureNoActiveReferenceAsync(dbContext, copy.Id, cancellationToken);
+        }
+
+        await using var transaction = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
         var now = DateTime.UtcNow;
         if (slip.Status == ApprovalStatus.PENDING_APPROVAL && isAdmin)
         {
@@ -359,15 +381,12 @@ public class StockOutService(
             slip.ApprovedAt = now;
         }
 
+        var linesByCopyId = lines.ToDictionary(l => l.CopyId);
+        var copyAudits = new List<CreateAuditLogEntry>(copies.Count);
+
         foreach (var copy in copies)
         {
-            if (copy.Status is BookCopyStatus.RENTED or BookCopyStatus.SOLD)
-            {
-                throw new ConflictException(
-                    $"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status} nên không thể xuất kho.");
-            }
-
-            var lineInfo = lines.FirstOrDefault(l => l.CopyId == copy.Id);
+            linesByCopyId.TryGetValue(copy.Id, out var lineInfo);
             var previousStatus = lineInfo?.PreviousStatus ?? copy.Status;
             copy.Status = slip.TargetStatus;
             if (!string.IsNullOrWhiteSpace(lineInfo?.LineReason))
@@ -375,16 +394,14 @@ public class StockOutService(
                 copy.ConditionNote = lineInfo.LineReason;
             }
 
-            await auditLogService.CreateAuditLogEntryAsync(
-                new CreateAuditLogEntry(
-                    StockOutHelper.ActionBookCopyStatusChange,
-                    StockOutHelper.BookCopyAuditEntityType,
-                    copy.Id,
-                    new { Status = previousStatus.ToString() },
-                    new { Status = slip.TargetStatus.ToString(), SlipCode = slip.Code },
-                    $"Xuất kho theo phiếu {slip.Code}: {slip.Reason}",
-                    effectiveAuditCtx),
-                cancellationToken);
+            copyAudits.Add(new CreateAuditLogEntry(
+                StockOutHelper.ActionBookCopyStatusChange,
+                StockOutHelper.BookCopyAuditEntityType,
+                copy.Id,
+                new { Status = previousStatus.ToString() },
+                new { Status = slip.TargetStatus.ToString(), SlipCode = slip.Code },
+                $"Xuất kho theo phiếu {slip.Code}: {slip.Reason}",
+                effectiveAuditCtx));
         }
 
         slip.Status = ApprovalStatus.COMPLETED;
@@ -402,6 +419,11 @@ public class StockOutService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        foreach (var entry in copyAudits)
+        {
+            await auditLogService.CreateAuditLogEntryAsync(entry, cancellationToken);
+        }
+
         await auditLogService.CreateAuditLogEntryAsync(
             new CreateAuditLogEntry(
                 StockOutHelper.ActionConfirmed,
@@ -418,6 +440,11 @@ public class StockOutService(
                 $"Đã xác nhận xuất kho {copies.Count} bản sách (chuyển sang {slip.TargetStatus})",
                 effectiveAuditCtx),
             cancellationToken);
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return await StockOutHelper.GetByIdAsync(dbContext, id, cancellationToken);
     }
