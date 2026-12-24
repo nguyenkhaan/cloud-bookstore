@@ -1,5 +1,6 @@
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
+using backend.src.Dto.BookCopyDto;
 using backend.src.Dto.Common;
 using backend.src.Dto.InventoryAdjustmentDto;
 using backend.src.Exceptions;
@@ -57,8 +58,16 @@ public class InventoryAdjustmentService(
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
         var (existingCheck, copy) = await InventoryAdjustmentWorkflowHelper.ResolveTargetAsync(dbContext, dto, cancellationToken);
+        if (copy.Status == BookCopyStatus.INVENTORY_LOCKED)
+        {
+            throw new ConflictException("Bản sách đang khóa kiểm kê hoặc xuất kho; không thể tạo đề nghị điều chỉnh thủ công.");
+        }
         await InventoryAdjustmentValidator.EnsureCopyEligibleForStatusAsync(dbContext, copy, requestedStatus, cancellationToken);
         await InventoryAdjustmentWorkflowHelper.EnsureNoOpenRequestForCopyAsync(dbContext, copy.Id, copy.CopyBarcode, cancellationToken);
+        if (dbContext.Database.IsRelational())
+        {
+            dbContext.Entry(copy).Property(x => x.Status).IsModified = true;
+        }
 
         var check = await InventoryAdjustmentWorkflowHelper.EnsureOrCreateCheckAsync(
             dbContext, existingCheck, copy, dto, requestedStatus, reason, checkNote, actorId, now, cancellationToken);
@@ -131,6 +140,12 @@ public class InventoryAdjustmentService(
             auditContext,
             cancellationToken);
 
+        if (target == InventoryAdjustmentStatus.REJECTED)
+        {
+            var unlockAudit = await RestoreLockedCopyIfApplicableAsync(request.InventoryCheckId, auditContext, cancellationToken);
+            if (unlockAudit is not null) audits.Add(unlockAudit);
+        }
+
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(dbContext, auditLogService, audits, cancellationToken);
 
         logger.LogInformation(
@@ -159,14 +174,73 @@ public class InventoryAdjustmentService(
         request.Status = InventoryAdjustmentStatus.CANCELLED;
         request.RejectionReason = reason;
 
+        var audits = new List<CreateAuditLogEntry>
+        {
+            InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)
+        };
+        var unlockAudit = await RestoreLockedCopyIfApplicableAsync(request.InventoryCheckId, auditContext, cancellationToken);
+        if (unlockAudit is not null) audits.Add(unlockAudit);
+
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(
             dbContext,
             auditLogService,
-            [InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)],
+            audits,
             cancellationToken);
 
         logger.LogInformation("Cancelled inventory adjustment request {RequestId} by {ActorId}", request.Id, actorId);
         return await GetByIdAsync(request.Id, cancellationToken);
+    }
+
+    private async Task<CreateAuditLogEntry?> RestoreLockedCopyIfApplicableAsync(
+        Guid checkId,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken)
+    {
+        var check = await dbContext.InventoryChecks
+            .FirstOrDefaultAsync(x => x.Id == checkId, cancellationToken);
+        if (check is null || check.ExpectedStatus == BookCopyStatus.INVENTORY_LOCKED)
+        {
+            return null;
+        }
+
+        var copy = await dbContext.BookCopies
+            .FirstOrDefaultAsync(x => x.Id == check.CopyId, cancellationToken);
+        if (copy is null || copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+        {
+            return null;
+        }
+
+        var hasActiveCount = await (
+            from line in dbContext.InventoryCountLines.AsNoTracking()
+            join count in dbContext.InventoryCounts.AsNoTracking() on line.CountId equals count.Id
+            where line.CopyId == copy.Id && count.Status == InventoryCountStatus.IN_PROGRESS
+            select line.Id).AnyAsync(cancellationToken);
+        if (hasActiveCount)
+        {
+            return null;
+        }
+
+        var hasActiveStockOut = await (
+            from line in dbContext.StockOutLines.AsNoTracking()
+            join slip in dbContext.StockOuts.AsNoTracking() on line.StockOutId equals slip.Id
+            where line.CopyId == copy.Id &&
+                  (slip.Status == ApprovalStatus.DRAFT ||
+                   slip.Status == ApprovalStatus.PENDING_APPROVAL ||
+                   slip.Status == ApprovalStatus.APPROVED)
+            select line.Id).AnyAsync(cancellationToken);
+        if (hasActiveStockOut)
+        {
+            return null;
+        }
+
+        var before = copy.ToAuditSnapshot();
+        copy.Status = check.ExpectedStatus;
+        return InventoryAdjustmentAuditHelper.BuildCopyStatusAudit(
+            copy,
+            before,
+            check.CheckCode,
+            "Đề nghị bị từ chối hoặc hủy; giải phóng khóa kiểm kê.",
+            auditContext);
     }
 
     public async Task DeleteByRetentionAsync(

@@ -555,3 +555,73 @@ export type StockOutListFilters = {
   page?: number
   pageSize?: number
 }
+
+export type InventoryCountStatus = 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
+
+export type InventoryCountListFilters = {
+  search?: string
+  status?: InventoryCountStatus | ''
+  page?: number
+  pageSize?: number
+}
+
+export type CreateInventoryCountRequest = {
+  scopeLabel?: string | null
+  shelfCode?: string | null
+  categoryId?: string | null
+  seriesId?: string | null
+  copyIds?: string[] | null
+  copyBarcodes?: string[] | null
+  note?: string | null
+}
+
+export type ScanInventoryCountLineRequest = {
+  copyBarcode: string
+  observedStatus?: 'AVAILABLE' | 'DAMAGED' | null
+  note?: string | null
+}
+
+export type CloseInventoryCountRequest = {
+  createAdjustmentRequestsForVariances?: boolean
+  note?: string | null
+}
+
+export type InventoryCountLineItem = {
+  id: string
+  copyId: string
+  copyBarcode: string
+  titleName: string
+  previousStatus: CopyStatus
+  expectedStatus: CopyStatus
+  isScanned: boolean
+  scannedAt?: string | null
+  scannedBy?: string | null
+  observedStatus?: CopyStatus | null
+  varianceType?: 'NONE' | 'MISSING' | 'DAMAGED' | 'UNEXPECTED_STATUS' | null
+  note?: string | null
+}
+
+export type InventoryCountSummary = {
+  id: string
+  countCode: string
+  scopeLabel: string
+  shelfCode?: string | null
+  categoryId?: string | null
+  seriesId?: string | null
+  status: InventoryCountStatus
+  expectedCount: number
+  scannedCount: number
+  varianceCount: number
+  note?: string | null
+  createdBy: string
+  createdByName: string
+  createdAt: string
+  closedBy?: string | null
+  closedByName?: string | null
+  closedAt?: string | null
+}
+
+export type InventoryCountDetail = InventoryCountSummary & {
+  createdAdjustmentRequestCount: number
+  lines: InventoryCountLineItem[]
+}

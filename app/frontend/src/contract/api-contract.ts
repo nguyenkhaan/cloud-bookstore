@@ -13555,6 +13555,7 @@ export interface components {
             seriesId?: null | string;
             copyIds?: null | string[];
             note?: null | string;
+            copyBarcodes?: null | string[];
         };
         CreatePaymentRequest: {
             idempotencyKey: string;

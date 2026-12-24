@@ -240,8 +240,11 @@ export const SCREEN_POLICIES = {
   stockOut: apiPolicy('/stock-out', access('N', 'U', 'U'), ['StockOut.GetStockOuts'], [
     'StockOut.CreateStockOut', 'StockOut.ConfirmStockOut',
   ], { navId: 'warehouse.stock-out' }),
-  inventoryCheck: apiPolicy('/inventory-check', access('N', 'U', 'U'), ['InventoryAdjustmentRequests.GetRequests'], [
+  inventoryCheck: apiPolicy('/inventory-check', access('N', 'U', 'U'), [
+    'InventoryAdjustmentRequests.GetRequests', 'InventoryCounts.GetCounts', 'InventoryCounts.GetCountById',
+  ], [
     'InventoryAdjustmentRequests.CreateRequest', 'InventoryAdjustmentRequests.UpdateRequestStatus',
+    'InventoryCounts.CreateCount', 'InventoryCounts.ScanCopy', 'InventoryCounts.CloseCount', 'InventoryCounts.CancelCount',
   ], { navId: 'warehouse.inventory-check' }),
   stockAlerts: apiPolicy('/stock-alerts', access('N', 'U', 'U'), ['Editions.GetStockAlerts'], ['Editions.UpdateEditionThresholds'], {
     navId: 'warehouse.stock-alerts',

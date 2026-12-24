@@ -49,6 +49,12 @@ import type {
   CreateStockOutRequest,
   StockOutDetail,
   StockOutListFilters,
+  CloseInventoryCountRequest,
+  CreateInventoryCountRequest,
+  InventoryCountDetail,
+  InventoryCountListFilters,
+  InventoryCountSummary,
+  ScanInventoryCountLineRequest,
 } from './catalog.type'
 
 type QueryValue = string | number | boolean | null | undefined
@@ -73,6 +79,7 @@ const endpoints = {
   categories: '/categories',
   copies: '/book-copies',
   editions: '/editions',
+  inventoryCounts: '/inventory-counts',
   series: '/book-series',
   stockOut: '/stock-out',
   stockReceipts: '/stock-receipts',
@@ -640,6 +647,66 @@ export async function cancelStockOut(stockOutId: string, reason?: string | null)
     privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/cancel`, {
       reason: reason?.trim() || null,
     }),
+  )
+}
+
+export async function listInventoryCounts(
+  filters: InventoryCountListFilters = {},
+): Promise<PagedCatalogResult<InventoryCountSummary>> {
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<InventoryCountSummary>>(endpoints.inventoryCounts, {
+      params: params({
+        Search: filters.search,
+        Status: filters.status || undefined,
+        Page: filters.page ?? 1,
+        PageSize: filters.pageSize ?? 20,
+      }),
+    }),
+  )
+  return normalizePagedResult(response, filters.page ?? 1, filters.pageSize ?? 20)
+}
+
+export async function getInventoryCount(countId: string): Promise<InventoryCountDetail> {
+  return requestData(() =>
+    privateClient.get<InventoryCountDetail>(`${endpoints.inventoryCounts}/${encodeURIComponent(countId)}`),
+  )
+}
+
+export async function createInventoryCount(request: CreateInventoryCountRequest): Promise<InventoryCountDetail> {
+  return requestData(() =>
+    privateClient.post<InventoryCountDetail>(endpoints.inventoryCounts, request),
+  )
+}
+
+export async function scanInventoryCountCopy(
+  countId: string,
+  request: ScanInventoryCountLineRequest,
+): Promise<InventoryCountDetail> {
+  return requestData(() =>
+    privateClient.post<InventoryCountDetail>(
+      `${endpoints.inventoryCounts}/${encodeURIComponent(countId)}/scan`,
+      request,
+    ),
+  )
+}
+
+export async function closeInventoryCount(
+  countId: string,
+  request: CloseInventoryCountRequest = { createAdjustmentRequestsForVariances: true },
+): Promise<InventoryCountDetail> {
+  return requestData(() =>
+    privateClient.post<InventoryCountDetail>(
+      `${endpoints.inventoryCounts}/${encodeURIComponent(countId)}/close`,
+      request,
+    ),
+  )
+}
+
+export async function cancelInventoryCount(countId: string): Promise<InventoryCountDetail> {
+  return requestData(() =>
+    privateClient.post<InventoryCountDetail>(
+      `${endpoints.inventoryCounts}/${encodeURIComponent(countId)}/cancel`,
+    ),
   )
 }
 

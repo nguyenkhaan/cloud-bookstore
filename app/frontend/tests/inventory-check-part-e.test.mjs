@@ -134,3 +134,23 @@ test('InventoryCheckPage unifies full warehouse inventory with barcode auto-sele
   assert.match(table, /Trang sau/)
   assert.match(modal, /Thử lại/)
 })
+
+test('catalog service and InventoryCheckPage wire scoped inventory count APIs', () => {
+  assert.equal(typeof catalogService.listInventoryCounts, 'function')
+  assert.equal(typeof catalogService.getInventoryCount, 'function')
+  assert.equal(typeof catalogService.createInventoryCount, 'function')
+  assert.equal(typeof catalogService.scanInventoryCountCopy, 'function')
+  assert.equal(typeof catalogService.closeInventoryCount, 'function')
+  assert.equal(typeof catalogService.cancelInventoryCount, 'function')
+
+  const page = readSource('features', 'catalog', 'pages', 'InventoryCheckPage.tsx')
+  const panel = readSource('features', 'catalog', 'components', 'inventory-check', 'InventoryCountPanel.tsx')
+
+  assert.match(page, /InventoryCountPanel/)
+  assert.match(panel, /useInventoryCountsQuery/)
+  assert.match(panel, /useInventoryCountDetailQuery/)
+  assert.match(panel, /useCreateInventoryCountMutation/)
+  assert.match(panel, /useScanInventoryCountCopyMutation/)
+  assert.match(panel, /useCloseInventoryCountMutation/)
+  assert.match(panel, /useCancelInventoryCountMutation/)
+})
