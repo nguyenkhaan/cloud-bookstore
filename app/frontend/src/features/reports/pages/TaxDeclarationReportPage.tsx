@@ -50,7 +50,6 @@ export default function TaxDeclarationReportPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Báo cáo & thuế' },
         { label: 'Báo cáo Kê khai Thuế tự động' },
       ]}
@@ -267,7 +266,7 @@ export default function TaxDeclarationReportPage() {
           </div>
 
           <div className="mt-4">
-            {data?.hasFullSourceReconciliation ?? true ? (
+            {data?.hasFullSourceReconciliation === true ? (
               <Badge
                 variant="success"
                 size="md"
@@ -275,7 +274,7 @@ export default function TaxDeclarationReportPage() {
               >
                 Đã đối chiếu đủ nguồn chứng từ
               </Badge>
-            ) : (
+            ) : data?.hasFullSourceReconciliation === false ? (
               <Badge
                 variant="warning"
                 size="md"
@@ -283,6 +282,8 @@ export default function TaxDeclarationReportPage() {
               >
                 Cần rà soát chứng từ đầu vào còn thiếu định danh / hóa đơn
               </Badge>
+            ) : (
+              <Badge variant="neutral" size="md">Chưa có dữ liệu đối chiếu</Badge>
             )}
           </div>
         </Card>

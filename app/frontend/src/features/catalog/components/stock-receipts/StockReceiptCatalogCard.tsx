@@ -8,10 +8,13 @@ type StockReceiptCatalogCardProps = {
   canEditDraft: boolean
   editionOptions: SelectOption<string>[]
   effectiveSelectedEditionId: string
+  isSearchingEditions?: boolean
   lines: readonly DraftReceiptLine[]
   onAddSelectedEdition: () => void
+  onChangeEditionSearch?: (query: string) => void
   onChangeQuickSearch: (value: string) => void
   onChangeSelectedEdition: (editionId: string) => void
+  onOpenIsbnModal: () => void
   onOpenSeriesModal: () => void
   onQuickAddSubmit: (event: FormEvent) => void
   onRemoveLine: (lineId: string) => void
@@ -25,10 +28,13 @@ export function StockReceiptCatalogCard({
   canEditDraft,
   editionOptions,
   effectiveSelectedEditionId,
+  isSearchingEditions = false,
   lines,
   onAddSelectedEdition,
+  onChangeEditionSearch,
   onChangeQuickSearch,
   onChangeSelectedEdition,
+  onOpenIsbnModal,
   onOpenSeriesModal,
   onQuickAddSubmit,
   onRemoveLine,
@@ -40,14 +46,16 @@ export function StockReceiptCatalogCard({
   return (
     <Card bodyClassName="space-y-5" padding="lg">
       <div>
-        <h2 className="text-sm font-bold text-slate-900">Bước 1 - Danh mục nhập từ nhà cung cấp</h2>
+        <h2 className="text-sm font-bold text-slate-900">Sách nhập</h2>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
         <SelectBox
           disabled={!canEditDraft}
+          isLoading={isSearchingEditions}
           label="Chọn nhanh Ấn bản từ danh mục"
           onChange={onChangeSelectedEdition}
+          onSearchChange={onChangeEditionSearch}
           options={editionOptions}
           placeholder="Chọn ấn bản sách..."
           searchPlaceholder="Tìm theo tên đầu sách hoặc ISBN..."
@@ -64,7 +72,7 @@ export function StockReceiptCatalogCard({
       </div>
 
       <form className="flex flex-wrap gap-2" onSubmit={onQuickAddSubmit}>
-        <div className="relative flex-1 min-w-60">
+        <div className="relative min-w-0 flex-1 basis-full sm:basis-60">
           <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
           <input
             aria-label="Tìm đầu sách hoặc ISBN để thêm vào phiếu"
@@ -78,6 +86,14 @@ export function StockReceiptCatalogCard({
         </div>
         <Button disabled={!canEditDraft} type="submit" variant="outline">
           Tìm & Thêm
+        </Button>
+        <Button
+          disabled={!canEditDraft}
+          onClick={onOpenIsbnModal}
+          type="button"
+          variant="secondary"
+        >
+          Tra cứu ISBN / Google Books
         </Button>
       </form>
 
@@ -114,7 +130,7 @@ export function StockReceiptCatalogCard({
             {lines.length === 0 ? (
               <tr>
                 <td className="px-4 py-8 text-center text-slate-400" colSpan={7}>
-                  Chưa có dòng sách nào trong phiếu. Hãy chọn ấn bản, tìm theo ISBN hoặc dùng &ldquo;Nhập theo Trọn bộ&rdquo; ở trên.
+                  Chưa có dòng sách.
                 </td>
               </tr>
             ) : (
@@ -153,13 +169,14 @@ export function StockReceiptCatalogCard({
                       onChange={(e) =>
                         onUpdateLine(line.id, { unitCost: Math.max(0, Number(e.target.value) || 0) })
                       }
+                      placeholder="Nhập giá vốn"
                       step={1000}
                       type="number"
-                      value={line.unitCost}
+                      value={line.unitCost > 0 ? line.unitCost : ''}
                     />
                   </td>
                   <td className="px-3 py-3.5 text-slate-700 font-medium align-top">
-                    {formatVnd(line.coverPrice)}
+                    {line.coverPrice > 0 ? formatVnd(line.coverPrice) : '—'}
                   </td>
                   <td className="px-2 py-3.5 text-center align-top">
                     <button
@@ -181,7 +198,7 @@ export function StockReceiptCatalogCard({
 
       <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
         Tổng cộng <strong>{totalCopies} bản sách</strong> trên{' '}
-        <strong>{totalTitles} đầu sách</strong> — mỗi bản vật lý sẽ được cấp một mã CopyBarcode duy nhất khi xác nhận nhập kho.
+        <strong>{totalTitles} đầu sách</strong>
       </div>
     </Card>
   )

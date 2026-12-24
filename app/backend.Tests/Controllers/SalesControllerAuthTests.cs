@@ -24,6 +24,7 @@ public sealed class SalesControllerAuthTests
 
         var expectedCodes = new[]
         {
+            "Sales.GetSales",
             "Sales.CreateSale",
             "Sales.GetSaleById",
             "Sales.UpdateSaleCustomer",
@@ -31,7 +32,8 @@ public sealed class SalesControllerAuthTests
             "Sales.RemoveSaleLine",
             "Sales.CancelSale",
             "Sales.QuoteSale",
-            "Sales.CompleteSale"
+            "Sales.CompleteSale",
+            "Sales.RequestReversal"
         };
 
         var salesItems = RolePermissionService.Defaults

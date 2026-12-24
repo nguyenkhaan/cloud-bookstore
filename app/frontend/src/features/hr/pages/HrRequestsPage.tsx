@@ -12,7 +12,7 @@ import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { cn } from '@/lib/cn'
 import { ApprovalHistoryCard } from '../components/ApprovalHistoryCard'
 import { ApprovalRequestDetailCard } from '../components/ApprovalRequestDetailCard'
-import { CreateHrRequestCard } from '../components/CreateHrRequestCard'
+import { CreateHrRequestDialog } from '../components/CreateHrRequestDialog'
 import {
   buildHrRequestMonthOptions,
   HR_REQUEST_STATUS_LABELS,
@@ -37,6 +37,7 @@ export default function HrRequestsPage() {
   const monthOptions = useMemo(() => buildHrRequestMonthOptions(), [])
 
   const [activeTab, setActiveTab] = useState<RequestTabKey>('mine')
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [mineSearch, setMineSearch] = useState('')
   const [mineMonth, setMineMonth] = useState('all')
   const [mineStatus, setMineStatus] = useState<HrRequestStatus | ''>('')
@@ -107,16 +108,15 @@ export default function HrRequestsPage() {
           className="min-h-[44px] px-4 font-semibold"
           onClick={() => {
             setActiveTab('mine')
-            setMinePage(1)
+            setIsCreateOpen(true)
           }}
           type="button"
           variant="primary"
         >
-          + Tạo đơn mới
+          Tạo yêu cầu
         </Button>
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Đơn xét duyệt' },
         { label: activeTab === 'mine' ? 'Đơn của tôi' : 'Đơn cần duyệt' },
@@ -175,7 +175,7 @@ export default function HrRequestsPage() {
         </div>
 
         {activeTab === 'mine' || !isAdmin ? (
-          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
+          <div>
             <Card padding="lg" title="Các yêu cầu đã gửi">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div className="relative min-w-0 flex-1">
@@ -334,7 +334,6 @@ export default function HrRequestsPage() {
               </div>
             </Card>
 
-            <CreateHrRequestCard onCreated={() => setMinePage(1)} />
           </div>
         ) : (
           <div className="space-y-5">
@@ -517,6 +516,9 @@ export default function HrRequestsPage() {
           }}
           title="Hủy đơn xét duyệt"
         />
+      )}
+      {isCreateOpen && (
+        <CreateHrRequestDialog onClose={() => setIsCreateOpen(false)} onCreated={() => setMinePage(1)} />
       )}
     </MainLayout>
   )

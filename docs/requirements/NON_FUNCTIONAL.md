@@ -27,7 +27,8 @@ Các giá trị định lượng còn thiếu được theo dõi tại `OQ-014`.
 - Lỗi VietQR/webhook phải cho phép tiền mặt hoặc đối soát, không giả định giao dịch thất bại.
 - Lỗi Zalo/email phải ghi trạng thái và retry, không rollback giao dịch nguồn.
 - API nhận webhook và thao tác hoàn tất tài chính phải idempotent.
-- Backup, retention và RPO/RTO cần được chốt trước production.
+- Sao lưu PostgreSQL tự động hằng ngày, giữ 30 bản gần nhất; RPO 24 giờ, RTO 4 giờ (OQ-014, 2026-12-22).
+- Audit log được giữ tối thiểu 1 năm và không bị xóa bởi tác vụ dọn dữ liệu.
 
 ## NFR-PERF — Hiệu năng
 

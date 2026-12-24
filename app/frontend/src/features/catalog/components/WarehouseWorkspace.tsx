@@ -6,7 +6,6 @@ import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/cn'
-import { catalogPaths } from '../catalog.route'
 import { getVisibleWarehouseTabs, isWarehouseTabActive } from '../warehouse-tabs'
 
 type WarehouseWorkspaceProps = {
@@ -30,14 +29,14 @@ export function WarehouseWorkspace({ action, children, title }: WarehouseWorkspa
   const visibleTabs = getVisibleWarehouseTabs(roleCode, permissions.permissionCodes, permissionStatus)
 
   const navigateFromSidebar = (item: string) => {
-    const path = workspacePathFor(item, roleCode)
+    const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus)
     if (path) navigate(path)
   }
 
-  const currentUser = session?.user ?? { name: 'Khách', role: 'Chưa xác thực' }
+  const currentUser = session?.user
 
   const breadcrumbs: BreadcrumbItem[] = [
-    { label: 'NCC & Kho', to: catalogPaths.suppliers },
+    { label: 'NCC & Kho', to: visibleTabs[0]?.path },
     { label: title },
   ]
 

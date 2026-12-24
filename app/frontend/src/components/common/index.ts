@@ -12,3 +12,7 @@ export * from './TextField';
 export * from './SelectBox';
 export * from './DateInput';
 export * from './Snowfall';
+export * from './Dialog';
+export * from './DataTable';
+export * from './Pagination';
+export * from './SearchInput';

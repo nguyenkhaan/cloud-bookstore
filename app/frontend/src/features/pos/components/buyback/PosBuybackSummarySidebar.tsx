@@ -1,7 +1,6 @@
 import { Button, Card, SelectBox } from '@/components/common'
 import { formatVnd } from '../../pos-transaction.utils'
 import {
-  CASH_DRAWER_BEFORE,
   EXCEED_REASON_OPTIONS,
   type BuybackApprovalStage,
   type BuybackPayoutMethod,
@@ -9,17 +8,20 @@ import {
 
 type PosBuybackSummarySidebarProps = {
   approvalStatus: BuybackApprovalStage
-  drawerAfter: number
+  drawerAfter: number | null
+  drawerBefore: number | null
   exceedReason: string
   isBusy: boolean
-  managerPin: string
   onChangeExceedReason: (value: string) => void
-  onChangeManagerPin: (value: string) => void
   onChangePayoutMethod: (method: BuybackPayoutMethod) => void
   onCompleteBuyback: () => void
   onRequestApproval: () => void
+  onRequestReversal?: () => void
   payoutMethod: BuybackPayoutMethod
   requiresApproval: boolean
+  policyAvailable: boolean
+  singleItemLimit?: number
+  slipTotalLimit?: number
   totalCopies: number
   totalPayout: number
 }
@@ -27,27 +29,29 @@ type PosBuybackSummarySidebarProps = {
 export function PosBuybackSummarySidebar({
   approvalStatus,
   drawerAfter,
+  drawerBefore,
   exceedReason,
   isBusy,
-  managerPin,
   onChangeExceedReason,
-  onChangeManagerPin,
   onChangePayoutMethod,
   onCompleteBuyback,
   onRequestApproval,
+  onRequestReversal,
   payoutMethod,
   requiresApproval,
+  policyAvailable,
+  singleItemLimit,
+  slipTotalLimit,
   totalCopies,
   totalPayout,
 }: PosBuybackSummarySidebarProps) {
   const hasBooks = totalCopies > 0
-  const hasPin = managerPin.trim().length >= 4
   const canRequestApproval =
-    hasBooks && requiresApproval && approvalStatus !== 'APPROVED' && approvalStatus !== 'COMPLETED'
+    hasBooks && policyAvailable && requiresApproval && approvalStatus !== 'APPROVED' && approvalStatus !== 'COMPLETED'
   const canCompletePayout =
-    hasBooks &&
+    hasBooks && policyAvailable &&
     approvalStatus !== 'COMPLETED' &&
-    (!requiresApproval || approvalStatus === 'APPROVED' || hasPin)
+    (!requiresApproval || approvalStatus === 'APPROVED')
   return (
     <div className="space-y-6">
       <Card bodyClassName="space-y-4" padding="lg">
@@ -93,14 +97,22 @@ export function PosBuybackSummarySidebar({
         </div>
 
         <div className="space-y-2 border-t border-slate-100 pt-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">Két trước chi</span>
-            <strong className="font-bold text-slate-900">{formatVnd(CASH_DRAWER_BEFORE)}</strong>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">Két dự kiến sau chi</span>
-            <strong className="font-bold text-slate-900">{formatVnd(drawerAfter)}</strong>
-          </div>
+          {drawerBefore === null ? (
+            <p className="text-slate-600">Chưa mở ca két</p>
+          ) : (
+            <>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Két trước chi</span>
+                <strong className="font-bold text-slate-900">{formatVnd(drawerBefore)}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Két dự kiến sau chi</span>
+                <strong className={drawerAfter !== null && drawerAfter < 0 ? 'font-bold text-rose-700' : 'font-bold text-slate-900'}>
+                  {formatVnd(drawerAfter ?? drawerBefore)}
+                </strong>
+              </div>
+            </>
+          )}
         </div>
 
         <SelectBox
@@ -110,20 +122,6 @@ export function PosBuybackSummarySidebar({
           searchable={false}
           value={exceedReason}
         />
-
-        <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
-          <label className="block text-[11px] font-bold text-indigo-700" htmlFor="buyback-manager-pin">
-            Admin duyệt tại chỗ - PIN 4 số
-          </label>
-          <input
-            className="mt-1 w-full bg-transparent font-mono text-sm font-black tracking-widest text-indigo-950 outline-hidden"
-            id="buyback-manager-pin"
-            maxLength={6}
-            onChange={(e) => onChangeManagerPin(e.target.value)}
-            type="password"
-            value={managerPin}
-          />
-        </div>
 
         <div className="space-y-2.5 pt-1">
           <Button
@@ -152,13 +150,15 @@ export function PosBuybackSummarySidebar({
           </span>
           <span className="leading-relaxed">
             {approvalStatus === 'COMPLETED'
-              ? `Đã hoàn tất chi tiền và sinh ${totalCopies} mã CopyBarcode độc bản.`
+              ? `Đã hoàn tất chi tiền và sinh ${totalCopies} mã CopyBarcode (trạng thái chờ kho định giá & kích hoạt tại màn hình Nhập kho).`
               : approvalStatus === 'APPROVED'
-                ? 'Đã được Admin duyệt giá. Nhấn "Lập phiếu thu mua & Chi tiền" để hoàn tất.'
+                ? 'Admin đã duyệt giá.'
                 : !hasBooks
                   ? 'Quét ISBN hoặc chọn ấn bản để thêm sách vào danh sách thu mua.'
+                  : !policyAvailable
+                    ? 'Chưa tải được chính sách thu mua. Vui lòng tải lại trước khi lập phiếu.'
                   : requiresApproval
-                    ? 'Phiếu vượt hạn mức (> 200.000đ/cuốn hoặc tổng > 1.000.000đ). Cần gửi Admin duyệt giá hoặc nhập PIN 4 số trước khi chi tiền.'
+                    ? `Phiếu vượt hạn mức (${formatVnd(singleItemLimit ?? 0)}/cuốn hoặc tổng ${formatVnd(slipTotalLimit ?? 0)}). Cần gửi Admin duyệt giá trước khi chi tiền.`
                     : 'Phiếu nằm trong hạn mức cho phép. Thu ngân có thể nhấn "Lập phiếu thu mua & Chi tiền" ngay.'}
           </span>
         </div>
@@ -174,17 +174,33 @@ export function PosBuybackSummarySidebar({
         </p>
         <div>
           {approvalStatus === 'COMPLETED' ? (
-            <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-              Đã chi tiền & Sinh Barcode
-            </span>
+            <div className="space-y-2.5">
+              <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
+                Đã chi tiền & Sinh Barcode
+              </span>
+              {onRequestReversal && (
+                <Button
+                  className="w-full justify-center"
+                  disabled={isBusy}
+                  onClick={onRequestReversal}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Yêu cầu đảo phiếu thu mua
+                </Button>
+              )}
+            </div>
           ) : approvalStatus === 'APPROVED' ? (
             <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 border border-blue-200">
               Đã duyệt - Chờ chi tiền
             </span>
-          ) : (
+          ) : approvalStatus === 'PENDING' ? (
             <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
               Chờ Admin duyệt
             </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">Bản nháp</span>
           )}
         </div>
       </Card>

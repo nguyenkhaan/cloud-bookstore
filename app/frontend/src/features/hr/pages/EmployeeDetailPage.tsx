@@ -13,6 +13,7 @@ import {
   useHrEmployeeDetailQuery,
   useHrEmployeeShiftsQuery,
   useResendSetupEmailMutation,
+  useUnlockEmployeeMutation,
 } from '../hr-employees.hook'
 import { formatHrRoleLabel, isHrAdmin, resolveHrRoleCode } from '../hr-role.util'
 import { formatEmployeeCreatedAt } from '../hr-employees.service'
@@ -45,6 +46,7 @@ export default function EmployeeDetailPage() {
     SHIFT_PAGE_SIZE,
   )
   const resendMutation = useResendSetupEmailMutation()
+  const unlockMutation = useUnlockEmployeeMutation()
 
   const navigateFromSidebar = (item: string) => {
     const targetPath = workspacePathFor(item)
@@ -76,6 +78,30 @@ export default function EmployeeDetailPage() {
     }
   }
 
+  const handleUnlockAccount = async () => {
+    if (!employee) return
+    try {
+      await unlockMutation.mutateAsync({
+        employeeId: employee.id,
+        reason: 'Admin mở khóa tài khoản nhân viên từ màn hình chi tiết.',
+      })
+      notify.success(`Đã mở khóa tài khoản cho ${employee.fullName}.`)
+    } catch (error) {
+      notify.error(
+        error instanceof Error
+          ? error.message
+          : 'Không thể mở khóa tài khoản nhân viên.',
+      )
+    }
+  }
+
+  const isLoginLockedOut = Boolean(employee?.isLockedOut)
+  const canUnlockAccount =
+    isAdmin &&
+    Boolean(employee) &&
+    employee?.status !== 'revoked' &&
+    (employee?.status === 'locked' || isLoginLockedOut || (employee?.failedLoginAttempts ?? 0) > 0)
+
   const canResendSetupEmail =
     Boolean(employee) && employee?.status === 'pending_activation'
 
@@ -84,6 +110,18 @@ export default function EmployeeDetailPage() {
       actionButton={
         employee ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {canUnlockAccount && (
+              <Button
+                className="min-h-[44px] px-4 font-semibold"
+                data-testid="hrm01-unlock-account-btn"
+                loading={unlockMutation.isPending}
+                onClick={() => void handleUnlockAccount()}
+                type="button"
+                variant="secondary"
+              >
+                Mở khóa tài khoản
+              </Button>
+            )}
             {canResendSetupEmail && (
               <Button
                 className="min-h-[44px] px-4 font-semibold"
@@ -115,7 +153,6 @@ export default function EmployeeDetailPage() {
         ) : undefined
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Danh sách nhân viên', to: `${hrPaths.employees}${location.search}` },
         { label: employee?.fullName ?? id },
@@ -163,6 +200,7 @@ export default function EmployeeDetailPage() {
               action={
                 <span className={`text-xs font-medium ${statusTextColor}`}>
                   Trạng thái: {HR_EMPLOYEE_STATUS_LABELS[employee.status]}
+                  {isLoginLockedOut ? ' (Đang bị khóa tạm do đăng nhập sai)' : ''}
                 </span>
               }
               title="Thông tin tài khoản"

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.src.Services.ReportServices;
 
-public class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
+public partial class ReportsService(AppDbContext dbContext, TimeProvider timeProvider)
 {
     private const string DefaultStoreScopeLabel = "Nhà sách Mây · Cơ sở 01";
     private const decimal PayOsTargetPct = 95m;

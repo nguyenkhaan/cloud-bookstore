@@ -141,18 +141,12 @@ export function LoginPage({ search }: { search: string }) {
 
             {notice && <Banner tone={notice.tone}>{notice.message}</Banner>}
           </form>
-
-          <p className="mt-5 text-center text-xs text-slate-500">
-            Chưa có tài khoản?{' '}
-            <Link
-              className="inline-flex min-h-11 items-center font-semibold text-indigo-600 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
-              data-testid="auth-register-link"
-              to="/register"
-            >
-              Đăng ký nhân viên
-            </Link>
-          </p>
         </Card>
+
+        <p className="mt-5 text-center text-xs text-slate-600">
+          Chưa có tài khoản?{' '}
+          <Link className="inline-flex min-h-11 items-center font-semibold text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" data-testid="auth-register-link" to="/register">Đăng ký nhân viên</Link>
+        </p>
 
         <p className="mt-6 text-center text-xs text-slate-500">
           Cần hỗ trợ? Liên hệ Quản trị viên cửa hàng.

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
-import { CheckCircle2, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
+import { CheckCircle2, Printer, RefreshCw, Search, Trash2, UserRound, XCircle } from 'lucide-react'
 import { Badge, Button, Card, ConfirmationDialog, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import type { Customer } from '@/features/customers/customers.type'
+import { useMembershipPolicy } from '@/features/settings/settings.hook'
 import {
   useAddSaleLineMutation,
   useCancelSaleMutation,
@@ -16,18 +17,17 @@ import {
   useSaleDetailQuery,
   useUpdateSaleCustomerMutation,
 } from '../pos-sale.hook'
-import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery } from '../pos-payment.hook'
+import { retireCachedDraftPayment, useCreatePaymentMutation, useCreatePayOsLinkMutation, usePaymentDetailQuery, useSyncPayOsPaymentMutation } from '../pos-payment.hook'
+import { printSaleInvoice } from '../pos-print'
 import { getPayOsDisplay, parsePayOsReturnState } from '../pos-payment-display'
 import { publishDraftChange, publishPaymentSelection } from '../pos-display-channel'
 import { PosSaleApiError, type MembershipTierName, type SaleQuote } from '../pos-sale.service'
-import type { PaymentMethod, PaymentStatus, QuickSeriesFixture } from '../pos-transaction.type'
+import type { PaymentMethod, PaymentStatus } from '../pos-transaction.type'
 import { formatVnd } from '../pos-transaction.utils'
 import { PosPaymentPanel } from './PosPaymentPanel'
 import { PosScannerField } from './PosScannerField'
 
 interface PosSalePanelProps {
-  quickPickerPreview?: QuickSeriesFixture
-  onOpenQuickPicker: () => void
   resetSignal?: number
 }
 
@@ -75,7 +75,7 @@ function toErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSignal = 0 }: PosSalePanelProps) {
+export function PosSalePanel({ resetSignal = 0 }: PosSalePanelProps) {
   const { search } = useLocation()
   const returnState = parsePayOsReturnState(search)
   const returnedPaymentId = returnState ? new URLSearchParams(search).get('paymentId') : null
@@ -98,6 +98,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const prevResetSignalRef = useRef<number>(resetSignal)
 
   const customerSearchQuery = usePosCustomerSearchQuery(customerSearch, isCustomerPickerOpen)
+  const { data: membershipPolicy } = useMembershipPolicy()
 
   const createSaleMutation = useCreateSaleMutation()
   const updateCustomerMutation = useUpdateSaleCustomerMutation()
@@ -108,6 +109,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
   const completeSaleMutation = useCompleteSaleMutation()
   const createPaymentMutation = useCreatePaymentMutation()
   const createPayOsLinkMutation = useCreatePayOsLinkMutation()
+  const syncPayOsMutation = useSyncPayOsPaymentMutation()
   const paymentQuery = usePaymentDetailQuery(activePaymentId)
   const resumedPayment = returnedPaymentId && returnedPaymentId === activePaymentId
   const activeSaleId = resumedPayment ? paymentQuery.data?.saleInvoiceId ?? null : selectedSaleId
@@ -184,15 +186,9 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
 
   const effectiveTierName: MembershipTierName =
     invoice?.appliedTierName ?? normalizeTierName(pendingCustomer?.tierName)
-  const effectiveDiscountPct =
-    invoice?.appliedDiscountPct ??
-    (pendingCustomer
-      ? pendingCustomer.tierName === 'GOLD'
-        ? 10
-        : pendingCustomer.tierName === 'SILVER'
-          ? 5
-          : 0
-      : 0)
+  const effectiveDiscountPct = invoice?.appliedDiscountPct ?? (pendingCustomer
+    ? membershipPolicy?.tiers.find(tier => tier.name === pendingCustomer.tierName)?.saleDiscountPct
+    : 0)
   const effectiveCustomerName = invoice
     ? invoice.customer?.fullName ?? 'Khách vãng lai'
     : pendingCustomer?.fullName ?? 'Khách vãng lai'
@@ -203,7 +199,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
 
   const statusMessage = isWalkIn
     ? 'Khách vãng lai · Không bắt buộc tạo hồ sơ'
-    : `Hạng ${TIER_LABELS[effectiveTierName]} · Giảm ${effectiveDiscountPct}% trên giá bán`
+    : `Hạng ${TIER_LABELS[effectiveTierName]} · ${effectiveDiscountPct === undefined ? 'Đang tải ưu đãi' : `Giảm ${effectiveDiscountPct}% trên giá bán`}`
 
   const paymentStatus: PaymentStatus = useMemo(() => {
     if (invoice?.status === 'PAID') return 'success'
@@ -380,6 +376,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
       setStaleLinkNotice(null)
       setQuotePreview(null)
       notify.success(`Đã hoàn tất hóa đơn ${completed.invoiceNo ?? ''}.`)
+      printSaleInvoice(completed)
     } catch (error) {
       const message = toErrorMessage(error, 'Hoàn tất thanh toán thất bại.')
       setPanelError(message)
@@ -420,6 +417,23 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
     }
   }
 
+  const handleSyncPayOs = async () => {
+    if (!activePaymentId) return
+    setPanelError(null)
+    try {
+      const updated = await syncPayOsMutation.mutateAsync(activePaymentId)
+      if (updated.status === 'SUCCEEDED') {
+        notify.success('PayOS đã xác nhận thanh toán thành công.')
+      } else {
+        notify.error('PayOS chưa ghi nhận thanh toán cho mã đơn này.')
+      }
+    } catch (error) {
+      const message = toErrorMessage(error, 'Không thể kiểm tra trạng thái PayOS.')
+      setPanelError(message)
+      notify.error(message)
+    }
+  }
+
   const paymentDisabledReason = useMemo(() => {
     if (invoice?.status === 'CANCELLED') return 'Hóa đơn đã hủy. Hãy tạo giao dịch mới.'
     if (!invoice || activeLines.length === 0) return 'Quét ít nhất 1 bản sách hợp lệ để thanh toán.'
@@ -442,7 +456,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
               ? invoice.invoiceNo
                 ? `Mã hóa đơn: ${invoice.invoiceNo} · ${invoice.status}`
                 : `Hóa đơn nháp · ${invoice.status}`
-              : 'Quét CopyBarcode để tự tạo hóa đơn nháp'
+              : undefined
           }
           headerClassName="flex-wrap"
           action={
@@ -490,9 +504,6 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
                   Giao dịch mới
                 </Button>
               )}
-              <Button type="button" size="xs" variant="outline" onClick={onOpenQuickPicker}>
-                Chọn nhanh theo bộ truyện
-              </Button>
             </div>
           }
           bodyClassName="space-y-4"
@@ -523,14 +534,25 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
                 <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />
                 Hóa đơn {invoice.invoiceNo} đã thanh toán thành công · Bản sách đã chuyển SOLD.
               </span>
-              {invoice.customer && (
-                <Link
-                  to={`/customers/${invoice.customer.id}`}
-                  className="font-semibold text-emerald-900 underline"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => printSaleInvoice(invoice)}
+                  icon={<Printer aria-hidden="true" className="size-3.5" />}
                 >
-                  Xem hồ sơ khách ({formatVnd(invoice.customer.eligibleSpend)})
-                </Link>
-              )}
+                  In hóa đơn
+                </Button>
+                {invoice.customer && (
+                  <Link
+                    to={`/customers/${invoice.customer.id}`}
+                    className="font-semibold text-emerald-900 underline"
+                  >
+                    Xem hồ sơ khách ({formatVnd(invoice.customer.eligibleSpend)})
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 
@@ -630,7 +652,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
                     <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
                       {saleQuery.isFetching
                         ? 'Đang tải thông tin hóa đơn…'
-                        : 'Chưa có bản sách. Quét CopyBarcode để bắt đầu.'}
+                        : 'Chưa có bản sách.'}
                     </td>
                   </tr>
                 )}
@@ -642,15 +664,9 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             <span className="text-slate-500">{activeLines.length} bản sách · Tổng tiền hàng</span>
             <strong className="text-lg text-slate-900">{formatVnd(subtotal)}</strong>
           </div>
-          {quickPickerPreview && (
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
-              Đã chọn nhanh {quickPickerPreview.selectedVolumes.length} tập · Giá dự kiến{' '}
-              {formatVnd(quickPickerPreview.selectedVolumes.length * quickPickerPreview.agreedPricePerVolume)}.
-            </div>
-          )}
         </Card>
 
-        <Card title="Xem trước hóa đơn" subtitle="">
+        <Card title="Xem trước hóa đơn">
           <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
             <div className="flex items-center justify-between font-bold text-slate-800">
               <span>NHÀ SÁCH MÂY</span>
@@ -665,7 +681,7 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
               <span>{formatVnd(subtotal)}</span>
             </div>
             <div className="flex justify-between">
-              <span>Giảm thành viên ({effectiveDiscountPct}%)</span>
+              <span>Giảm thành viên ({effectiveDiscountPct === undefined ? '—' : `${effectiveDiscountPct}%`})</span>
               <span>-{formatVnd(discount)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold text-slate-900">
@@ -791,6 +807,8 @@ export function PosSalePanel({ quickPickerPreview, onOpenQuickPicker, resetSigna
             onMethodChange={(method) => setPaymentMethod(method)}
             onComplete={() => void handleCompleteCashSale()}
             onCreatePayOsLink={(forceRegenerate) => void handleCreatePayOsLink(forceRegenerate)}
+            onSyncPayOsPayment={() => void handleSyncPayOs()}
+            isSyncingPayOs={syncPayOsMutation.isPending}
             returnState={returnedPaymentId === activePaymentId ? returnState : null}
             actionLabel="Thanh toán & In hóa đơn"
           />

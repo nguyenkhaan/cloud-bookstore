@@ -8,13 +8,11 @@ import { CreateAdjustmentModal } from '@/features/approvals/components/CreateAdj
 import type { DiscrepancyRow } from '@/features/approvals/components/CreateAdjustmentModal'
 import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { BookCopyLifecycleDrawer } from '../components/BookCopyLifecycleDrawer'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { AdjustmentRequestsModal } from '../components/inventory-check/AdjustmentRequestsModal'
 import { InventoryCatalogControls } from '../components/inventory-check/InventoryCatalogControls'
 import { InventoryCatalogTable } from '../components/inventory-check/InventoryCatalogTable'
-import { InventoryStatsSummary } from '../components/inventory-check/InventoryStatsSummary'
 import { useInventoryCheckCatalog } from '../components/inventory-check/useInventoryCheckCatalog'
 import {
   buildDiscrepancyRowsFromCopies,
@@ -26,19 +24,14 @@ export default function InventoryCheckPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('inventoryCheck')
-  const canCreateRequest = screenAccess.canUpdate && can('InventoryAdjustmentRequests.CreateRequest')
-  const canDecideRequest = screenAccess.canUpdate && can('InventoryAdjustmentRequests.UpdateRequestStatus')
+  const canCreateRequest = can('InventoryAdjustmentRequests.CreateRequest')
+  const canDecideRequest = can('InventoryAdjustmentRequests.UpdateRequestStatus')
 
   const currentUserId = session?.user?.id
   const currentUserName = session?.user?.name ?? 'Thủ kho'
 
   const catalog = useInventoryCheckCatalog()
-  const {
-    data: stats,
-    isError: isStatsError,
-    refetch: refetchStats,
-  } = useApprovalsStatsQuery()
+  const { data: stats } = useApprovalsStatsQuery()
 
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -69,19 +62,13 @@ export default function InventoryCheckPage() {
       action={
         canCreateRequest ? (
           <Button onClick={() => openModal()} type="button" variant="primary">
-            + Lập đề nghị điều chỉnh kho
+            Lập đề nghị điều chỉnh
           </Button>
         ) : undefined
       }
-      title="Kiểm kê kho định kỳ & Đối soát sai lệch"
+      title="Kiểm kê"
     >
       <div className="space-y-6">
-        <InventoryStatsSummary
-          isError={isStatsError}
-          onRetry={() => void refetchStats()}
-          stats={stats}
-        />
-
         <section
           aria-label="Danh mục kiểm kê toàn bộ kho sách"
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5"
@@ -94,11 +81,13 @@ export default function InventoryCheckPage() {
             categoryOptions={catalog.categoryOptions}
             currentUserName={currentUserName}
             hasActiveFilters={catalog.hasActiveFilters}
+            isFetchingSeries={catalog.isFetchingSeries}
             onChangeAvailabilityFilter={catalog.setAvailabilityFilter}
             onChangeCategoryFilter={catalog.setCategoryFilter}
             onChangeScanInput={catalog.setScanInput}
             onChangeSearchTerm={catalog.setSearchTerm}
             onChangeSeriesFilter={catalog.setSeriesFilter}
+            onChangeSeriesSearch={catalog.setSeriesSearch}
             onChangeShowSelectedOnly={catalog.setShowSelectedOnly}
             onChangeStatusFilter={catalog.setStatusFilter}
             onClearSelection={catalog.clearSelection}
@@ -107,6 +96,7 @@ export default function InventoryCheckPage() {
             onOpenRequestsModal={() => setIsRequestsModalOpen(true)}
             onResetFilters={catalog.handleResetFilters}
             onScanSubmit={(e) => void catalog.handleScanSubmit(e)}
+            pendingRequestsCount={stats?.pendingApproval ?? 0}
             scanError={catalog.scanError}
             scanInput={catalog.scanInput}
             scanning={catalog.scanning}
@@ -116,7 +106,6 @@ export default function InventoryCheckPage() {
             seriesOptions={catalog.seriesOptions}
             showSelectedOnly={catalog.showSelectedOnly}
             statusFilter={catalog.statusFilter}
-            totalRequestsCount={stats?.total ?? 0}
           />
 
           <InventoryCatalogTable

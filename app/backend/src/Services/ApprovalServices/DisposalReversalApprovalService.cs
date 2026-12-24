@@ -3,6 +3,7 @@ using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
 using backend.src.Exceptions;
+using backend.src.Helpers;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,11 @@ namespace backend.src.Services.ApprovalServices;
 
 public class DisposalReversalApprovalService(
     AppDbContext dbContext,
-    AuditLogService auditLogService)
+    AuditLogService auditLogService,
+    StockOutService? stockOutService = null,
+    SaleService? saleService = null,
+    CustomerBuybackService? customerBuybackService = null,
+    PaymentService? paymentService = null)
 {
     public const string AuditEntityType = "DISPOSAL_REVERSAL_APPROVAL";
 
@@ -22,94 +27,58 @@ public class DisposalReversalApprovalService(
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
-        var rawLogs = await dbContext.AuditLogs
-            .AsNoTracking()
-            .Where(a => a.EntityType == AuditEntityType)
-            .OrderByDescending(a => a.OccurredAt)
-            .ToListAsync(cancellationToken);
-
-        var grouped = rawLogs.GroupBy(l => l.EntityId != Guid.Empty ? l.EntityId : l.Id).ToList();
-
-        var actorIds = rawLogs.Where(a => a.ActorId.HasValue).Select(a => a.ActorId!.Value).Distinct().ToList();
-        var actors = await dbContext.Employees
-            .AsNoTracking()
-            .Where(e => actorIds.Contains(e.Id))
-            .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
-
-        var allItems = grouped.Select(group =>
-        {
-            var logs = group.OrderByDescending(l => l.OccurredAt).ToList();
-            var latest = logs[0];
-            var original = logs.Last();
-
-            var status = ApprovalStatus.PENDING_APPROVAL;
-            if (latest.Action.EndsWith("_APPROVED")) status = ApprovalStatus.APPROVED;
-            else if (latest.Action.EndsWith("_REJECTED")) status = ApprovalStatus.REJECTED;
-
-            string requestType = "HỦY_HÓA_ĐƠN_BÁN";
-            string refCode = "INV-000000";
-            string title = "Giao dịch bán lẻ";
-            long amount = 0;
-
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(original.AfterData))
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(original.AfterData);
-                    var root = doc.RootElement;
-                    if (root.TryGetProperty("RequestType", out var prop)) requestType = prop.GetString() ?? requestType;
-                    if (root.TryGetProperty("ReferenceCode", out prop)) refCode = prop.GetString() ?? refCode;
-                    if (root.TryGetProperty("TitleName", out prop)) title = prop.GetString() ?? title;
-                    if (root.TryGetProperty("Amount", out prop)) amount = prop.GetInt64();
-                }
-            }
-            catch
-            {
-                // Fallback
-            }
-
-            actors.TryGetValue(original.ActorId ?? Guid.Empty, out var creatorName);
-            actors.TryGetValue(latest.ActorId ?? Guid.Empty, out var resolverName);
-
-            var targetId = original.EntityId != Guid.Empty ? original.EntityId : original.Id;
-
-            return new DisposalReversalApprovalItemResponse(
-                targetId,
-                requestType,
-                refCode,
-                title,
-                amount,
-                original.Reason ?? string.Empty,
-                status,
-                original.ActorId ?? Guid.Empty,
-                creatorName ?? "Nhân viên",
-                original.OccurredAt,
-                status != ApprovalStatus.PENDING_APPROVAL ? latest.ActorId : null,
-                status != ApprovalStatus.PENDING_APPROVAL ? resolverName : null,
-                status != ApprovalStatus.PENDING_APPROVAL ? latest.OccurredAt : null,
-                status == ApprovalStatus.REJECTED ? latest.Reason : null
-            );
-        }).AsEnumerable();
+        var baseQuery = dbContext.ApprovalRequests.AsNoTracking();
 
         if (query.Status.HasValue)
         {
-            allItems = allItems.Where(i => i.Status == query.Status.Value);
+            baseQuery = baseQuery.Where(r => r.Status == query.Status.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim().ToLower();
-            allItems = allItems.Where(i =>
-                i.ReferenceCode.ToLower().Contains(term) ||
-                i.TitleName.ToLower().Contains(term) ||
-                i.Reason.ToLower().Contains(term));
+            baseQuery = baseQuery.Where(r =>
+                r.ReferenceCode.ToLower().Contains(term) ||
+                r.TitleName.ToLower().Contains(term) ||
+                r.Reason.ToLower().Contains(term));
         }
 
-        var totalCount = allItems.Count();
-        var items = allItems
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
+        var rows = await baseQuery
+            .OrderByDescending(r => r.RequestedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToList();
+            .ToListAsync(cancellationToken);
+
+        var actorIds = new HashSet<Guid>();
+        foreach (var row in rows)
+        {
+            actorIds.Add(row.RequestedBy);
+            if (row.DecidedBy.HasValue) actorIds.Add(row.DecidedBy.Value);
+        }
+
+        var actors = actorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await dbContext.Employees.AsNoTracking()
+                .Where(e => actorIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
+
+        var items = rows.Select(r => new DisposalReversalApprovalItemResponse(
+            r.Id,
+            r.RequestType,
+            r.ReferenceCode,
+            r.TitleName,
+            r.Amount,
+            r.Reason,
+            r.Status,
+            r.RequestedBy,
+            actors.GetValueOrDefault(r.RequestedBy, "Nhân viên"),
+            r.RequestedAt,
+            r.DecidedBy,
+            r.DecidedBy.HasValue ? actors.GetValueOrDefault(r.DecidedBy.Value) : null,
+            r.DecidedAt,
+            r.Status == ApprovalStatus.REJECTED ? r.DecisionReason : null
+        )).ToList();
 
         return new PagedResult<DisposalReversalApprovalItemResponse>(items, totalCount, page, pageSize);
     }
@@ -118,84 +87,53 @@ public class DisposalReversalApprovalService(
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        var logs = await dbContext.AuditLogs
-            .AsNoTracking()
-            .Where(a => (a.Id == id || a.EntityId == id) && a.EntityType == AuditEntityType)
+        var req = await dbContext.ApprovalRequests.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == id || r.SourceEntityId == id, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy yêu cầu: {id}");
+
+        var logs = await dbContext.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == AuditEntityType && (a.EntityId == req.Id || a.EntityId == req.SourceEntityId))
             .OrderByDescending(a => a.OccurredAt)
             .ToListAsync(cancellationToken);
 
-        if (logs.Count == 0)
-            throw new NotFoundException($"Không tìm thấy yêu cầu: {id}");
-
-        var latest = logs[0];
-        var original = logs.Last();
-
-        var status = ApprovalStatus.PENDING_APPROVAL;
-        if (latest.Action.EndsWith("_APPROVED")) status = ApprovalStatus.APPROVED;
-        else if (latest.Action.EndsWith("_REJECTED")) status = ApprovalStatus.REJECTED;
-
-        string requestType = "HỦY_HÓA_ĐƠN_BÁN";
-        string refCode = "INV-000000";
-        string title = "Giao dịch bán lẻ";
-        long amount = 0;
-        string? details = null;
-
-        try
+        var actorIds = new HashSet<Guid> { req.RequestedBy };
+        if (req.DecidedBy.HasValue) actorIds.Add(req.DecidedBy.Value);
+        foreach (var log in logs)
         {
-            if (!string.IsNullOrWhiteSpace(original.AfterData))
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(original.AfterData);
-                var root = doc.RootElement;
-                if (root.TryGetProperty("RequestType", out var prop)) requestType = prop.GetString() ?? requestType;
-                if (root.TryGetProperty("ReferenceCode", out prop)) refCode = prop.GetString() ?? refCode;
-                if (root.TryGetProperty("TitleName", out prop)) title = prop.GetString() ?? title;
-                if (root.TryGetProperty("Amount", out prop)) amount = prop.GetInt64();
-                if (root.TryGetProperty("Details", out prop)) details = prop.GetString();
-            }
-        }
-        catch
-        {
-            // Fallback
+            if (log.ActorId.HasValue) actorIds.Add(log.ActorId.Value);
         }
 
-        var actorIds = logs.Where(a => a.ActorId.HasValue).Select(a => a.ActorId!.Value).Distinct().ToList();
-        var actors = await dbContext.Employees
-            .AsNoTracking()
+        var actors = await dbContext.Employees.AsNoTracking()
             .Where(e => actorIds.Contains(e.Id))
-            .ToDictionaryAsync(e => e.Id, cancellationToken);
-
-        actors.TryGetValue(original.ActorId ?? Guid.Empty, out var creator);
-        actors.TryGetValue(latest.ActorId ?? Guid.Empty, out var resolver);
+            .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken);
 
         var auditItems = logs.Select(l => new ApprovalAuditItem(
             l.Id,
             l.OccurredAt,
             l.ActorId,
-            l.ActorId.HasValue && actors.TryGetValue(l.ActorId.Value, out var emp) ? emp.FullName : null,
+            l.ActorId.HasValue ? actors.GetValueOrDefault(l.ActorId.Value) : null,
             l.Action,
             l.BeforeData,
             l.AfterData,
             l.Reason
         )).ToList();
 
-        var targetId = original.EntityId != Guid.Empty ? original.EntityId : original.Id;
-
         return new DisposalReversalApprovalDetailResponse(
-            targetId,
-            requestType,
-            refCode,
-            title,
-            amount,
-            original.Reason ?? string.Empty,
-            status,
-            original.ActorId ?? Guid.Empty,
-            creator?.FullName ?? "Nhân viên",
-            original.OccurredAt,
-            status != ApprovalStatus.PENDING_APPROVAL ? latest.ActorId : null,
-            status != ApprovalStatus.PENDING_APPROVAL ? resolver?.FullName : null,
-            status != ApprovalStatus.PENDING_APPROVAL ? latest.OccurredAt : null,
-            status == ApprovalStatus.REJECTED ? latest.Reason : null,
-            details,
+            req.Id,
+            req.RequestType,
+            req.ReferenceCode,
+            req.TitleName,
+            req.Amount,
+            req.Reason,
+            req.Status,
+            req.RequestedBy,
+            actors.GetValueOrDefault(req.RequestedBy, "Nhân viên"),
+            req.RequestedAt,
+            req.DecidedBy,
+            req.DecidedBy.HasValue ? actors.GetValueOrDefault(req.DecidedBy.Value) : null,
+            req.DecidedAt,
+            req.Status == ApprovalStatus.REJECTED ? req.DecisionReason : null,
+            req.Details,
             auditItems
         );
     }
@@ -215,8 +153,8 @@ public class DisposalReversalApprovalService(
         var actorId = auditContext.ActorId
             ?? throw new ForbiddenException("Không xác định được danh tính người phê duyệt.");
 
-        var original = await dbContext.AuditLogs
-            .FirstOrDefaultAsync(a => (a.Id == id || a.EntityId == id) && a.EntityType == AuditEntityType, cancellationToken)
+        var req = await dbContext.ApprovalRequests
+            .FirstOrDefaultAsync(r => r.Id == id || r.SourceEntityId == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy yêu cầu: {id}");
 
         if (dto.Status != ApprovalStatus.APPROVED && dto.Status != ApprovalStatus.REJECTED)
@@ -229,20 +167,79 @@ public class DisposalReversalApprovalService(
             throw new BadRequestException("Bắt buộc phải nhập lý do khi từ chối yêu cầu.");
         }
 
-        var targetId = original.EntityId != Guid.Empty ? original.EntityId : original.Id;
-        var action = dto.Status == ApprovalStatus.APPROVED ? "REVERSAL_APPROVED" : "REVERSAL_REJECTED";
+        if (req.SourceEntityType == StockOutHelper.SourceEntityType)
+        {
+            var svc = stockOutService ?? new StockOutService(dbContext, auditLogService);
+            if (dto.Status == ApprovalStatus.APPROVED)
+            {
+                await svc.ApproveStockOutAsync(req.SourceEntityId, isAdmin, dto.Reason, auditContext, cancellationToken);
+            }
+            else
+            {
+                await svc.RejectStockOutAsync(req.SourceEntityId, isAdmin, dto.Reason, auditContext, cancellationToken);
+            }
 
+            return await GetByIdAsync(req.Id, cancellationToken);
+        }
+
+        if (req.Status != ApprovalStatus.PENDING_APPROVAL)
+        {
+            throw new ConflictException($"Yêu cầu '{req.ReferenceCode}' đã được xử lý trước đó ({req.Status}).");
+        }
+
+        if (dto.Status == ApprovalStatus.APPROVED)
+        {
+            if (req.SourceEntityType == SaleService.SaleReversalSourceEntityType && saleService is not null)
+            {
+                var refundMethod = ParseRefundMethod(req.Details);
+                await saleService.ExecuteReversalAsync(
+                    req.SourceEntityId,
+                    refundMethod,
+                    actorId,
+                    dto.Reason ?? req.Reason,
+                    auditContext,
+                    cancellationToken);
+            }
+            else if (req.SourceEntityType == CustomerBuybackService.BuybackReversalSourceEntityType && customerBuybackService is not null)
+            {
+                await customerBuybackService.ExecuteReversalAsync(
+                    req.SourceEntityId,
+                    actorId,
+                    dto.Reason ?? req.Reason,
+                    auditContext,
+                    cancellationToken);
+            }
+            else if (req.SourceEntityType == PaymentService.PaymentReversalSourceEntityType && paymentService is not null)
+            {
+                await paymentService.ExecuteReversalAsync(
+                    req.SourceEntityId,
+                    actorId,
+                    dto.Reason ?? req.Reason,
+                    cancellationToken);
+            }
+        }
+
+        var previousStatus = req.Status;
+        var now = DateTime.UtcNow;
+        req.Status = dto.Status;
+        req.DecidedBy = actorId;
+        req.DecidedAt = now;
+        req.DecisionReason = dto.Reason?.Trim();
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var action = dto.Status == ApprovalStatus.APPROVED ? "REVERSAL_APPROVED" : "REVERSAL_REJECTED";
         await auditLogService.CreateAuditLogEntryAsync(new CreateAuditLogEntry(
             action,
             AuditEntityType,
-            targetId,
-            original.AfterData,
-            System.Text.Json.JsonSerializer.Serialize(new { Status = dto.Status, ApprovedBy = actorId, Reason = dto.Reason }),
+            req.Id,
+            new { Status = previousStatus.ToString() },
+            new { Status = dto.Status.ToString(), ApprovedBy = actorId, Reason = req.DecisionReason },
             dto.Reason ?? (dto.Status == ApprovalStatus.APPROVED ? "Chấp thuận phê duyệt" : "Từ chối yêu cầu"),
             auditContext
         ), cancellationToken);
 
-        return await GetByIdAsync(targetId, cancellationToken);
+        return await GetByIdAsync(req.Id, cancellationToken);
     }
 
     public async Task<DisposalReversalApprovalDetailResponse> CreateAsync(
@@ -254,25 +251,49 @@ public class DisposalReversalApprovalService(
             ?? throw new ForbiddenException("Không xác định được danh tính người lập yêu cầu.");
 
         var entryId = Guid.NewGuid();
-        var snapshot = System.Text.Json.JsonSerializer.Serialize(new
+        var now = DateTime.UtcNow;
+        var titleName = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN" ? "Hóa đơn bán lẻ" : "Xuất hủy sách tổn thất";
+
+        var req = new ApprovalRequestModel
         {
-            dto.RequestType,
-            dto.ReferenceCode,
-            TitleName = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN" ? "Hóa đơn bán lẻ" : "Xuất hủy sách tổn thất",
-            dto.Amount,
-            dto.Details
-        });
+            Id = entryId,
+            RequestType = dto.RequestType,
+            SourceEntityType = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN" ? "SaleInvoice" : "DisposalReversal",
+            SourceEntityId = entryId,
+            ReferenceCode = dto.ReferenceCode,
+            TitleName = titleName,
+            Amount = dto.Amount,
+            Reason = dto.Reason,
+            Details = dto.Details,
+            Status = ApprovalStatus.PENDING_APPROVAL,
+            RequestedBy = actorId,
+            RequestedAt = now
+        };
+
+        dbContext.ApprovalRequests.Add(req);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         await auditLogService.CreateAuditLogEntryAsync(new CreateAuditLogEntry(
             "REVERSAL_CREATED",
             AuditEntityType,
             entryId,
             null,
-            snapshot,
+            new { req.RequestType, req.ReferenceCode, req.TitleName, req.Amount, req.Details },
             dto.Reason,
             auditContext
         ), cancellationToken);
 
         return await GetByIdAsync(entryId, cancellationToken);
+    }
+
+    private static PaymentMethod ParseRefundMethod(string? details)
+    {
+        if (!string.IsNullOrWhiteSpace(details) &&
+            details.Contains("BANK_TRANSFER", StringComparison.OrdinalIgnoreCase))
+        {
+            return PaymentMethod.BANK_TRANSFER;
+        }
+
+        return PaymentMethod.CASH;
     }
 }

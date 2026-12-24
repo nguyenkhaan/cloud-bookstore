@@ -14,14 +14,17 @@ import type {
   BookEdition,
   BookSeries,
   BookTitle,
+  IsbnLookupResponse,
   CreateCategoryRequest,
   CreateCopyRequest,
   CreateEditionRequest,
   CreateSeriesRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
+  EditionListFilters,
   PagedCatalogResult,
   SaveTitleRequest,
+  SeriesListFilters,
   StockReceiptDetail,
   StockReceiptListFilters,
   StockReceiptSummary,
@@ -191,6 +194,23 @@ export async function listSeries(search = ''): Promise<BookSeries[]> {
   return listFrom(response).map(seriesForView)
 }
 
+export async function listSeriesPage(filters: SeriesListFilters = {}): Promise<PagedCatalogResult<BookSeries>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<SeriesResponse>>(endpoints.series, {
+      params: params({
+        Name: filters.search,
+        IsActive: filters.isActive,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(seriesForView) }
+}
+
 export async function listCategories(search = ''): Promise<BookCategory[]> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<BookCategory>>(endpoints.categories, {
@@ -354,10 +374,32 @@ export async function listTitles(filters: TitleListFilters = {}): Promise<BookTi
         CategoryId: filters.categoryId,
         Author: filters.author,
         IsActive: filters.isActive,
+        Page: filters.page,
+        PageSize: filters.pageSize,
       }),
     }),
   )
   return listFrom(response).map(titleForView)
+}
+
+export async function listTitlesPage(filters: TitleListFilters = {}): Promise<PagedCatalogResult<BookTitle>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<TitleResponse>>(endpoints.titles, {
+      params: params({
+        Name: filters.search,
+        SeriesId: filters.seriesId,
+        CategoryId: filters.categoryId,
+        Author: filters.author,
+        IsActive: filters.isActive,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(titleForView) }
 }
 
 export async function getTitle(titleId: string): Promise<BookTitle> {
@@ -420,6 +462,27 @@ export async function listEditions(titleId: string): Promise<BookEdition[]> {
   return listFrom(response).map(editionForView)
 }
 
+export async function listEditionsPage(filters: EditionListFilters = {}): Promise<PagedCatalogResult<BookEdition>> {
+  const page = filters.page ?? 1
+  const pageSize = filters.pageSize ?? 20
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<EditionResponse>>(endpoints.editions, {
+      params: params({
+        Search: filters.search,
+        Isbn: filters.isbn,
+        TitleId: filters.titleId,
+        Publisher: filters.publisher,
+        PublishYear: filters.publishYear,
+        IsActive: filters.isActive,
+        Page: page,
+        PageSize: pageSize,
+      }),
+    }),
+  )
+  const paged = normalizePagedResult(response, page, pageSize)
+  return { ...paged, items: paged.items.map(editionForView) }
+}
+
 export async function listAllEditions(): Promise<BookEdition[]> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<EditionResponse>>(endpoints.editions, {
@@ -427,6 +490,23 @@ export async function listAllEditions(): Promise<BookEdition[]> {
     }),
   )
   return listFrom(response).map(editionForView)
+}
+
+export async function listEditionsByIsbn(isbn: string): Promise<BookEdition[]> {
+  const response = await requestData(() =>
+    privateClient.get<CatalogListResponse<EditionResponse>>(endpoints.editions, {
+      params: params({ Isbn: isbn, IsActive: true, PageSize: 50 }),
+    }),
+  )
+  return listFrom(response).map(editionForView)
+}
+
+export async function lookupEditionByIsbn(isbn: string): Promise<IsbnLookupResponse> {
+  return requestData(() =>
+    privateClient.get<IsbnLookupResponse>(
+      `${endpoints.editions}/isbn-lookup/${encodeURIComponent(isbn)}`,
+    ),
+  )
 }
 
 export async function getEditionStockAlerts(filters: EditionStockAlertFilters = {}): Promise<EditionStockAlertDashboard> {
@@ -455,7 +535,7 @@ export async function updateEditionThresholds(
   )
 }
 
-export async function listStockReceipts(filters: StockReceiptListFilters = {}): Promise<StockReceiptSummary[]> {
+export async function listStockReceipts(filters: StockReceiptListFilters = {}): Promise<PagedCatalogResult<StockReceiptSummary>> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<StockReceiptSummary>>(endpoints.stockReceipts, {
       params: params({
@@ -468,7 +548,7 @@ export async function listStockReceipts(filters: StockReceiptListFilters = {}): 
       }),
     }),
   )
-  return listFrom(response)
+  return normalizePagedResult(response, filters.page ?? 1, filters.pageSize ?? 20)
 }
 
 export async function getStockReceipt(receiptId: string): Promise<StockReceiptDetail> {
@@ -507,7 +587,7 @@ export async function cancelStockReceipt(receiptId: string): Promise<StockReceip
   )
 }
 
-export async function listStockOuts(filters: StockOutListFilters = {}): Promise<StockOutDetail[]> {
+export async function listStockOuts(filters: StockOutListFilters = {}): Promise<PagedCatalogResult<StockOutDetail>> {
   const response = await requestData(() =>
     privateClient.get<CatalogListResponse<StockOutDetail>>(endpoints.stockOut, {
       params: params({
@@ -518,7 +598,7 @@ export async function listStockOuts(filters: StockOutListFilters = {}): Promise<
       }),
     }),
   )
-  return listFrom(response)
+  return normalizePagedResult(response, filters.page ?? 1, filters.pageSize ?? 20)
 }
 
 export async function getStockOut(stockOutId: string): Promise<StockOutDetail> {
@@ -536,6 +616,30 @@ export async function createStockOut(request: CreateStockOutRequest): Promise<St
 export async function confirmStockOut(stockOutId: string): Promise<StockOutDetail> {
   return requestData(() =>
     privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/confirm`),
+  )
+}
+
+export async function approveStockOut(stockOutId: string, reason?: string | null): Promise<StockOutDetail> {
+  return requestData(() =>
+    privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/approve`, {
+      reason: reason?.trim() || null,
+    }),
+  )
+}
+
+export async function rejectStockOut(stockOutId: string, reason: string): Promise<StockOutDetail> {
+  return requestData(() =>
+    privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/reject`, {
+      reason: reason.trim(),
+    }),
+  )
+}
+
+export async function cancelStockOut(stockOutId: string, reason?: string | null): Promise<StockOutDetail> {
+  return requestData(() =>
+    privateClient.post<StockOutDetail>(`${endpoints.stockOut}/${encodeURIComponent(stockOutId)}/cancel`, {
+      reason: reason?.trim() || null,
+    }),
   )
 }
 

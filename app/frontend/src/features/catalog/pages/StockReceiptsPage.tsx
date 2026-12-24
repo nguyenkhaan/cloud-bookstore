@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { Button, ConfirmationDialog } from '@/components/common'
+import { Button, ConfirmationDialog, Pagination } from '@/components/common'
 import {
   BarcodeLabelsPrintModal,
   type PrintableBarcodeLabelItem,
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
+import { usePermissions } from '@/hooks/usePermissions'
+import { IsbnEditionRegisterModal } from '../components/IsbnEditionRegisterModal'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { BatchSeriesImportModal } from '../components/stock-receipts/BatchSeriesImportModal'
 import { QuickSupplierModal } from '../components/stock-receipts/QuickSupplierModal'
@@ -15,14 +16,23 @@ import { StockReceiptCatalogCard } from '../components/stock-receipts/StockRecei
 import { StockReceiptPricingCard } from '../components/stock-receipts/StockReceiptPricingCard'
 import { StockReceiptSummarySidebar } from '../components/stock-receipts/StockReceiptSummarySidebar'
 import { StockReceiptSupplierCard } from '../components/stock-receipts/StockReceiptSupplierCard'
-import { useStockReceiptWorkflow } from '../components/stock-receipts/useStockReceiptWorkflow'
+import {
+  RECENT_RECEIPTS_PAGE_SIZE,
+  useStockReceiptWorkflow,
+} from '../components/stock-receipts/useStockReceiptWorkflow'
 
 export default function StockReceiptsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const supplierFilterId = searchParams.get('supplierId')?.trim() || ''
   const restockEditionId = searchParams.get('editionId')?.trim() || ''
   const restockQuantity = Math.max(1, Number.parseInt(searchParams.get('quantity') ?? '1', 10) || 1)
-  const { canUpdate } = useScreenAccess('stockReceipts')
+
+  const { can } = usePermissions()
+  const canCreateTitle = can('BookTitles.CreateTitle')
+  const canSaveDraft = can('StockReceipts.CreateStockReceipt') || can('StockReceipts.UpdateStockReceipt')
+  const canCompleteReceipt = can('StockReceipts.CompleteStockReceipt')
+  const canCancelReceipt = can('StockReceipts.CancelStockReceipt')
+  const canActivateCopies = can('StockReceipts.ActivateReceiptCopies')
 
   const [isSeriesModalOpen, setIsSeriesModalOpen] = useState(false)
   const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false)
@@ -31,9 +41,18 @@ export default function StockReceiptsPage() {
   )
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+  const [isIsbnModalOpen, setIsIsbnModalOpen] = useState(false)
+  const [isbnModalInitialQuery, setIsbnModalInitialQuery] = useState('')
 
   const workflow = useStockReceiptWorkflow({
-    canUpdate,
+    canActivateCopies,
+    canCancelReceipt,
+    canCompleteReceipt,
+    canSaveDraft,
+    onOpenIsbnModal: (query) => {
+      setIsbnModalInitialQuery(query)
+      setIsIsbnModalOpen(true)
+    },
     restockEditionId,
     restockQuantity,
     searchParams,
@@ -76,19 +95,29 @@ export default function StockReceiptsPage() {
       }
       title="Lập & Quản lý Phiếu nhập kho từ NCC"
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
+        <div className="min-w-0 space-y-6">
+          {workflow.activeSourceType === 'CUSTOMER_BUYBACK' && (
+            <div
+              className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 text-xs text-indigo-950"
+              role="status"
+            >
+              Đang định giá phiếu thu mua từ khách ({workflow.activeReceiptCode}
+              {workflow.activePartnerLabel ? ` — ${workflow.activePartnerLabel}` : ''}).
+            </div>
+          )}
+
           <StockReceiptSupplierCard
             activeSupplierLabel={workflow.activeSupplierLabel}
             canEditDraft={workflow.canEditDraft}
             effectiveSupplierId={workflow.effectiveSupplierId}
             onChangeNote={workflow.setReceiptNote}
             onChangeSupplier={workflow.handleSelectSupplier}
-            onClearSupplierFilter={() => workflow.handleToggleShowAllReceipts(true)}
+            onClearSupplierFilter={() => workflow.handleChangeRecentFilterMode('all_suppliers')}
             onOpenQuickSupplier={() => setIsQuickSupplierOpen(true)}
             onOpenRecentReceipts={() => setIsRecentReceiptsOpen(true)}
             receiptNote={workflow.receiptNote}
-            recentReceiptCount={workflow.recentReceipts.length}
+            recentReceiptCount={workflow.recentReceiptsTotal}
             supplierFilterId={supplierFilterId}
             supplierOptions={workflow.supplierOptions}
           />
@@ -97,12 +126,18 @@ export default function StockReceiptsPage() {
             canEditDraft={workflow.canEditDraft}
             editionOptions={workflow.editionOptions}
             effectiveSelectedEditionId={workflow.effectiveSelectedEditionId}
+            isSearchingEditions={workflow.isSearchingEditions}
             lines={workflow.lines}
             onAddSelectedEdition={workflow.handleAddSelectedEdition}
+            onChangeEditionSearch={workflow.setEditionSearch}
             onChangeQuickSearch={workflow.setQuickSearch}
             onChangeSelectedEdition={workflow.setSelectedEditionId}
+            onOpenIsbnModal={() => {
+              setIsbnModalInitialQuery(workflow.quickSearch.trim())
+              setIsIsbnModalOpen(true)
+            }}
             onOpenSeriesModal={() => setIsSeriesModalOpen(true)}
-            onQuickAddSubmit={workflow.handleQuickAddTitle}
+            onQuickAddSubmit={(e) => void workflow.handleQuickAddTitle(e)}
             onRemoveLine={workflow.handleRemoveLine}
             onUpdateLine={workflow.handleUpdateLine}
             quickSearch={workflow.quickSearch}
@@ -112,15 +147,16 @@ export default function StockReceiptsPage() {
 
           <StockReceiptPricingCard
             activeReceiptCode={workflow.activeReceiptCode}
+            canActivate={canActivateCopies}
             canEditDraft={workflow.canEditDraft}
             canEditPricing={workflow.canEditPricing}
             canPrintBarcodes={workflow.canPrintBarcodes}
-            canUpdate={canUpdate}
             isActivating={workflow.isActivating}
             isBusy={workflow.isBusy}
             isCompleting={workflow.isCompleting}
             lines={workflow.lines}
             onActivateAvailable={() => void workflow.handleActivateAvailable()}
+            onApplyPricingSuggestion={workflow.handleApplyPricingSuggestion}
             onConfirmGenerateBarcodes={() => void workflow.handleConfirmGenerateBarcodes()}
             onOpenPrintModal={() => setIsPrintModalOpen(true)}
             onUpdateLine={workflow.handleUpdateLine}
@@ -145,26 +181,69 @@ export default function StockReceiptsPage() {
         />
       )}
 
+      {isIsbnModalOpen && (
+        <IsbnEditionRegisterModal
+          canCreateTitle={canCreateTitle}
+          initialIsbn={isbnModalInitialQuery}
+          onClose={() => {
+            setIsIsbnModalOpen(false)
+            setIsbnModalInitialQuery('')
+          }}
+          onEditionRegistered={(createdEdition, resolvedTitle) => {
+            workflow.addEditionRecordToLines(createdEdition, resolvedTitle, 1)
+            workflow.setQuickSearch('')
+          }}
+          onSelectLocalEdition={(selectedEdition) => {
+            workflow.addEditionRecordToLines(
+              selectedEdition,
+              workflow.titlesById.get(selectedEdition.titleId),
+              1,
+            )
+            workflow.setQuickSearch('')
+          }}
+          titles={workflow.titles}
+        />
+      )}
+
       {isRecentReceiptsOpen && (
         <RecentStockReceiptsModal
           activeReceiptId={workflow.activeReceiptId}
           activeSupplierLabel={workflow.activeSupplierLabel}
-          isFilteringBySupplier={workflow.isFilteringBySupplier}
+          filterMode={workflow.recentFilterMode}
           isLoading={workflow.isLoadingReceipts}
+          onChangeFilterMode={workflow.handleChangeRecentFilterMode}
           onClose={() => setIsRecentReceiptsOpen(false)}
           onSelectReceipt={async (receiptId) => {
             const loaded = await workflow.handleLoadReceipt(receiptId)
             if (loaded) setIsRecentReceiptsOpen(false)
           }}
-          onToggleShowAll={workflow.handleToggleShowAllReceipts}
+          pagination={workflow.hasReceiptsData && (
+            <Pagination
+              entityLabel="phiếu nhập"
+              isFetching={workflow.isFetchingReceipts}
+              onPageChange={workflow.setRecentReceiptsPage}
+              page={workflow.recentReceiptsPage}
+              pageSize={RECENT_RECEIPTS_PAGE_SIZE}
+              totalCount={workflow.recentReceiptsTotal}
+              totalPages={workflow.recentReceiptsTotalPages}
+            />
+          )}
           receipts={workflow.recentReceipts}
+          totalCount={workflow.recentReceiptsTotal}
         />
       )}
 
       {isSeriesModalOpen && (
         <BatchSeriesImportModal
+          isSearchingSeries={workflow.isSearchingSeries}
+          onChangeSeriesSearch={workflow.setSeriesSearch}
           onClose={() => setIsSeriesModalOpen(false)}
-          onSubmit={workflow.handleBatchSeriesImport}
+          onSubmit={(params) => {
+            void workflow.handleBatchSeriesImport(params).then((added) => {
+              if (added) setIsSeriesModalOpen(false)
+            })
+            return false
+          }}
           seriesOptions={workflow.seriesOptions}
         />
       )}
@@ -203,7 +282,7 @@ export default function StockReceiptsPage() {
               barcode: bc,
               titleName: line.titleName,
               sellingPrice: line.sellingPrice,
-              grade: 'A',
+              grade: line.conditionGrade,
               subtitle: 'Đã sinh mã trong DB',
             })),
           )}

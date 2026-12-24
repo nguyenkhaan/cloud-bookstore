@@ -47,6 +47,20 @@ public sealed class HrShiftsController(HrShiftService service) : ControllerBase
         return NoContent();
     }
 
+    [HttpGet("publish-status")]
+    [ProducesResponseType<RosterPublishStatusDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RosterPublishStatusDto>> GetPublishStatus([FromQuery] DateOnly weekStart, CancellationToken ct)
+        => Ok(await service.GetRosterPublishStatusAsync(weekStart, ct));
+
+    [HttpPost("publish")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = nameof(RoleName.ADMIN))]
+    [ProducesResponseType<RosterPublishStatusDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RosterPublishStatusDto>> PublishRoster([FromBody] PublishRosterRequest request, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var actorId)) return Unauthorized();
+        return Ok(await service.PublishRosterAsync(request.WeekStart, new(actorId, HttpContext.Connection.RemoteIpAddress), ct));
+    }
+
     [HttpPost("{id:guid}/check-in")]
     public Task<ActionResult<ShiftDto>> CheckIn(Guid id, CancellationToken ct) =>
         Punch(id, checkIn: true, ct);

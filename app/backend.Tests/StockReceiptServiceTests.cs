@@ -133,4 +133,147 @@ public class StockReceiptServiceTests
                 new CreateStockReceiptRequest(supplierId, "Phiếu rỗng", []),
                 auditCtx));
     }
+
+    [Fact]
+    public async Task CompleteStockReceipt_RejectsMissingSellingPriceOrRentalRate_WithoutFabricatedDefaults()
+    {
+        await using var dbContext = CreateDbContext();
+        var (service, employeeId, supplierId, editionId) = SeedFixture(dbContext);
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        var draft = await service.CreateStockReceiptAsync(
+            new CreateStockReceiptRequest(
+                supplierId,
+                "Phiếu chưa định giá",
+                [
+                    new CreateStockReceiptLineRequest(
+                        editionId,
+                        Quantity: 2,
+                        UnitCost: 25000,
+                        ConditionGrade: ConditionGrade.A,
+                        Availability: BookChannelAvailability.BOTH)
+                ]),
+            auditCtx);
+
+        // Missing pricing overrides altogether must fail (no 50,000đ / CoverPrice fallback)
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.CompleteStockReceiptAsync(
+                draft.Id,
+                new CompleteStockReceiptRequest(ActivateImmediately: false, Note: null, Lines: []),
+                auditCtx));
+
+        // Missing RentalRate for BOTH availability must fail (no sellingPrice/15 fallback)
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.CompleteStockReceiptAsync(
+                draft.Id,
+                new CompleteStockReceiptRequest(
+                    ActivateImmediately: false,
+                    Note: null,
+                    Lines:
+                    [
+                        new CompleteStockReceiptLinePricingRequest(
+                            LineId: draft.Lines[0].Id,
+                            SellingPrice: 40000,
+                            RentalRate: null,
+                            Availability: BookChannelAvailability.BOTH)
+                    ]),
+                auditCtx));
+
+        // SALE_ONLY with explicit SellingPrice and null RentalRate succeeds
+        var completedSaleOnly = await service.CompleteStockReceiptAsync(
+            draft.Id,
+            new CompleteStockReceiptRequest(
+                ActivateImmediately: true,
+                Note: "Chỉ bán",
+                Lines:
+                [
+                    new CompleteStockReceiptLinePricingRequest(
+                        LineId: draft.Lines[0].Id,
+                        SellingPrice: 40000,
+                        RentalRate: null,
+                        Availability: BookChannelAvailability.SALE_ONLY)
+                ]),
+            auditCtx);
+
+        Assert.Equal(ApprovalStatus.COMPLETED, completedSaleOnly.Status);
+        Assert.Equal(40000L, completedSaleOnly.Lines[0].SellingPrice);
+        Assert.Null(completedSaleOnly.Lines[0].RentalRate);
+        Assert.Equal(BookCopyStatus.AVAILABLE, completedSaleOnly.Lines[0].CopyStatus);
+    }
+
+    [Fact]
+    public async Task ActivateReceiptCopies_EnforcesSellingPriceAndRentalRateBeforeTransitioningToAvailable()
+    {
+        await using var dbContext = CreateDbContext();
+        var (service, employeeId, supplierId, editionId) = SeedFixture(dbContext);
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        // Seed a completed receipt with PENDING_RECEIPT copy lacking rental rate (e.g. from buyback)
+        var receiptId = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        var copyId = Guid.NewGuid();
+        dbContext.StockReceipts.Add(new StockReceiptModel
+        {
+            Id = receiptId,
+            Code = "BUY-000099",
+            SourceType = StockReceiptSourceType.CUSTOMER_BUYBACK,
+            Status = ApprovalStatus.COMPLETED,
+            TotalAmount = 30000,
+            CreatedBy = employeeId,
+            CreatedAt = DateTime.UtcNow,
+            CompletedAt = DateTime.UtcNow
+        });
+        dbContext.StockReceiptLines.Add(new StockReceiptLineModel
+        {
+            Id = lineId,
+            ReceiptId = receiptId,
+            EditionId = editionId,
+            Quantity = 1,
+            UnitCost = 30000,
+            ConditionGrade = ConditionGrade.B,
+            Availability = BookChannelAvailability.BOTH
+        });
+        dbContext.BookCopies.Add(new BookCopyModel
+        {
+            Id = copyId,
+            CopyBarcode = "BC00000999",
+            EditionId = editionId,
+            ReceiptLineId = lineId,
+            Availability = BookChannelAvailability.BOTH,
+            Status = BookCopyStatus.PENDING_RECEIPT,
+            ConditionGrade = ConditionGrade.B,
+            CostPrice = 30000,
+            SellingPrice = null,
+            RentalRate = null,
+            CreatedAt = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+
+        // Activating without pricing must fail
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.ActivateReceiptCopiesAsync(receiptId, new ActivateStockReceiptCopiesRequest([]), auditCtx));
+
+        // Activating with SellingPrice only (missing RentalRate for BOTH) must fail
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.ActivateReceiptCopiesAsync(
+                receiptId,
+                new ActivateStockReceiptCopiesRequest(
+                [
+                    new CompleteStockReceiptLinePricingRequest(LineId: lineId, SellingPrice: 55000, RentalRate: null, Availability: BookChannelAvailability.BOTH)
+                ]),
+                auditCtx));
+
+        // Activating with explicit SellingPrice & RentalRate transitions PENDING_RECEIPT -> AVAILABLE
+        var activated = await service.ActivateReceiptCopiesAsync(
+            receiptId,
+            new ActivateStockReceiptCopiesRequest(
+            [
+                new CompleteStockReceiptLinePricingRequest(LineId: lineId, SellingPrice: 55000, RentalRate: 4000, Availability: BookChannelAvailability.BOTH)
+            ]),
+            auditCtx);
+
+        Assert.Equal(BookCopyStatus.AVAILABLE, activated.Lines[0].CopyStatus);
+        Assert.Equal(55000L, activated.Lines[0].SellingPrice);
+        Assert.Equal(4000L, activated.Lines[0].RentalRate);
+    }
 }

@@ -165,7 +165,7 @@ export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
                   <div className="flex items-start justify-between">
                     <div>
                       <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Mã vạch cuốn sách</span>
-                      <h3 className="text-lg font-mono font-bold text-indigo-700">{detail.copyBarcode}</h3>
+                      <h3 className="text-lg font-mono font-bold text-slate-900">{detail.copyBarcode}</h3>
                       <p className="mt-1 text-sm font-semibold text-slate-900">{detail.titleName}</p>
                       {detail.editionStatement && (
                         <p className="text-xs text-slate-500">{detail.editionStatement}</p>

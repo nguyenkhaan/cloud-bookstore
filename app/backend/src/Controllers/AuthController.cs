@@ -29,25 +29,30 @@ public class AuthController(
         authCookieService.AppendAuthenticationCookies(Response, session.AccessToken, session.RefreshToken);
         return Ok(new AuthenticationResponse(session.CsrfToken, session.User));
     }
+
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<IActionResult> Register(
-        [FromBody] RegisterRequest request 
-    )
+    [RequestSizeLimit(4096)]
+    [ProducesResponseType<RegisterResponse>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
         var response = await authService.Register(request, HttpContext.Connection.RemoteIpAddress?.ToString());
-        return Created(string.Empty , response);
+        return Created(string.Empty, response);
     }
 
-    // [AllowAnonymous]
+    [AllowAnonymous]
     [HttpPost("verify")]
+    [RequestSizeLimit(4096)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Verify([FromBody] VerifyRequest request)
     {
         await authService.Verify(request.Token);
         return NoContent();
     }
 
+    [AllowAnonymous]
     [HttpPost("verification-resends")]
+    [RequestSizeLimit(4096)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest request)
     {

@@ -10,3 +10,13 @@ public sealed record CreateShiftRequest(Guid EmployeeId, DateOnly WorkDate, [Ran
 
 public sealed record ShiftDto(Guid Id, Guid EmployeeId, DateOnly WorkDate, short ShiftNo,
     DateTime? CheckInAt, DateTime? CheckOutAt, AttendanceStatus AttendanceStatus, int WorkedMinutes, int OvertimeMinutes);
+
+public sealed record PublishRosterRequest(DateOnly WeekStart);
+
+public sealed record RosterPublishStatusDto(
+    DateOnly WeekStart,
+    bool IsPublished,
+    DateTime? PublishedAtUtc,
+    Guid? PublishedBy,
+    string? PublishedByName,
+    int ShiftCount);

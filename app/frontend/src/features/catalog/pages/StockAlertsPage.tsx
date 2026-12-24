@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, StatCard } from '@/components/common'
+import { Button, Dialog, StatCard } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import {
   useEditionStockAlertsQuery,
@@ -29,8 +28,8 @@ import {
 export default function StockAlertsPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('stockAlerts')
-  const canConfigureThresholds = screenAccess.canUpdate && can('Editions.UpdateEditionThresholds')
+  const canConfigureThresholds = can('Editions.UpdateEditionThresholds')
+  const canCreateReceipt = can('StockReceipts.CreateStockReceipt')
 
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity>('ALL')
@@ -82,8 +81,8 @@ export default function StockAlertsPage() {
   )
 
   const selectedEdition = useMemo(
-    () => items.find((i) => i.editionId === selectedId) ?? pageItems[0] ?? filteredItems[0] ?? items[0] ?? null,
-    [items, pageItems, filteredItems, selectedId],
+    () => items.find((i) => i.editionId === selectedId) ?? null,
+    [items, selectedId],
   )
 
   const displayMinSale = formMinSale ?? (selectedEdition ? `${selectedEdition.minStockSale}` : '0')
@@ -93,6 +92,12 @@ export default function StockAlertsPage() {
     setSelectedId(item.editionId)
     setFormMinSale(`${item.minStockSale}`)
     setFormMinRental(`${item.minStockRental}`)
+  }
+
+  const handleCloseDetail = () => {
+    setSelectedId('')
+    setFormMinSale(null)
+    setFormMinRental(null)
   }
 
   const handleSaveThresholds = async (event: FormEvent<HTMLFormElement>) => {
@@ -131,11 +136,11 @@ export default function StockAlertsPage() {
 
   return (
     <WarehouseWorkspace
-      action={
+      action={canCreateReceipt ? (
         <Button onClick={() => navigate(catalogPaths.stockReceipts)} type="button" variant="primary">
           + Lập Phiếu Nhập NCC
         </Button>
-      }
+      ) : undefined}
       title="Giám sát Cảnh báo tồn kho chạm min"
     >
       {alertsQuery.isError ? (
@@ -218,29 +223,32 @@ export default function StockAlertsPage() {
         totalPages={totalPages}
       />
 
-      {!alertsQuery.isError && selectedEdition && (
-        <div
-          className={`grid gap-6 items-start ${
-            canConfigureThresholds ? 'lg:grid-cols-2' : 'lg:grid-cols-1'
-          }`}
+      {selectedEdition && (
+        <Dialog
+          description={[selectedEdition.isbn, selectedEdition.publisher].filter(Boolean).join(' · ') || undefined}
+          onClose={handleCloseDetail}
+          size={canConfigureThresholds ? 'lg' : 'md'}
+          title={selectedEdition.titleName}
         >
-          {canConfigureThresholds && (
-            <StockAlertThresholdFormCard
-              displayMinRental={displayMinRental}
-              displayMinSale={displayMinSale}
-              isPending={updateThresholdsMutation.isPending}
-              onChangeMinRental={setFormMinRental}
-              onChangeMinSale={setFormMinSale}
-              onSubmit={(e) => void handleSaveThresholds(e)}
+          <div className={`grid items-start gap-6 ${canConfigureThresholds ? 'lg:grid-cols-2' : ''}`}>
+            {canConfigureThresholds && (
+              <StockAlertThresholdFormCard
+                displayMinRental={displayMinRental}
+                displayMinSale={displayMinSale}
+                isPending={updateThresholdsMutation.isPending}
+                onChangeMinRental={setFormMinRental}
+                onChangeMinSale={setFormMinSale}
+                onSubmit={(e) => void handleSaveThresholds(e)}
+                selectedEdition={selectedEdition}
+              />
+            )}
+
+            <StockAlertRestockSuggestionCard
+              onCreateRestockReceipt={canCreateReceipt ? (edition) => navigate(buildRestockReceiptPath(edition)) : undefined}
               selectedEdition={selectedEdition}
             />
-          )}
-
-          <StockAlertRestockSuggestionCard
-            onCreateRestockReceipt={(edition) => navigate(buildRestockReceiptPath(edition))}
-            selectedEdition={selectedEdition}
-          />
-        </div>
+          </div>
+        </Dialog>
       )}
     </WarehouseWorkspace>
   )

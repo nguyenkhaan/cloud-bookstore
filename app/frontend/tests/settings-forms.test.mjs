@@ -24,7 +24,7 @@ function mount(file, name, data, options = {}) {
     },
     useMemo: fn => fn(),
   }
-  const panels = Object.fromEntries(['ScrSys01RentalPolicy', 'ScrSys02MembershipTiers', 'ScrSys03RbacMatrix', 'ScrSys04Integrations'].map(n => [n, n]))
+  const panels = Object.fromEntries(['RentalPolicySettings', 'MembershipTierSettings', 'RbacMatrixSettings', 'IntegrationSettings'].map(n => [n, n]))
   const hooks = new Proxy({}, { get: (_, key) => () => String(key).startsWith('useUpdate')
     ? { isPending: query.mutationPending ?? false, mutateAsync: async body => { requests.push(JSON.parse(JSON.stringify(body))); return query.saveResult } }
     : query })
@@ -78,9 +78,9 @@ const tierItems = ['REGULAR', 'SILVER', 'GOLD'].map((name, rank) => ({ name, min
 const tiers = { tiers: tierItems, changeReason: 'Server reason' }
 const integrations = { payOs: { expireMinutes: 15, isConfigured: true, status: 'Đã cấu hình' }, zaloOa: { appId: 'Server app' }, bookMetadata: { priorityService: 'Server lookup' }, smtp: { host: 'Server host' }, changeReason: 'Server reason' }
 const forms = [
-  ['ScrSys01RentalPolicy', rental, 'max-extensions-input', '9'],
-  ['ScrSys02MembershipTiers', tiers, 'tier-change-reason', 'Draft reason'],
-  ['ScrSys04Integrations', integrations, 'integrations-reason', 'Draft reason'],
+  ['RentalPolicySettings', rental, 'max-extensions-input', '9'],
+  ['MembershipTierSettings', tiers, 'tier-change-reason', 'Draft reason'],
+  ['IntegrationSettings', integrations, 'integrations-reason', 'Draft reason'],
 ]
 
 for (const [name, data, id, value] of forms) {
@@ -96,7 +96,7 @@ for (const [name, data, id, value] of forms) {
   })
   test(`${name}: refetch retains unsaved fields`, () => {
     const form = mount(`components/${name}.tsx`, name, data)
-    if (name === 'ScrSys02MembershipTiers') { form.button('Lưu thay đổi hạng').props.onClick(); form.render() }
+    if (name === 'MembershipTierSettings') { form.button('Lưu thay đổi hạng').props.onClick(); form.render() }
     form.input(id).props.onChange({ target: { value } }); form.render()
     form.query.data = { ...data, maxExtensions: 1, changeReason: 'Refetched reason' }; form.render()
     assert.equal(String(form.input(id).props.value), value)
@@ -104,7 +104,8 @@ for (const [name, data, id, value] of forms) {
 }
 
 test('integration section saves omit every other draft and preserve drafts after success/refetch', async () => {
-  const form = mount('components/ScrSys04Integrations.tsx', 'ScrSys04Integrations', integrations)
+  const form = mount('components/IntegrationSettings.tsx', 'IntegrationSettings', integrations)
+  form.input('integrations-reason').props.onChange({ target: { value: 'Cập nhật tích hợp' } }); form.render()
   const fields = [['payOs', 'Lưu PayOS'], ['zaloOa', 'Lưu Zalo'], ['bookMetadata', 'Lưu metadata'], ['smtp', 'Lưu SMTP']]
   const entries = [
     ['payos-expire', 15, 25],
@@ -135,25 +136,29 @@ test('integration section saves omit every other draft and preserve drafts after
 })
 
 test('membership save rejects invalid values and accepts discounts through 100%', async () => {
-  const tier = { name: 'REGULAR', minSpend: 0, maxSpend: null, maxBooks: 4, maxRentalDays: 10, rentDiscountPct: 100, saleDiscountPct: 0 }
-  for (const invalid of [{ minSpend: -1 }, { maxBooks: 0 }, { maxBooks: 1.5 }, { maxRentalDays: -1 }, { rentDiscountPct: 101 }, { saleDiscountPct: -1 }]) {
-    const form = mount('components/ScrSys02MembershipTiers.tsx', 'ScrSys02MembershipTiers', { tiers: [{ ...tier, ...invalid }, ...tierItems.slice(1)], changeReason: 'Reason' })
+  const tier = { name: 'REGULAR', minSpend: 0, maxSpend: null, maxBooks: 3, maxRentalDays: 10, rentDiscountPct: 0, saleDiscountPct: 0 }
+  for (const invalid of [{ minSpend: -1 }, { minSpend: 500000 }, { maxBooks: 0 }, { maxBooks: 1.5 }, { maxRentalDays: -1 }, { rentDiscountPct: 101 }, { saleDiscountPct: -1 }]) {
+    const form = mount('components/MembershipTierSettings.tsx', 'MembershipTierSettings', { tiers: [{ ...tier, ...invalid }, ...tierItems.slice(1)], changeReason: 'Reason' })
     form.button('Lưu thay đổi hạng').props.onClick(); form.render()
+    // The change reason is typed in the confirmation step; it is no longer pre-filled.
+    form.find(n => n.props?.id === 'tier-change-reason').props.onChange({ target: { value: 'Điều chỉnh hạng' } }); form.render()
     await form.button('Xác nhận áp dụng').props.onClick()
     assert.equal(form.requests.length, 0, JSON.stringify(invalid))
   }
-  const form = mount('components/ScrSys02MembershipTiers.tsx', 'ScrSys02MembershipTiers', { tiers: [tier, ...tierItems.slice(1)], changeReason: 'Reason' })
+  const goldWith100 = { ...tierItems[2], rentDiscountPct: 100, saleDiscountPct: 100 }
+  const form = mount('components/MembershipTierSettings.tsx', 'MembershipTierSettings', { tiers: [tier, tierItems[1], goldWith100], changeReason: 'Reason' })
   const discounts = form.nodes().filter(n => n.type === 'input' && n.props.min === '0' && n.props.max)
   assert.ok(discounts.length >= 2)
   assert.ok(discounts.every(n => n.props.max === '100'))
   form.button('Lưu thay đổi hạng').props.onClick(); form.render()
+  form.find(n => n.props?.id === 'tier-change-reason').props.onChange({ target: { value: 'Điều chỉnh hạng' } }); form.render()
   await form.button('Xác nhận áp dụng').props.onClick()
-  assert.equal(form.requests.length, 1)
+  assert.equal(form.requests.filter(r => 'changeReason' in r).length, 1)
 })
 
 test('membership requires all three server tiers before allowing edits', () => {
   for (const data of [{ tiers: [] }, { tiers: tierItems.slice(0, 2) }, {}]) {
-    const form = mount('components/ScrSys02MembershipTiers.tsx', 'ScrSys02MembershipTiers', data)
+    const form = mount('components/MembershipTierSettings.tsx', 'MembershipTierSettings', data)
     assert.ok(form.find(n => n.props?.role === 'alert'))
     assert.equal(form.nodes().filter(n => n.type === 'input').length, 0)
     assert.ok(form.button('Thử lại'))
@@ -162,7 +167,8 @@ test('membership requires all three server tiers before allowing edits', () => {
 
 test('successful integration save replaces saved plaintext secrets but retains other drafts', async () => {
   const config = { ...integrations, payOs: { expireMinutes: 15, isConfigured: true, status: 'Đã cấu hình' }, zaloOa: { ...integrations.zaloOa, secretKey: '********' }, smtp: { ...integrations.smtp, password: '********' } }
-  const form = mount('components/ScrSys04Integrations.tsx', 'ScrSys04Integrations', config)
+  const form = mount('components/IntegrationSettings.tsx', 'IntegrationSettings', config)
+  form.input('integrations-reason').props.onChange({ target: { value: 'Cập nhật tích hợp' } }); form.render()
   for (const [id, value] of [['payos-expire', '25'], ['zalo-secret', 'new-zalo-secret'], ['smtp-pass', 'unsaved-smtp-secret']]) {
     form.input(id).props.onChange({ target: { value } }); form.render()
   }
@@ -177,7 +183,7 @@ test('successful integration save replaces saved plaintext secrets but retains o
 })
 
 test('integration fields cannot be edited while save is pending', () => {
-  const form = mount('components/ScrSys04Integrations.tsx', 'ScrSys04Integrations', integrations)
+  const form = mount('components/IntegrationSettings.tsx', 'IntegrationSettings', integrations)
   form.query.mutationPending = true; form.render()
   const controls = form.nodes().filter(n => ['input', 'select', 'textarea'].includes(n.type))
   assert.ok(controls.length > 10)
@@ -185,7 +191,7 @@ test('integration fields cannot be edited while save is pending', () => {
 })
 
 test('membership threshold copy includes Gold minimum in Gold', () => {
-  const source = readFileSync(new URL('../src/features/settings/components/ScrSys02MembershipTiers.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/features/settings/components/MembershipTierSettings.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /goldTier.minSpend \+ 1/)
   assert.match(source, /đ ≤ chi tiêu &lt;/)
   assert.match(source, /Chi tiêu ≥/)
@@ -194,17 +200,17 @@ test('membership threshold copy includes Gold minimum in Gold', () => {
 test('switching settings tabs keeps visited panels mounted and hidden', () => {
   const page = mount('pages/SettingsPage.tsx', 'default')
   page.location.pathname = '/settings/tiers'; page.render()
-  const rentalPanel = page.find(n => n.type === 'ScrSys01RentalPolicy')
+  const rentalPanel = page.find(n => n.type === 'RentalPolicySettings')
   assert.ok(rentalPanel, 'rental panel must remain mounted')
   assert.ok(page.find(n => n.props?.hidden === true && n.props.children.flat().includes(rentalPanel)))
-  assert.ok(page.find(n => n.type === 'ScrSys02MembershipTiers'))
+  assert.ok(page.find(n => n.type === 'MembershipTierSettings'))
 })
 
 test('settings navigation belongs below the page title without screen-code or role-status clutter', () => {
   const pageSource = readFileSync(new URL('../src/features/settings/pages/SettingsPage.tsx', import.meta.url), 'utf8')
   const tabSource = readFileSync(new URL('../src/features/settings/components/SettingsTabBar.tsx', import.meta.url), 'utf8')
-  const rentalSource = readFileSync(new URL('../src/features/settings/components/ScrSys01RentalPolicy.tsx', import.meta.url), 'utf8')
-  const integrationsSource = readFileSync(new URL('../src/features/settings/components/ScrSys04Integrations.tsx', import.meta.url), 'utf8')
+  const rentalSource = readFileSync(new URL('../src/features/settings/components/RentalPolicySettings.tsx', import.meta.url), 'utf8')
+  const integrationsSource = readFileSync(new URL('../src/features/settings/components/IntegrationSettings.tsx', import.meta.url), 'utf8')
 
   assert.match(pageSource, /pageHeaderContent=\{<SettingsTabBar activeTab=\{activeTab\} tabs=\{visibleTabs\} onSelectTab=\{handleSelectTab\} \/>\}/)
   assert.doesNotMatch(pageSource, /screenCode=/)
@@ -257,9 +263,13 @@ test('Settings Sidebar navigation delegates workspace IDs to the shared route re
 test('RBAC uses three boolean grants, locks protected rights and preserves dirty edits on refetch', async () => {
   const row = { permissionCode: 'BookTitles.CreateTitle', permissionName: 'Tạo đầu sách', moduleTitle: 'Đầu sách', cashierAllowed: false, warehouseAllowed: true, adminAllowed: true, adminOnly: false }
   const locked = { ...row, permissionCode: 'Settings.UpdateRbacMatrix', permissionName: 'Quản trị quyền', warehouseAllowed: false, adminOnly: true }
-  const form = mount('components/ScrSys03RbacMatrix.tsx', 'ScrSys03RbacMatrix', { items: [row, locked] })
+  const form = mount('components/RbacMatrixSettings.tsx', 'RbacMatrixSettings', { items: [row, locked] })
   let boxes = form.nodes().filter(n => n.type === 'input' && n.props.type === 'checkbox')
   assert.equal(boxes.length, 6)
+  assert.equal(boxes[0].props.disabled, false)
+  assert.equal(boxes[1].props.disabled, false)
+  assert.equal(boxes[2].props.disabled, true)
+  assert.equal(boxes[2].props.checked, true)
   assert.ok(boxes.slice(3).every(n => n.props.disabled))
   boxes[0].props.onChange({ target: { checked: true } }); form.render()
   form.query.data = { items: [row, locked] }; form.render()
@@ -273,7 +283,7 @@ test('RBAC uses three boolean grants, locks protected rights and preserves dirty
 })
 
 test('RBAC failed GET offers retry and cannot submit sample permissions', () => {
-  const form = mount('components/ScrSys03RbacMatrix.tsx', 'ScrSys03RbacMatrix')
+  const form = mount('components/RbacMatrixSettings.tsx', 'RbacMatrixSettings')
   form.query.isError = true; form.render()
   assert.ok(form.find(n => n.props?.role === 'alert'))
   assert.equal(form.nodes().filter(n => n.props?.type === 'checkbox').length, 0)

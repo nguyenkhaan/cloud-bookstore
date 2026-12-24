@@ -215,10 +215,6 @@ export function PayslipDisputePanel({
               )
             })}
           </div>
-
-          <p className="pt-1 text-[11px] text-slate-500">
-            Chỉ bạn và Admin được xem nội dung đối chiếu.
-          </p>
         </div>
       </Card>
 

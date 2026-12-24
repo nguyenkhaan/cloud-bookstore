@@ -7,7 +7,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { ShiftAssignmentMenu } from './ShiftAssignmentMenu'
 import { RosterCell } from './RosterCell'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
-import { useShiftAssignment, useRosterEmployees, useShifts } from '../hr-shift.hook'
+import { usePublishRosterMutation, useRosterPublishStatus, useShiftAssignment, useRosterEmployees, useShifts } from '../hr-shift.hook'
 import { rosterWeek, shiftLabels, shiftTimes } from '../hr-shift.utils'
 import { getTodayVietnamIsoDate } from '../hr-payroll.utils'
 import { extractHrApiErrorMessage } from '../hr-employees.service'
@@ -17,13 +17,16 @@ type WeeklyRosterProps = { isAdminView: boolean }
 export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
   const [weekOffset, setWeekOffset] = useState(0)
   const [view, setView] = useState<'store' | 'mine'>(isAdminView ? 'store' : 'mine')
-  const [published, setPublished] = useState(false)
   const [menu, setMenu] = useState<{ slot: string; x: number; y: number } | null>(null)
   const { can } = usePermissions()
   const days = rosterWeek(getTodayVietnamIsoDate(), weekOffset)
+  const weekStartKey = days[0].key
   const weekLabel = `${days[0].date} – ${days[6].date}/${days[6].key.slice(0, 4)}`
   const store = view === 'store' && isAdminView
-  const query = useShifts(days[0].key, days[6].key, store)
+  const query = useShifts(weekStartKey, days[6].key, store)
+  const publishStatusQuery = useRosterPublishStatus(weekStartKey, query.allowed)
+  const publishMutation = usePublishRosterMutation()
+  const isPublished = publishStatusQuery.data?.isPublished ?? false
   const staff = useRosterEmployees(store && query.allowed)
   const assignment = useShiftAssignment(query.queryKey)
   const access = useScreenAccess('hrShifts')
@@ -75,7 +78,15 @@ export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
   const changeWeek = (delta: number) => {
     setWeekOffset(weekOffset + delta)
     setMenu(null)
-    setPublished(false)
+  }
+
+  const handlePublishRoster = async () => {
+    try {
+      const result = await publishMutation.mutateAsync(weekStartKey)
+      notify.success(`Đã công bố lịch làm việc tuần ${weekLabel} (${result.shiftCount} ca).`)
+    } catch (error) {
+      notify.error(extractHrApiErrorMessage(error, 'Không thể công bố lịch làm việc.'))
+    }
   }
 
   return (
@@ -83,10 +94,21 @@ export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
       <section className="flex flex-col gap-4 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-sm font-bold text-slate-900">Lập lịch phân ca làm việc</p>
+          {publishStatusQuery.data?.isPublished && publishStatusQuery.data.publishedAtUtc && (
+            <p className="mt-0.5 text-xs text-emerald-700">
+              Đã công bố lúc {new Date(publishStatusQuery.data.publishedAtUtc).toLocaleString('vi-VN')}
+              {publishStatusQuery.data.publishedByName ? ` · ${publishStatusQuery.data.publishedByName}` : ''}
+            </p>
+          )}
         </div>
         {isAdminView && (
-          <Button icon={<Send size={15} />} onClick={() => setPublished(true)} size="sm">
-            {published ? 'Đã công bố' : 'Công bố lịch làm việc'}
+          <Button
+            icon={<Send size={15} />}
+            loading={publishMutation.isPending}
+            onClick={() => void handlePublishRoster()}
+            size="sm"
+          >
+            {isPublished ? 'Cập nhật công bố lịch' : 'Công bố lịch làm việc'}
           </Button>
         )}
       </section>
@@ -145,12 +167,6 @@ export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
           />
         </div>
       </div>
-
-      {!isAdminView && (
-        <p className="text-xs text-slate-500">
-          Chỉ hiển thị ca làm của bạn. Liên hệ quản lý nếu lịch cần điều chỉnh.
-        </p>
-      )}
       {access.isResolving || (query.allowed && query.isPending) ? (
         <p role="status">Đang tải lịch làm việc…</p>
       ) : !query.allowed ? (

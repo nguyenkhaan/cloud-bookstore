@@ -5,21 +5,25 @@ import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import {
   useActivateStockReceiptCopiesMutation,
-  useAllEditionsQuery,
   useCancelStockReceiptMutation,
   useCompleteStockReceiptMutation,
   useCreateStockReceiptMutation,
-  useSeriesQuery,
+  useEditionQuery,
+  useEditionsPageQuery,
+  useSeriesPageQuery,
   useStockReceiptsQuery,
   useSupplierDetailQuery,
   useSuppliersQuery,
-  useTitlesQuery,
+  useTitlesPageQuery,
   useUpdateStockReceiptMutation,
 } from '../../catalog.hook'
-import { getStockReceipt } from '../../catalog.service'
-import type { StockReceiptDetail } from '../../catalog.type'
+import { getStockReceipt, listEditionsPage, listTitlesPage } from '../../catalog.service'
+import type { BookEdition, BookTitle, StockReceiptDetail } from '../../catalog.type'
+import { isLikelyIsbn, normalizeIsbnInput } from '../../isbn-lookup.utils'
 import type { BatchSeriesImportParams } from './BatchSeriesImportModal'
+import type { RecentReceiptsFilterMode } from './RecentStockReceiptsModal'
 import {
+  applyPricingSuggestion,
   buildLineFromEdition,
   canEditReceiptDraft,
   canEditReceiptPricing,
@@ -30,11 +34,18 @@ import {
   resolveReceiptStage,
   selectSeriesEditionsForRange,
   type DraftReceiptLine,
+  type PricingSuggestionOptions,
   type ReceiptStage,
 } from './stock-receipts.utils'
 
+export const RECENT_RECEIPTS_PAGE_SIZE = 20
+
 type UseStockReceiptWorkflowParams = {
-  canUpdate: boolean
+  canActivateCopies: boolean
+  canCancelReceipt: boolean
+  canCompleteReceipt: boolean
+  canSaveDraft: boolean
+  onOpenIsbnModal: (initialQuery: string) => void
   restockEditionId: string
   restockQuantity: number
   searchParams: URLSearchParams
@@ -43,7 +54,11 @@ type UseStockReceiptWorkflowParams = {
 }
 
 export function useStockReceiptWorkflow({
-  canUpdate,
+  canActivateCopies,
+  canCancelReceipt,
+  canCompleteReceipt,
+  canSaveDraft,
+  onOpenIsbnModal,
   restockEditionId,
   restockQuantity,
   searchParams,
@@ -53,11 +68,24 @@ export function useStockReceiptWorkflow({
   const lineSeqRef = useRef(1)
   const prefilledRestockKeyRef = useRef('')
 
+  const [editionSearch, setEditionSearch] = useState('')
+  const [seriesSearch, setSeriesSearch] = useState('')
   const suppliersQuery = useSuppliersQuery({ isActive: true })
   const filteredSupplierQuery = useSupplierDetailQuery(supplierFilterId)
-  const seriesQuery = useSeriesQuery()
-  const titlesQuery = useTitlesQuery()
-  const editionsQuery = useAllEditionsQuery()
+  const seriesQuery = useSeriesPageQuery({
+    search: seriesSearch.trim() || undefined,
+    isActive: true,
+    page: 1,
+    pageSize: 25,
+  })
+  const titlesQuery = useTitlesPageQuery({ page: 1, pageSize: 100 })
+  const editionsQuery = useEditionsPageQuery({
+    search: editionSearch.trim() || undefined,
+    isActive: true,
+    page: 1,
+    pageSize: 25,
+  })
+  const restockEditionQuery = useEditionQuery(restockEditionId)
 
   const createReceiptMutation = useCreateStockReceiptMutation()
   const updateReceiptMutation = useUpdateStockReceiptMutation()
@@ -67,17 +95,29 @@ export function useStockReceiptWorkflow({
 
   const [activeReceiptId, setActiveReceiptId] = useState<string | null>(null)
   const [activeReceiptCode, setActiveReceiptCode] = useState('PN-NHAP-MOI')
+  const [activeSourceType, setActiveSourceType] = useState<'SUPPLIER' | 'CUSTOMER_BUYBACK'>('SUPPLIER')
+  const [activePartnerLabel, setActivePartnerLabel] = useState('')
   const [supplierId, setSupplierId] = useState('')
   const [receiptNote, setReceiptNote] = useState('')
   const [lines, setLines] = useState<DraftReceiptLine[]>([])
   const [selectedEditionId, setSelectedEditionId] = useState('')
   const [quickSearch, setQuickSearch] = useState('')
   const [receiptStage, setReceiptStage] = useState<ReceiptStage>('DRAFT')
-  const [showAllSuppliersInModal, setShowAllSuppliersInModal] = useState(false)
+  const [recentFilterMode, setRecentFilterMode] = useState<RecentReceiptsFilterMode>('supplier')
+  const [recentReceiptsPage, setRecentReceiptsPage] = useState(1)
+  const [cachedEditions, setCachedEditions] = useState<BookEdition[]>([])
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
-  const titles = useMemo(() => titlesQuery.data ?? [], [titlesQuery.data])
-  const editions = useMemo(() => editionsQuery.data ?? [], [editionsQuery.data])
+  const titles = useMemo(() => titlesQuery.data?.items ?? [], [titlesQuery.data?.items])
+  const editions = useMemo(() => {
+    const merged = new Map<string, BookEdition>()
+    for (const ed of editionsQuery.data?.items ?? []) merged.set(ed.id, ed)
+    if (restockEditionQuery.data) merged.set(restockEditionQuery.data.id, restockEditionQuery.data)
+    for (const ed of cachedEditions) {
+      if (!merged.has(ed.id)) merged.set(ed.id, ed)
+    }
+    return Array.from(merged.values())
+  }, [cachedEditions, editionsQuery.data?.items, restockEditionQuery.data])
 
   const effectiveSupplierId =
     supplierId ||
@@ -85,15 +125,17 @@ export function useStockReceiptWorkflow({
     (suppliers[0]?.id ?? '')
 
   const selectedModalSupplierId = supplierId || supplierFilterId || effectiveSupplierId
-  const activeReceiptsSupplierId = showAllSuppliersInModal
-    ? undefined
-    : (selectedModalSupplierId || undefined)
+  const activeReceiptsSupplierId =
+    recentFilterMode === 'supplier' ? (selectedModalSupplierId || undefined) : undefined
 
   const receiptsQuery = useStockReceiptsQuery({
     supplierId: activeReceiptsSupplierId,
-    pageSize: 20,
+    sourceType: recentFilterMode === 'buyback' ? 'CUSTOMER_BUYBACK' : 'SUPPLIER',
+    page: recentReceiptsPage,
+    pageSize: RECENT_RECEIPTS_PAGE_SIZE,
   })
-  const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
+  const recentReceipts = useMemo(() => receiptsQuery.data?.items ?? [], [receiptsQuery.data])
+  const recentReceiptsTotal = receiptsQuery.data?.totalCount ?? 0
 
   const activeSupplierLabel = useMemo(() => {
     if (!selectedModalSupplierId) return ''
@@ -167,8 +209,8 @@ export function useStockReceiptWorkflow({
   )
 
   const seriesOptions = useMemo<SelectOption<string>[]>(
-    () => (seriesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
-    [seriesQuery.data],
+    () => (seriesQuery.data?.items ?? []).map((s) => ({ value: s.id, label: s.name })),
+    [seriesQuery.data?.items],
   )
 
   const totals = useMemo(
@@ -180,10 +222,10 @@ export function useStockReceiptWorkflow({
     [lines],
   )
 
-  const canEditDraft = canEditReceiptDraft(receiptStage, canUpdate)
-  const canEditPricing = canEditReceiptPricing(receiptStage, canUpdate)
+  const canEditDraft = canEditReceiptDraft(receiptStage, canSaveDraft)
+  const canEditPricing = canEditReceiptPricing(receiptStage, canCompleteReceipt)
   const canPrintBarcodes = canPrintReceiptBarcodes(receiptStage, lines)
-  const canCancelDraft = canUpdate && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
+  const canCancelDraft = canCancelReceipt && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
 
   const isSavingDraft = createReceiptMutation.isPending || updateReceiptMutation.isPending
   const isBusy =
@@ -198,20 +240,23 @@ export function useStockReceiptWorkflow({
     setSearchParams(next, { replace: true })
   }
 
-  const handleToggleShowAllReceipts = (showAll: boolean) => {
-    setShowAllSuppliersInModal(showAll)
-    if (showAll && supplierFilterId) clearSupplierFilterParam()
+  const handleChangeRecentFilterMode = (mode: RecentReceiptsFilterMode) => {
+    setRecentFilterMode(mode)
+    setRecentReceiptsPage(1)
+    if (mode !== 'supplier' && supplierFilterId) clearSupplierFilterParam()
   }
 
   const handleSelectSupplier = (val: string) => {
     setSupplierId(val)
-    setShowAllSuppliersInModal(false)
+    setRecentFilterMode('supplier')
     if (supplierFilterId) clearSupplierFilterParam()
   }
 
   const applyReceiptDetail = (detail: StockReceiptDetail) => {
     setActiveReceiptId(detail.id)
     setActiveReceiptCode(detail.code)
+    setActiveSourceType(detail.sourceType)
+    setActivePartnerLabel(detail.supplierName ?? '')
     setSupplierId(detail.supplierId ?? '')
     setReceiptNote(detail.note ?? '')
     setReceiptStage(resolveReceiptStage(detail))
@@ -233,6 +278,8 @@ export function useStockReceiptWorkflow({
   const handleResetNewDraft = () => {
     setActiveReceiptId(null)
     setActiveReceiptCode('PN-NHAP-MOI')
+    setActiveSourceType('SUPPLIER')
+    setActivePartnerLabel('')
     setReceiptStage('DRAFT')
     setReceiptNote('')
     setLines([])
@@ -255,23 +302,33 @@ export function useStockReceiptWorkflow({
     setLines((prev) => prev.filter((line) => line.id !== id))
   }
 
-  const addEditionToLines = (editionId: string, quantity = 1, customCost?: number) => {
-    const edition = editions.find((e) => e.id === editionId)
-    if (!edition) return
+  const addEditionRecordToLines = (
+    edition: BookEdition,
+    title?: BookTitle,
+    quantity = 1,
+    customCost?: number,
+  ) => {
+    const resolvedTitle = title ?? titlesById.get(edition.titleId)
     const built = buildLineFromEdition(
       edition,
-      titlesById.get(edition.titleId),
+      resolvedTitle,
       `line-${lineSeqRef.current++}`,
       quantity,
       customCost,
     )
-    const existed = lines.some((l) => l.editionId === editionId)
+    const existed = lines.some((l) => l.editionId === edition.id)
     setLines((prev) => mergeReceiptLines(prev, [built]))
     notify.success(
       existed
         ? `Đã cộng thêm ${quantity} cuốn cho "${built.titleName}".`
         : `Đã thêm "${built.titleName}" vào phiếu nhập.`,
     )
+  }
+
+  const addEditionToLines = (editionId: string, quantity = 1, customCost?: number) => {
+    const edition = editions.find((e) => e.id === editionId)
+    if (!edition) return
+    addEditionRecordToLines(edition, titlesById.get(edition.titleId), quantity, customCost)
   }
 
   const handleAddSelectedEdition = () => {
@@ -283,56 +340,76 @@ export function useStockReceiptWorkflow({
     addEditionToLines(effectiveSelectedEditionId, 1)
   }
 
-  const handleQuickAddTitle = (event: FormEvent) => {
+  const handleQuickAddTitle = async (event: FormEvent) => {
     event.preventDefault()
     if (!canEditDraft) return
 
-    const term = quickSearch.trim().toLowerCase()
-    if (!term) {
+    const raw = quickSearch.trim()
+    if (!raw) {
       handleAddSelectedEdition()
       return
     }
 
-    const normalizedTerm = term.replace(/-/g, '')
-    const matchedEdition = editions.find((ed) => {
-      const title = titlesById.get(ed.titleId)
-      const isbnMatch = ed.isbn?.toLowerCase().replace(/-/g, '').includes(normalizedTerm)
-      const titleMatch = title?.name.toLowerCase().includes(term)
-      return Boolean(isbnMatch || titleMatch)
-    })
+    if (isLikelyIsbn(raw)) {
+      const normalized = normalizeIsbnInput(raw)
+      const isbnPage = await listEditionsPage({ isbn: normalized, isActive: true, page: 1, pageSize: 10 }).catch(() => null)
+      const isbnMatches = isbnPage?.items ?? []
+
+      if (isbnMatches.length === 1) {
+        const matched = isbnMatches[0]
+        setCachedEditions((prev) => (prev.some((e) => e.id === matched.id) ? prev : [matched, ...prev]))
+        addEditionRecordToLines(matched, titlesById.get(matched.titleId), 1)
+        setQuickSearch('')
+        return
+      }
+
+      onOpenIsbnModal(normalized)
+      return
+    }
+
+    const remotePage = await listEditionsPage({ search: raw, isActive: true, page: 1, pageSize: 10 }).catch(() => null)
+    const matchedEdition = remotePage?.items[0]
 
     if (!matchedEdition) {
       notify.error(`Không tìm thấy ấn bản nào khớp với "${quickSearch}".`)
       return
     }
 
-    addEditionToLines(matchedEdition.id, 1)
+    setCachedEditions((prev) => (prev.some((e) => e.id === matchedEdition.id) ? prev : [matchedEdition, ...prev]))
+    addEditionRecordToLines(matchedEdition, titlesById.get(matchedEdition.titleId), 1)
     setQuickSearch('')
   }
 
-  const handleBatchSeriesImport = ({
+  const handleBatchSeriesImport = async ({
     seriesId,
     fromVol,
     toVol,
     quantityEach,
     unitCost,
-  }: BatchSeriesImportParams): boolean => {
+  }: BatchSeriesImportParams): Promise<boolean> => {
     if (!canEditDraft) return false
     if (!seriesId) {
       notify.error('Vui lòng chọn một bộ sách.')
       return false
     }
 
-    const targetEditions = selectSeriesEditionsForRange(seriesId, fromVol, toVol, titles, editions)
+    const seriesTitlesPage = await listTitlesPage({ seriesId, isActive: true, page: 1, pageSize: 100 }).catch(() => null)
+    const seriesTitles = seriesTitlesPage?.items ?? titles
+    const seriesEditionsResults = await Promise.all(
+      seriesTitles.map((t) => listEditionsPage({ titleId: t.id, isActive: true, page: 1, pageSize: 20 }).catch(() => null)),
+    )
+    const seriesEditions = seriesEditionsResults.flatMap((res) => res?.items ?? [])
+    const targetEditions = selectSeriesEditionsForRange(seriesId, fromVol, toVol, seriesTitles, seriesEditions)
     if (targetEditions.length === 0) {
       notify.error(`Không tìm thấy ấn bản nào thuộc bộ sách đã chọn trong khoảng tập ${fromVol}–${toVol}.`)
       return false
     }
 
+    const seriesTitleMap = new Map(seriesTitles.map((t) => [t.id, t]))
     const incoming = targetEditions.map((edition) =>
       buildLineFromEdition(
         edition,
-        titlesById.get(edition.titleId),
+        seriesTitleMap.get(edition.titleId) ?? titlesById.get(edition.titleId),
         `line-${lineSeqRef.current++}`,
         quantityEach,
         unitCost,
@@ -344,10 +421,21 @@ export function useStockReceiptWorkflow({
     return true
   }
 
+  const handleApplyPricingSuggestion = (options: PricingSuggestionOptions) => {
+    setLines((prev) => applyPricingSuggestion(prev, options))
+    notify.success('Đã điền giá gợi ý cho các dòng chưa nhập giá. Vui lòng rà soát trước khi xác nhận.')
+  }
+
   const validateSellingPrices = (): boolean => {
     for (const line of lines) {
       if (line.sellingPrice <= 0) {
-        notify.error(`Vui lòng nhập Giá bán niêm yết hợp lệ cho "${line.titleName}".`)
+        notify.error(`Vui lòng nhập Giá bán niêm yết (> 0đ) cho "${line.titleName}".`)
+        return false
+      }
+      if (line.availability !== 'SALE_ONLY' && line.rentalRate <= 0) {
+        notify.error(
+          `Vui lòng nhập Đơn giá thuê/ngày (> 0đ) cho "${line.titleName}" hoặc chuyển kênh sang Chỉ bán (PDR-010).`,
+        )
         return false
       }
     }
@@ -371,7 +459,7 @@ export function useStockReceiptWorkflow({
         editionId: line.editionId,
         quantity: line.quantity,
         unitCost: line.unitCost,
-        conditionGrade: 'A' as const,
+        conditionGrade: line.conditionGrade,
         availability: line.availability,
       })),
     }
@@ -415,7 +503,7 @@ export function useStockReceiptWorkflow({
             lineId: saved.lines[idx]?.id ?? uiLine.lineId,
             editionId: uiLine.editionId,
             sellingPrice: uiLine.sellingPrice,
-            rentalRate: uiLine.rentalRate,
+            rentalRate: uiLine.availability === 'SALE_ONLY' ? null : uiLine.rentalRate,
             availability: uiLine.availability,
           })),
         },
@@ -431,7 +519,7 @@ export function useStockReceiptWorkflow({
   }
 
   const handleActivateAvailable = async () => {
-    if (!canUpdate || !activeReceiptId || receiptStage !== 'BARCODE_READY') return
+    if (!canActivateCopies || !activeReceiptId || receiptStage !== 'BARCODE_READY') return
     if (!validateSellingPrices()) return
 
     try {
@@ -442,7 +530,7 @@ export function useStockReceiptWorkflow({
             lineId: line.lineId,
             editionId: line.editionId,
             sellingPrice: line.sellingPrice,
-            rentalRate: line.rentalRate,
+            rentalRate: line.availability === 'SALE_ONLY' ? null : line.rentalRate,
             availability: line.availability,
           })),
         },
@@ -471,9 +559,12 @@ export function useStockReceiptWorkflow({
   }
 
   return {
+    activePartnerLabel,
     activeReceiptCode,
     activeReceiptId,
+    activeSourceType,
     activeSupplierLabel,
+    addEditionRecordToLines,
     canCancelDraft,
     canEditDraft,
     canEditPricing,
@@ -483,8 +574,10 @@ export function useStockReceiptWorkflow({
     effectiveSupplierId,
     handleActivateAvailable,
     handleAddSelectedEdition,
+    handleApplyPricingSuggestion,
     handleBatchSeriesImport,
     handleCancelDraft,
+    handleChangeRecentFilterMode,
     handleConfirmGenerateBarcodes,
     handleLoadReceipt,
     handleQuickAddTitle,
@@ -492,26 +585,37 @@ export function useStockReceiptWorkflow({
     handleResetNewDraft,
     handleSaveDraft,
     handleSelectSupplier,
-    handleToggleShowAllReceipts,
     handleUpdateLine,
     isActivating: activateCopiesMutation.isPending,
     isBusy,
     isCancelling: cancelReceiptMutation.isPending,
     isCompleting: completeReceiptMutation.isPending,
-    isFilteringBySupplier: !showAllSuppliersInModal && Boolean(selectedModalSupplierId),
+    isFetchingReceipts: receiptsQuery.isFetching,
     isLoadingReceipts: receiptsQuery.isLoading,
     isSavingDraft,
+    isSearchingEditions: editionsQuery.isFetching,
+    isSearchingSeries: seriesQuery.isFetching,
     lines,
     quickSearch,
     receiptNote,
     receiptStage,
+    recentFilterMode,
     recentReceipts,
+    recentReceiptsPage,
+    recentReceiptsTotal,
+    recentReceiptsTotalPages: receiptsQuery.data?.totalPages ?? 1,
+    hasReceiptsData: Boolean(receiptsQuery.data),
     seriesOptions,
+    setEditionSearch,
     setQuickSearch,
     setReceiptNote,
+    setRecentReceiptsPage,
     setSelectedEditionId,
+    setSeriesSearch,
     setSupplierId,
     supplierOptions,
+    titles,
+    titlesById,
     totals,
   }
 }

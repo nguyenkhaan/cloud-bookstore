@@ -80,7 +80,9 @@ test('POS workspace exposes a permission-aware shift navigation action', () => {
   const pageSource = readFeatureFile(['features', 'pos', 'pages', 'PosWorkspacePage.tsx'])
   assert.match(pageSource, /resolveEffectiveScreenAccess\('posShift'/)
   assert.match(pageSource, /navigate\(posPaths\.shift\)/)
-  assert.match(pageSource, /Ca làm việc & Két lương/)
+  assert.match(pageSource, /Ca két · Đang mở/)
+  assert.doesNotMatch(pageSource, /Két lương/, 'the cash drawer is not payroll')
+  assert.doesNotMatch(pageSource, /Ưu tiên quét/)
 })
 
 test('POS shift page exposes the POS breadcrumb and back action', () => {

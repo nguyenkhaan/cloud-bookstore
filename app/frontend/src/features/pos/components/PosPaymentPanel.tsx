@@ -28,6 +28,8 @@ interface PosPaymentPanelProps {
   currentSale?: SalePaymentSource
   staleLinkNotice?: boolean
   onCreatePayOsLink?: (forceRegenerate?: boolean) => void
+  onSyncPayOsPayment?: () => void
+  isSyncingPayOs?: boolean
   returnState?: 'return' | 'cancel' | null
 }
 
@@ -52,6 +54,8 @@ export function PosPaymentPanel({
   currentSale,
   staleLinkNotice = false,
   onCreatePayOsLink,
+  onSyncPayOsPayment,
+  isSyncingPayOs = false,
   returnState,
 }: PosPaymentPanelProps) {
   const busy = loading || isSubmitting
@@ -140,6 +144,11 @@ export function PosPaymentPanel({
           {!isSuccess && onCreatePayOsLink && canCreateLink && (expired && !showCartChange
             ? <Button type="button" data-testid="regenerate-payos-link-btn" fullWidth disabled={disabled || busy} loading={busy} className="min-h-11 min-w-11" onClick={() => onCreatePayOsLink(true)}>Tạo lại link PayOS</Button>
             : <Button type="button" data-testid="create-payos-link-btn" fullWidth disabled={disabled || busy} loading={busy} className="min-h-11 min-w-11" onClick={() => onCreatePayOsLink()}>Tạo link PayOS</Button>)}
+          {!isSuccess && payment?.status === 'PENDING' && checkoutUrl && !showCartChange && onSyncPayOsPayment && (
+            <Button type="button" data-testid="sync-payos-payment-btn" size="sm" variant="secondary" fullWidth disabled={isSyncingPayOs} loading={isSyncingPayOs} onClick={onSyncPayOsPayment}>
+              Kiểm tra thanh toán PayOS
+            </Button>
+          )}
           {payment && <a data-testid="open-customer-display-link" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-indigo-700 underline" href={customerDisplayUrl(payment.id)} target="_blank" rel="noopener noreferrer" onClick={() => publishPaymentSelection(payment.id)}>Màn hình khách hàng</a>}
           {!onCreatePayOsLink && onBankReferenceChange && (
             <div className="text-left">

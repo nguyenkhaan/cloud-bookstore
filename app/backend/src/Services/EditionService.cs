@@ -78,38 +78,54 @@ public class EditionService(
             baseQuery = baseQuery.Where(e => e.IsActive == query.IsActive.Value);
         }
 
-        var totalCount = await baseQuery.CountAsync(cancellationToken);
+        var joinedQuery = from e in baseQuery
+                          join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id into titles
+                          from t in titles.DefaultIfEmpty()
+                          select new { Edition = e, Title = t };
 
-        var queryWithJoins = from e in baseQuery
-                             join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id into titles
-                             from t in titles.DefaultIfEmpty()
-                             join emp in dbContext.Employees.AsNoTracking() on e.MetadataConfirmedBy equals emp.Id into employees
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLower();
+            var cleanIsbnTerm = term.Replace("-", "").Replace(" ", "");
+            joinedQuery = joinedQuery.Where(x =>
+                (x.Edition.Isbn != null && x.Edition.Isbn.Replace("-", "").Replace(" ", "").ToLower().Contains(cleanIsbnTerm)) ||
+                (x.Edition.Publisher != null && x.Edition.Publisher.ToLower().Contains(term)) ||
+                (x.Edition.EditionStatement != null && x.Edition.EditionStatement.ToLower().Contains(term)) ||
+                (x.Title != null && x.Title.Name.ToLower().Contains(term)) ||
+                (x.Title != null && x.Title.VolumeLabel != null && x.Title.VolumeLabel.ToLower().Contains(term)) ||
+                (x.Title != null && x.Title.Author != null && x.Title.Author.ToLower().Contains(term)));
+        }
+
+        var totalCount = await joinedQuery.CountAsync(cancellationToken);
+
+        var queryWithJoins = from row in joinedQuery
+                             join emp in dbContext.Employees.AsNoTracking() on row.Edition.MetadataConfirmedBy equals emp.Id into employees
                              from emp in employees.DefaultIfEmpty()
-                             orderby t != null ? t.Name : "", e.PublishYear descending
+                             orderby row.Title != null ? row.Title.Name : "", row.Edition.PublishYear descending
                              select new
                              {
                                  Response = new EditionResponse(
-                                 e.Id,
-                                 e.Isbn,
-                                 e.TitleId,
-                                 t != null ? t.Name : null,
-                                 e.EditionStatement,
-                                 e.PrintingStatement,
-                                 e.Format,
-                                 e.Publisher,
-                                 e.PublishYear,
-                                 e.CoverPrice,
-                                 e.MinStockSale,
-                                 e.MinStockRental,
+                                 row.Edition.Id,
+                                 row.Edition.Isbn,
+                                 row.Edition.TitleId,
+                                 row.Title != null ? row.Title.Name : null,
+                                 row.Edition.EditionStatement,
+                                 row.Edition.PrintingStatement,
+                                 row.Edition.Format,
+                                 row.Edition.Publisher,
+                                 row.Edition.PublishYear,
+                                 row.Edition.CoverPrice,
+                                 row.Edition.MinStockSale,
+                                 row.Edition.MinStockRental,
                                  null,
-                                 e.MetadataSource,
-                                 e.MetadataConfirmedBy,
+                                 row.Edition.MetadataSource,
+                                 row.Edition.MetadataConfirmedBy,
                                  emp != null ? emp.FullName : null,
-                                 e.MetadataConfirmedAt,
-                                 e.IsActive,
-                                 dbContext.BookCopies.Count(c => c.EditionId == e.Id)
+                                 row.Edition.MetadataConfirmedAt,
+                                 row.Edition.IsActive,
+                                 dbContext.BookCopies.Count(c => c.EditionId == row.Edition.Id)
                                  ),
-                                 e.PublicImageId
+                                 row.Edition.PublicImageId
                              };
 
         var rows = await queryWithJoins

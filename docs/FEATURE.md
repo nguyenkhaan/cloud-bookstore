@@ -15,8 +15,8 @@
 | ID | Trạng thái | Chức năng |
 | --- | --- | --- |
 | AUTH-001 | Required | Seed một tài khoản Admin gốc được bảo vệ khi triển khai. |
-| AUTH-002 | Required | Admin tạo trực tiếp tài khoản nhân viên ở trạng thái `INVITED`; nhân viên thiết lập mật khẩu qua liên kết dùng một lần gửi bằng email. Không dùng whitelist email hoặc tự đăng ký (PDR-009). |
-| AUTH-003 | Open policy | Nhân viên đăng ký bằng email được cho phép và xác thực OTP. |
+| AUTH-002 | Required | Admin tạo trực tiếp tài khoản nhân viên ở trạng thái `INVITED`; nhân viên thiết lập mật khẩu qua liên kết dùng một lần gửi bằng email (PDR-009). |
+| AUTH-003 | Required | Nhân viên có thể đăng ký bằng miền email được backend cho phép, xác minh liên kết email rồi kích hoạt tài khoản `CASHIER` (PDR-011 thay thế phần bỏ tự đăng ký của PDR-009). |
 | AUTH-004 | Open policy | Đăng nhập, đăng xuất, đổi mật khẩu và đặt lại mật khẩu. |
 | AUTH-005 | Required | Admin khóa, mở khóa hoặc vô hiệu hóa tài khoản không được bảo vệ. |
 | RBAC-001 | Required | Hệ thống có đúng ba vai trò nghiệp vụ: `ADMIN` (Admin/Quản trị viên), `CASHIER` (Cashier/Thu ngân) và `INVENTORY_MANAGER` (Inventory/Quản lý kho). |
@@ -78,7 +78,7 @@
 | SALE-001 | Required | Nhân viên tạo hóa đơn và quét CopyBarcode từng bản sách. |
 | SALE-002 | Required | Chỉ bản Khả dụng, cho phép Bán, đã định giá và không bị khóa mới được bán. |
 | SALE-003 | Required | Cho phép bán khách vãng lai hoặc gắn hồ sơ khách hàng. |
-| SALE-004 | Required | Áp dụng giảm giá thành viên: Thường 0%, Bạc 5%, Vàng 10%. |
+| SALE-004 | Required | Áp dụng mức giảm giá thành viên theo chính sách hạng đang có hiệu lực; hóa đơn lưu mức đã áp dụng để giao dịch lịch sử không đổi khi Admin cập nhật chính sách. |
 | SALE-005 | Required | Hoàn tất hóa đơn chỉ sau khi thanh toán thành công. |
 | SALE-006 | Required | Chuyển bản sách sang Đã bán và cập nhật doanh thu/tổng chi tiêu hợp lệ. |
 | SALE-007 | Required | Hủy hóa đơn chưa thanh toán và giải phóng khóa bản sách. |
@@ -115,7 +115,6 @@
 | MEMBER-004 | Required | Vàng: từ 3 triệu, tối đa 8 bản/30 ngày, giảm 10%. |
 | MEMBER-005 | Required | Giảm giá áp dụng cho giá bán và phí thuê; không áp dụng cho cọc, phạt hay bồi thường. |
 | MEMBER-006 | Required | Không triển khai điểm tích lũy. |
-| CSR-001 | Open policy | Nhân viên ghi nhận và quản lý yêu cầu/báo cáo cơ bản của khách hàng. |
 
 ## 8. Thanh toán, đối soát và két tiền
 
@@ -173,7 +172,7 @@
 | CONFIG-002 | Required | Lưu lịch sử giá trị cũ/mới, người đổi, lý do và thời điểm hiệu lực ngay khi lưu; secret được che (ADR-007). |
 | CONFIG-003 | Required | Cấu hình mới không viết lại giao dịch lịch sử. |
 | OPS-001 | Required | Health check và trạng thái tích hợp phục vụ vận hành. |
-| OPS-002 | Open policy | Sao lưu, khôi phục, retention log và giám sát theo mục tiêu NFR được duyệt. |
+| OPS-002 | Required | Sao lưu PostgreSQL hằng ngày (giữ 30 bản), RPO 24 giờ, RTO 4 giờ; giữ audit log tối thiểu 1 năm (`NFR-RES`, OQ-014). |
 
 ## 12. Trang giới thiệu nội bộ
 
@@ -182,6 +181,8 @@
 | WEB-001 | Proposed | Trang giới thiệu Mây Portal tại `/` dành cho nhân viên (và trình bày đồ án): giới thiệu thuê/mua bán, thẻ thành viên, dẫn tới đăng nhập; nhân viên đã đăng nhập được dẫn vào hệ thống. Không có chức năng nào cho khách hàng. |
 
 ## Ngoài phạm vi
+
+- Module ghi nhận yêu cầu/khiếu nại của khách hàng (CSR-001 cũ), quyết định ngày 2026-12-22 (OQ-013).
 
 - Giao diện, tài khoản hoặc ứng dụng dành cho khách hàng.
 - Tra cứu công khai, đặt trước, giữ chỗ hoặc hàng chờ.

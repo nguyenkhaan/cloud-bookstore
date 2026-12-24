@@ -19,7 +19,10 @@ import type {
   UpdateHrEmployeeResult,
 } from './hr-employees.type'
 
-type EmployeeDto = components['schemas']['EmployeeDto']
+type EmployeeDto = components['schemas']['EmployeeDto'] & {
+  lockoutEndUtc?: string | null
+  failedLoginAttempts?: number
+}
 type EmployeeListResultDto = components['schemas']['EmployeeListResultDto']
 type EmployeeShiftDto = components['schemas']['EmployeeShiftDto']
 type EmployeeShiftListDto = components['schemas']['EmployeeShiftListDto']
@@ -142,6 +145,11 @@ export function mapEmployee(dto: EmployeeDto): HrEmployee {
     createdAt: dto.createdAt,
     username: deriveUsername(dto.email),
     isRootAdmin: dto.isProtected,
+    isLockedOut: Boolean(
+      dto.lockoutEndUtc && new Date(dto.lockoutEndUtc).getTime() > Date.now(),
+    ),
+    lockoutEndUtc: dto.lockoutEndUtc ?? null,
+    failedLoginAttempts: dto.failedLoginAttempts ?? 0,
     recentShifts: [],
   }
 }
@@ -347,6 +355,23 @@ export async function resendHrEmployeeSetupEmail(employeeId: string): Promise<vo
   } catch (error) {
     throw new Error(
       extractHrApiErrorMessage(error, 'Không thể gửi lại email kích hoạt.'),
+    )
+  }
+}
+
+export async function unlockHrEmployee(
+  employeeId: string,
+  reason?: string,
+): Promise<HrEmployee> {
+  try {
+    const response = await privateClient.post<EmployeeDto>(
+      `/employees/${encodeURIComponent(employeeId)}/unlock`,
+      { reason: reason?.trim() || undefined },
+    )
+    return mapEmployee(response.data)
+  } catch (error) {
+    throw new Error(
+      extractHrApiErrorMessage(error, 'Không thể mở khóa tài khoản nhân viên.'),
     )
   }
 }

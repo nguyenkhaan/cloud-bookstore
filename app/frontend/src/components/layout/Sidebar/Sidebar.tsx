@@ -3,7 +3,6 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import {
   HeadphonesIcon,
   PanelToggleIcon,
-  ExternalLinkIcon,
   LogoutIcon,
   ChevronDownIcon,
 } from '@/components/common/Icons';
@@ -201,13 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <HeadphonesIcon size={15} />
               </div>
               <div>
-                <a
-                  href="mailto:bookstore@gmail.com"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 transition-colors hover:text-indigo-700"
-                >
-                  <span>Liên hệ trợ giúp</span>
-                  <ExternalLinkIcon size={11} />
-                </a>
+                <span className="mt-2 block text-[11px] font-semibold text-indigo-700">Liên hệ quản trị viên cửa hàng để được hỗ trợ</span>
               </div>
             </div>
           </div>

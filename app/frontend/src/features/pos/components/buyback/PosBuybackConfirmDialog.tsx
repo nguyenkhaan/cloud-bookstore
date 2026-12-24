@@ -2,14 +2,14 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/common'
 import { formatVnd } from '../../pos-transaction.utils'
 import {
-  CASH_DRAWER_BEFORE,
   type BuybackLineItem,
   type BuybackPayoutMethod,
 } from './pos-buyback.utils'
 
 type PosBuybackConfirmDialogProps = {
   buybackCode: string
-  drawerAfter: number
+  drawerAfter: number | null
+  drawerBefore: number | null
   isSubmitting: boolean
   lines: BuybackLineItem[]
   onClose: () => void
@@ -24,6 +24,7 @@ type PosBuybackConfirmDialogProps = {
 export function PosBuybackConfirmDialog({
   buybackCode,
   drawerAfter,
+  drawerBefore,
   isSubmitting,
   lines,
   onClose,
@@ -79,10 +80,10 @@ export function PosBuybackConfirmDialog({
               <p className="text-sm font-bold text-indigo-700">
                 {payoutMethod === 'CASH' ? 'Tiền mặt từ két tại quầy' : 'Chuyển khoản ngân hàng'}
               </p>
-              {payoutMethod === 'CASH' && (
+              {payoutMethod === 'CASH' && drawerBefore !== null && (
                 <p className="text-xs text-slate-600">
-                  Két trước chi: <strong>{formatVnd(CASH_DRAWER_BEFORE)}</strong> → Sau chi:{' '}
-                  <strong>{formatVnd(drawerAfter)}</strong>
+                  Két trước chi: <strong>{formatVnd(drawerBefore)}</strong> → Sau chi:{' '}
+                  <strong>{formatVnd(drawerAfter ?? drawerBefore)}</strong>
                 </p>
               )}
             </div>
@@ -91,7 +92,6 @@ export function PosBuybackConfirmDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-slate-900">Chi tiết sách thu mua ({totalCopies} cuốn)</h4>
-              <span className="text-[11px] text-slate-500">Mỗi cuốn sẽ được sinh 1 mã CopyBarcode riêng</span>
             </div>
 
             <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200">
@@ -139,7 +139,7 @@ export function PosBuybackConfirmDialog({
           </div>
 
           <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-amber-900">
-            Lưu ý (BR-BUY-004): Sau khi xác nhận chi tiền và sinh mã CopyBarcode, phiếu thu mua đã hoàn tất tài chính nên không thể hủy hoặc xóa trực tiếp.
+            Sau khi chi tiền, phiếu thu mua không thể hủy hoặc xóa; sửa sai bằng giao dịch đảo.
           </div>
         </div>
 

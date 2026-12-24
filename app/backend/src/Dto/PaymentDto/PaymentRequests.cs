@@ -23,6 +23,19 @@ public sealed record ResolvePaymentReconciliationRequest(
     string Reason,
     Guid? TargetPaymentId = null);
 
+public sealed record PaymentQuery(
+    string? Search = null,
+    PaymentDirection? Direction = null,
+    PaymentType? PaymentType = null,
+    PaymentMethod? Method = null,
+    PaymentStatus? Status = null,
+    DateTime? FromUtc = null,
+    DateTime? ToUtc = null,
+    int Page = 1,
+    int PageSize = 20);
+
+public sealed record RequestPaymentReversalRequest(string Reason);
+
 public sealed record PayOsWebhookDataInput(
     string ExternalEventId,
     bool Success,

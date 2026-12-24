@@ -1,5 +1,4 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useId, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -19,6 +18,7 @@ import { Button } from '@/components/common/Button'
 import { StatCard } from '@/components/common/StatCard'
 import { notify } from '@/components/common/Toast'
 import { useAuth } from '@/features/auth/auth.hook'
+import { useMembershipPolicy } from '@/features/settings/settings.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { CustomerHistoryPanel } from '../components/CustomerHistoryPanel'
 import { CustomerHistorySummaryCards } from '../components/CustomerHistorySummaryCards'
@@ -43,11 +43,11 @@ export default function CustomerDetailPage() {
   const navigate = useNavigate()
   const { session, signOut } = useAuth()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('customerDetail')
-  const canUpdateCustomer = screenAccess.canUpdate && can('Customers.UpdateCustomer')
+  const canUpdateCustomer = can('Customers.UpdateCustomer')
   const tabsBaseId = useId()
 
   const { data: customer, isLoading, isError, error } = useCustomer(id)
+  const membershipPolicy = useMembershipPolicy()
   const updateCustomerMutation = useUpdateCustomer()
 
   // Inventory (INVENTORY_MANAGER) chỉ được xem tab thu mua (CUS-003).
@@ -60,7 +60,7 @@ export default function CustomerDetailPage() {
   const [isNationalIdRevealed, setIsNationalIdRevealed] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
 
-  const currentUser = session?.user ?? { name: 'Nhân viên', role: 'Quản trị viên' }
+  const currentUser = session?.user
 
   const navigateFromSidebar = (sidebarId: string) => {
     const targetPath = workspacePathFor(sidebarId)
@@ -82,7 +82,6 @@ export default function CustomerDetailPage() {
         <MainLayout
             actionButton={backToListButton}
             breadcrumbs={[
-              { label: 'Không gian làm việc' },
               { label: 'Khách hàng', to: customerPaths.customerList },
               { label: 'Hồ sơ 360°' },
             ]}
@@ -104,7 +103,6 @@ export default function CustomerDetailPage() {
         <MainLayout
             actionButton={backToListButton}
             breadcrumbs={[
-              { label: 'Không gian làm việc' },
               { label: 'Khách hàng', to: customerPaths.customerList },
               { label: 'Không tìm thấy' },
             ]}
@@ -133,7 +131,7 @@ export default function CustomerDetailPage() {
   }
 
   const tierBadge = getTierBadge(customer.tierName)
-  const policy = getTierPolicy(customer.tierName, customer.eligibleSpend)
+  const policy = getTierPolicy(customer.tierName, customer.eligibleSpend, membershipPolicy.data)
   const violationCount = customer.isFlagged || customer.flagReason ? 1 : 0
 
   const allTabs: Array<{ id: HistoryTabId; label: string; count: number }> = [
@@ -201,7 +199,6 @@ export default function CustomerDetailPage() {
       <MainLayout
           actionButton={backToListButton}
           breadcrumbs={[
-            { label: 'Không gian làm việc' },
             { label: 'Khách hàng', to: customerPaths.customerList },
             { label: customer.fullName },
           ]}
@@ -232,7 +229,7 @@ export default function CustomerDetailPage() {
                 <span
                     className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tierBadge.bg} ${tierBadge.text} ${tierBadge.border}`}
                 >
-                  Hạng {policy.label}
+                  Hạng {tierBadge.label}
                 </span>
                   {customer.isFlagged ? (
                       <Badge dot size="sm" variant="danger">
@@ -317,7 +314,7 @@ export default function CustomerDetailPage() {
                 {formatVnd(customer.eligibleSpend)}
               </p>
 
-              <div
+              {policy ? <><div
                   aria-label="Tiến độ nâng hạng thành viên"
                   aria-valuemax={100}
                   aria-valuemin={0}
@@ -343,7 +340,7 @@ export default function CustomerDetailPage() {
                         <>Đã đạt ngưỡng chi tiêu Hạng {policy.nextTierLabel} ({formatVnd(policy.nextTierThreshold)})</>
                     )
                 ) : (
-                    <>Đã đạt hạng thành viên cao nhất (từ 3.000.000 đ)</>
+                    <>Đã đạt hạng thành viên cao nhất</>
                 )}
               </p>
 
@@ -356,13 +353,16 @@ export default function CustomerDetailPage() {
                   </li>
                   <li>
                     •{' '}
-                    {policy.rentDiscountPct > 0
+                    {policy.rentDiscountPct > 0 || policy.saleDiscountPct > 0
                         ? `Giảm ${policy.rentDiscountPct}% phí thuê & ${policy.saleDiscountPct}% giá mua sách`
                         : 'Chưa áp dụng giảm giá thuê & mua sách (0%)'}
                   </li>
                   <li>• Không giảm tiền cọc (100% giá bán thực tế)</li>
                 </ul>
-              </div>
+              </div></> : <p className="mt-3 text-xs text-slate-600" role="status">
+                {membershipPolicy.isError ? 'Không thể tải chính sách thành viên.' : 'Đang tải chính sách thành viên…'}
+                {membershipPolicy.isError && <button className="ml-2 font-semibold text-indigo-700 underline" onClick={() => void membershipPolicy.refetch()} type="button">Thử lại</button>}
+              </p>}
             </div>
 
             {/* Primary Actions */}
@@ -405,9 +405,9 @@ export default function CustomerDetailPage() {
             {/* 3 Metric Summary Cards */}
             <div className="grid gap-4 sm:grid-cols-3">
               <StatCard
-                  description={`${summary?.activeSlipCount ?? 0} phiếu đang lưu hành · hạn mức ${policy.maxBooks} cuốn`}
+                  description={`${summary?.activeSlipCount ?? 0} phiếu đang lưu hành${policy ? ` · hạn mức ${policy.maxBooks} cuốn` : ''}`}
                   label="Đang giữ"
-                  value={`${summary?.heldBookCount ?? 0}/${policy.maxBooks} cuốn`}
+                  value={`${summary?.heldBookCount ?? 0}${policy ? `/${policy.maxBooks}` : ''} cuốn`}
                   valueColor="default"
               />
               <StatCard
@@ -519,7 +519,7 @@ export default function CustomerDetailPage() {
                     </div>
                 )}
 
-                {activeTab ? <CustomerHistoryPanel customerId={customer.id} key={activeTab} tab={activeTab} /> : <p className="text-sm text-slate-500">B?n ch?a ???c c?p quy?n xem l?ch s? giao d?ch.</p>}
+                {activeTab ? <CustomerHistoryPanel customerId={customer.id} key={activeTab} tab={activeTab} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem lịch sử giao dịch.</p>}
               </div>
 
               {/* Operational Status Banner */}
@@ -548,7 +548,7 @@ export default function CustomerDetailPage() {
                   >
                     <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
                     <p>
-                      Hồ sơ đủ điều kiện thuê mới: tối đa <strong>{policy.maxBooks} cuốn</strong> ({policy.maxRentalDays} ngày/phiếu), không có nợ cước quá hạn. Giao dịch đủ điều kiện được cộng vào chi tiêu hợp lệ để xét hạng thành viên.
+                      Hồ sơ đủ điều kiện thuê mới{policy && <>: tối đa <strong>{policy.maxBooks} cuốn</strong> ({policy.maxRentalDays} ngày/phiếu)</>}, không có nợ cước quá hạn. Giao dịch đủ điều kiện được cộng vào chi tiêu hợp lệ để xét hạng thành viên.
                     </p>
                   </div>
               )}

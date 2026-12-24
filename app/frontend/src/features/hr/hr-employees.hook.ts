@@ -6,6 +6,7 @@ import {
   getHrEmployeeShifts,
   listHrEmployees,
   resendHrEmployeeSetupEmail,
+  unlockHrEmployee,
   updateHrEmployee,
 } from './hr-employees.service'
 import type {
@@ -81,6 +82,18 @@ export function useResendSetupEmailMutation() {
   return useMutation({
     mutationKey: ['hr', 'employees', 'resend-setup-email'],
     mutationFn: (employeeId: string) => resendHrEmployeeSetupEmail(employeeId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: hrEmployeeKeys.all })
+    },
+  })
+}
+
+export function useUnlockEmployeeMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: ['hr', 'employees', 'unlock'],
+    mutationFn: ({ employeeId, reason }: { employeeId: string; reason?: string }) =>
+      unlockHrEmployee(employeeId, reason),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: hrEmployeeKeys.all })
     },

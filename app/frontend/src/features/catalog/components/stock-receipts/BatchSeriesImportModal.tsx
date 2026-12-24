@@ -13,21 +13,25 @@ export type BatchSeriesImportParams = {
 }
 
 type BatchSeriesImportModalProps = {
+  isSearchingSeries?: boolean
+  onChangeSeriesSearch?: (query: string) => void
   onClose: () => void
   onSubmit: (params: BatchSeriesImportParams) => boolean
   seriesOptions: SelectOption<string>[]
 }
 
 export function BatchSeriesImportModal({
+  isSearchingSeries = false,
+  onChangeSeriesSearch,
   onClose,
   onSubmit,
   seriesOptions,
 }: BatchSeriesImportModalProps) {
   const [seriesId, setSeriesId] = useState(() => seriesOptions[0]?.value ?? '')
   const [fromVol, setFromVol] = useState('1')
-  const [toVol, setToVol] = useState('5')
-  const [quantityEach, setQuantityEach] = useState('5')
-  const [unitCost, setUnitCost] = useState('25000')
+  const [toVol, setToVol] = useState('')
+  const [quantityEach, setQuantityEach] = useState('')
+  const [unitCost, setUnitCost] = useState('')
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -49,12 +53,14 @@ export function BatchSeriesImportModal({
   return (
     <CatalogDialog
       onClose={onClose}
-      title="Nhập kho theo Trọn bộ (Boxset / Series)"
+      title="Nhập theo bộ sách"
     >
       <form className="space-y-4" onSubmit={handleSubmit}>
         <SelectBox
+          isLoading={isSearchingSeries}
           label="Chọn Bộ sách *"
           onChange={setSeriesId}
+          onSearchChange={onChangeSeriesSearch}
           options={seriesOptions}
           placeholder="Chọn bộ sách..."
           searchPlaceholder="Tìm tên bộ sách..."
@@ -90,12 +96,13 @@ export function BatchSeriesImportModal({
           label="Giá vốn / cuốn (VNĐ)"
           min={0}
           onChange={(e) => setUnitCost(e.target.value)}
+          placeholder="Nhập giá vốn thực tế..."
           required
           type="number"
           value={unitCost}
         />
         <p className="text-xs text-slate-500">
-          Hệ thống chỉ lấy các ấn bản thuộc bộ sách đã chọn trong khoảng tập tương ứng; ấn bản đã có sẵn trong phiếu sẽ được cộng dồn số lượng.
+          Ấn bản đã có trong phiếu được cộng dồn số lượng.
         </p>
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button onClick={onClose} type="button" variant="ghost">

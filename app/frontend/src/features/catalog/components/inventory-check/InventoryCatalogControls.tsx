@@ -17,11 +17,13 @@ type InventoryCatalogControlsProps = {
   categoryOptions: SelectOption<string>[]
   currentUserName: string
   hasActiveFilters: boolean
+  isFetchingSeries: boolean
   onChangeAvailabilityFilter: (val: InventoryAvailabilityFilter) => void
   onChangeCategoryFilter: (val: string) => void
   onChangeScanInput: (val: string) => void
   onChangeSearchTerm: (val: string) => void
   onChangeSeriesFilter: (val: string) => void
+  onChangeSeriesSearch: (val: string) => void
   onChangeShowSelectedOnly: (next: boolean) => void
   onChangeStatusFilter: (val: InventoryStatusFilter) => void
   onClearSelection: () => void
@@ -30,6 +32,7 @@ type InventoryCatalogControlsProps = {
   onOpenRequestsModal: () => void
   onResetFilters: () => void
   onScanSubmit: (event: FormEvent) => void
+  pendingRequestsCount: number
   scanError: string
   scanInput: string
   scanning: boolean
@@ -39,7 +42,6 @@ type InventoryCatalogControlsProps = {
   seriesOptions: SelectOption<string>[]
   showSelectedOnly: boolean
   statusFilter: InventoryStatusFilter
-  totalRequestsCount: number
 }
 
 export function InventoryCatalogControls({
@@ -50,11 +52,13 @@ export function InventoryCatalogControls({
   categoryOptions,
   currentUserName,
   hasActiveFilters,
+  isFetchingSeries,
   onChangeAvailabilityFilter,
   onChangeCategoryFilter,
   onChangeScanInput,
   onChangeSearchTerm,
   onChangeSeriesFilter,
+  onChangeSeriesSearch,
   onChangeShowSelectedOnly,
   onChangeStatusFilter,
   onClearSelection,
@@ -63,6 +67,7 @@ export function InventoryCatalogControls({
   onOpenRequestsModal,
   onResetFilters,
   onScanSubmit,
+  pendingRequestsCount,
   scanError,
   scanInput,
   scanning,
@@ -72,7 +77,6 @@ export function InventoryCatalogControls({
   seriesOptions,
   showSelectedOnly,
   statusFilter,
-  totalRequestsCount,
 }: InventoryCatalogControlsProps) {
   return (
     <>
@@ -80,7 +84,7 @@ export function InventoryCatalogControls({
         <div>
           <h2 className="text-sm font-bold text-slate-900">Danh mục kiểm kê toàn bộ kho sách</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Người kiểm: <strong className="text-slate-800">{currentUserName}</strong> · Quét mã vạch để tự động tick chọn & nhảy đến đúng bản sách trên bảng; tồn kho chỉ thay đổi sau khi Quản lý duyệt đề nghị.
+            Người kiểm: <strong className="text-slate-800">{currentUserName}</strong>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -90,7 +94,7 @@ export function InventoryCatalogControls({
             type="button"
             variant="outline"
           >
-            Đề nghị đã lập ({totalRequestsCount})
+            Đề nghị điều chỉnh{pendingRequestsCount ? ` · ${pendingRequestsCount} chờ duyệt` : ''}
           </Button>
           <Button
             icon={<ExternalLink className="h-4 w-4" />}
@@ -151,8 +155,10 @@ export function InventoryCatalogControls({
           <SelectBox
             disabled={showSelectedOnly}
             hideLabel
+            isLoading={isFetchingSeries}
             label="Lọc theo bộ sách"
             onChange={onChangeSeriesFilter}
+            onSearchChange={onChangeSeriesSearch}
             options={seriesOptions}
             searchPlaceholder="Tìm bộ sách..."
             value={seriesFilter}

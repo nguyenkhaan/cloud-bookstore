@@ -26,7 +26,6 @@ export type CreateBuybackPayload = {
   sellerPhone: string
   payoutMethod: BuybackPayoutMethod
   exceedReason?: string | null
-  managerPin?: string | null
   completeImmediately: boolean
   lines: CreateBuybackLinePayload[]
 }
@@ -76,12 +75,27 @@ export async function createCustomerBuyback(
 
 export async function completeCustomerBuyback(
   buybackId: string,
-  payload: { payoutMethod: BuybackPayoutMethod; managerPin?: string | null; note?: string | null },
+  payload: { payoutMethod: BuybackPayoutMethod; note?: string | null },
 ): Promise<CustomerBuybackDetailDto> {
   try {
     const res = await privateClient.post<CustomerBuybackDetailDto>(
       `/buybacks/${encodeURIComponent(buybackId)}/complete`,
       payload,
+    )
+    return res.data
+  } catch (err) {
+    throw new Error(extractErrorMessage(err))
+  }
+}
+
+export async function requestBuybackReversal(
+  buybackId: string,
+  reason: string,
+): Promise<{ id: string; referenceCode: string; status: string }> {
+  try {
+    const res = await privateClient.post<{ id: string; referenceCode: string; status: string }>(
+      `/buybacks/${encodeURIComponent(buybackId)}/reversal-requests`,
+      { reason: reason.trim() },
     )
     return res.data
   } catch (err) {

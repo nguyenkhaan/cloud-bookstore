@@ -3,7 +3,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Diagnostics.CodeAnalysis;
 using backend.src.Configurations;
 using backend.src.Data;
+using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
+using backend.src.Dto.Common;
 using backend.src.Dto.PaymentDto;
 using backend.src.Dto.Settings;
 using backend.src.Exceptions;
@@ -18,8 +20,10 @@ namespace backend.src.Services;
 
 public sealed class PaymentService(AppDbContext db, SystemSettingsService settings, TimeProvider clock,
     IHttpContextAccessor httpContext, SaleService sales, AuditLogService auditLogs, IPayOsClient payOsClient,
-    IConfiguration configuration)
+    IConfiguration configuration, RentalService? rentals = null)
 {
+    public const string PaymentReversalSourceEntityType = "Payment";
+    public const string PaymentReversalRequestType = "ĐẢO_THANH_TOÁN";
     private const string PayOsProvider = "payos";
     private const long MaxSafeOrderCode = 9_007_199_254_740_991;
 
@@ -60,6 +64,49 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
             var payout = await CreateCashPayoutAsync(request, key, ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
             return payout;
+        }
+
+        if (request.PaymentType == PaymentType.RENTAL_DEPOSIT)
+        {
+            if (request.Method != PaymentMethod.BANK_TRANSFER || request.Direction != PaymentDirection.IN)
+                throw new BadRequestException("Thanh toán cọc thuê sách qua Payments API chỉ hỗ trợ chuyển khoản PayOS tiền vào.");
+
+            var slip = await db.RentalSlips.FirstOrDefaultAsync(s => s.Id == request.RentalSlipId!.Value, ct)
+                ?? throw new NotFoundException("Không tìm thấy phiếu thuê.");
+            if (slip.Status is not (RentalSlipStatus.DRAFT or RentalSlipStatus.AWAITING_DEPOSIT))
+                throw new ConflictException("Chỉ có thể khởi tạo thanh toán cọc cho phiếu thuê nháp hoặc chờ cọc.");
+
+            var pendingLines = await db.RentalLines.AsNoTracking()
+                .Where(l => l.SlipId == slip.Id && l.Status == RentalLineStatus.PENDING_DEPOSIT)
+                .ToListAsync(ct);
+            if (pendingLines.Count == 0)
+                throw new BadRequestException("Phiếu thuê chưa có bản sách nào để thu cọc.");
+
+            var totalDeposit = pendingLines.Sum(l => l.DepositAmount);
+            if (request.Amount.HasValue && request.Amount != totalDeposit)
+                throw new BadRequestException("Số tiền thanh toán phải bằng 100% tổng tiền cọc của phiếu thuê.");
+
+            var depositActorId = ResolveActorId();
+            var depositNow = clock.GetUtcNow().UtcDateTime;
+            var depositPayment = new PaymentModel
+            {
+                Id = Guid.NewGuid(),
+                PaymentNo = SaleInvoiceHelper.GeneratePaymentNo(depositNow),
+                IdempotencyKey = key,
+                Direction = PaymentDirection.IN,
+                PaymentType = PaymentType.RENTAL_DEPOSIT,
+                Method = PaymentMethod.BANK_TRANSFER,
+                Amount = totalDeposit,
+                Status = PaymentStatus.PENDING,
+                RentalSlipId = slip.Id,
+                CreatedBy = depositActorId,
+                CreatedAt = depositNow
+            };
+            db.Payments.Add(depositPayment);
+            await db.SaveChangesAsync(ct);
+            await AddAuditAsync("PAYMENT_CREATED", depositPayment.Id, new { depositPayment.PaymentNo, depositPayment.Amount, depositPayment.RentalSlipId }, "Khởi tạo thanh toán cọc thuê sách PayOS", depositActorId, ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+            return (await BuildDetailAsync(depositPayment, ct), true);
         }
 
         if (request.PaymentType != PaymentType.SALE)
@@ -142,6 +189,259 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         return (await BuildDetailAsync(payment, ct), true);
     }
 
+    public async Task<PagedResult<PaymentSummaryResponse>> GetPaymentsAsync(
+        PaymentQuery query,
+        CancellationToken ct = default)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var baseQuery = db.Payments.AsNoTracking();
+
+        if (query.Direction.HasValue)
+            baseQuery = baseQuery.Where(p => p.Direction == query.Direction.Value);
+
+        if (query.PaymentType.HasValue)
+            baseQuery = baseQuery.Where(p => p.PaymentType == query.PaymentType.Value);
+
+        if (query.Method.HasValue)
+            baseQuery = baseQuery.Where(p => p.Method == query.Method.Value);
+
+        if (query.Status.HasValue)
+            baseQuery = baseQuery.Where(p => p.Status == query.Status.Value);
+
+        if (query.FromUtc.HasValue)
+            baseQuery = baseQuery.Where(p => p.CreatedAt >= query.FromUtc.Value);
+
+        if (query.ToUtc.HasValue)
+            baseQuery = baseQuery.Where(p => p.CreatedAt <= query.ToUtc.Value);
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLowerInvariant();
+            baseQuery = baseQuery.Where(p =>
+                p.PaymentNo.ToLower().Contains(term)
+                || (p.BankReference != null && p.BankReference.ToLower().Contains(term)));
+        }
+
+        var totalCount = await baseQuery.CountAsync(ct);
+        var rows = await baseQuery
+            .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        var creatorIds = rows.Select(p => p.CreatedBy).Distinct().ToList();
+        var creators = creatorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Employees.AsNoTracking()
+                .Where(e => creatorIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+
+        var reversalKeys = rows.Select(p => $"payment-reversal-{p.Id:N}").ToList();
+        var reversedKeys = reversalKeys.Count == 0
+            ? new HashSet<string>()
+            : (await db.Payments.AsNoTracking()
+                .Where(p => p.IdempotencyKey != null && reversalKeys.Contains(p.IdempotencyKey))
+                .Select(p => p.IdempotencyKey!)
+                .ToListAsync(ct)).ToHashSet();
+
+        var items = rows.Select(p => new PaymentSummaryResponse(
+            p.Id,
+            p.PaymentNo,
+            p.Direction,
+            p.PaymentType,
+            p.Method,
+            p.Status,
+            p.Amount,
+            p.CashSessionId,
+            p.SaleInvoiceId,
+            p.RentalSlipId,
+            p.ReturnId,
+            p.StockReceiptId,
+            p.WorkRecordId,
+            p.BankReference,
+            p.CreatedBy,
+            creators.GetValueOrDefault(p.CreatedBy),
+            p.CreatedAt,
+            p.PaidAt,
+            reversedKeys.Contains($"payment-reversal-{p.Id:N}"))).ToList();
+
+        return new PagedResult<PaymentSummaryResponse>(items, page, pageSize, totalCount);
+    }
+
+    public async Task<DisposalReversalApprovalDetailResponse> RequestReversalAsync(
+        Guid paymentId,
+        RequestPaymentReversalRequest request,
+        CancellationToken ct = default)
+    {
+        var actorId = ResolveActorId();
+        if (actorId == Guid.Empty)
+            throw new ForbiddenException("Không xác định được danh tính người lập yêu cầu.");
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            throw new BadRequestException("Bắt buộc phải nhập lý do đảo giao dịch thanh toán.");
+
+        var payment = await db.Payments.AsNoTracking().FirstOrDefaultAsync(p => p.Id == paymentId, ct)
+            ?? throw new NotFoundException("Không tìm thấy giao dịch thanh toán.");
+
+        if (payment.Status != PaymentStatus.SUCCEEDED)
+            throw new ConflictException($"Chỉ được yêu cầu đảo giao dịch thanh toán đã thành công (hiện tại: {payment.Status}).");
+
+        var reversalKey = $"payment-reversal-{payment.Id:N}";
+        var alreadyReversed = await db.Payments.AsNoTracking()
+            .AnyAsync(p => p.IdempotencyKey == reversalKey, ct);
+        if (alreadyReversed)
+            throw new ConflictException($"Giao dịch thanh toán '{payment.PaymentNo}' đã có giao dịch đảo trước đó.");
+
+        var hasPending = await db.ApprovalRequests.AsNoTracking()
+            .AnyAsync(r => r.SourceEntityType == PaymentReversalSourceEntityType
+                && r.SourceEntityId == payment.Id
+                && r.Status == ApprovalStatus.PENDING_APPROVAL, ct);
+        if (hasPending)
+            throw new ConflictException($"Giao dịch '{payment.PaymentNo}' đang có yêu cầu đảo chờ duyệt.");
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var approval = new ApprovalRequestModel
+        {
+            Id = Guid.NewGuid(),
+            RequestType = PaymentReversalRequestType,
+            SourceEntityType = PaymentReversalSourceEntityType,
+            SourceEntityId = payment.Id,
+            ReferenceCode = payment.PaymentNo,
+            TitleName = $"Giao dịch {payment.PaymentType} ({payment.Method})",
+            Amount = payment.Amount,
+            Reason = request.Reason.Trim(),
+            Details = $"Direction:{payment.Direction};Method:{payment.Method};PaymentType:{payment.PaymentType}",
+            Status = ApprovalStatus.PENDING_APPROVAL,
+            RequestedBy = actorId,
+            RequestedAt = now
+        };
+
+        db.ApprovalRequests.Add(approval);
+        await db.SaveChangesAsync(ct);
+
+        await AddAuditAsync("PAYMENT_REVERSAL_REQUESTED", payment.Id, new
+        {
+            payment.PaymentNo,
+            ApprovalRequestId = approval.Id,
+            Reason = approval.Reason
+        }, approval.Reason, actorId, ct);
+
+        var requester = await db.Employees.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == actorId, ct);
+
+        return new DisposalReversalApprovalDetailResponse(
+            approval.Id,
+            approval.RequestType,
+            approval.ReferenceCode,
+            approval.TitleName,
+            approval.Amount,
+            approval.Reason,
+            approval.Status,
+            approval.RequestedBy,
+            requester?.FullName ?? "Nhân viên",
+            approval.RequestedAt,
+            approval.DecidedBy,
+            null,
+            approval.DecidedAt,
+            approval.DecisionReason,
+            approval.Details,
+            []);
+    }
+
+    public async Task<PaymentDetailResponse> ExecuteReversalAsync(
+        Guid paymentId,
+        Guid adminActorId,
+        string? reason,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
+
+        var payment = await LockPaymentAsync(paymentId, ct);
+        if (payment.Status != PaymentStatus.SUCCEEDED)
+            throw new ConflictException($"Chỉ được đảo giao dịch thanh toán đã thành công (hiện tại: {payment.Status}).");
+
+        var reversalKey = $"payment-reversal-{payment.Id:N}";
+        var existingReversal = await db.Payments.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.IdempotencyKey == reversalKey, ct);
+        if (existingReversal is not null)
+            throw new ConflictException($"Giao dịch thanh toán '{payment.PaymentNo}' đã được đảo trước đó.");
+
+        var reverseDirection = payment.Direction == PaymentDirection.IN
+            ? PaymentDirection.OUT
+            : PaymentDirection.IN;
+
+        Guid? cashSessionId = null;
+        if (payment.Method == PaymentMethod.CASH)
+        {
+            var openSessionId = await db.CashSessions
+                .Where(s => s.Status == CashSessionStatus.OPEN)
+                .OrderByDescending(s => s.OpenedAt)
+                .Select(s => (Guid?)s.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (openSessionId.HasValue)
+            {
+                var session = await SaleInvoiceHelper.LockCashSessionAsync(db, openSessionId.Value, ct)
+                    ?? throw new ConflictException("Ca két tiền mặt không còn mở.");
+                if (reverseDirection == PaymentDirection.OUT)
+                {
+                    var theoretical = (await CashSessionBalanceHelper.CalculateAsync(db, session, ct)).TheoreticalBalance;
+                    if (payment.Amount > theoretical)
+                    {
+                        throw new ConflictException(
+                            $"Số dư két hiện tại ({theoretical:N0} VNĐ) không đủ để hoàn/đảo chi {payment.Amount:N0} VNĐ.");
+                    }
+                }
+                cashSessionId = session.Id;
+            }
+            else if (reverseDirection == PaymentDirection.OUT)
+            {
+                throw new ConflictException("Cần mở ca két tiền mặt để thực hiện đảo chi tiền mặt.");
+            }
+        }
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var reversalPayment = new PaymentModel
+        {
+            Id = Guid.NewGuid(),
+            PaymentNo = SaleInvoiceHelper.GeneratePaymentNo(now),
+            IdempotencyKey = reversalKey,
+            Direction = reverseDirection,
+            PaymentType = payment.PaymentType,
+            Method = payment.Method,
+            Amount = payment.Amount,
+            Status = PaymentStatus.SUCCEEDED,
+            CashSessionId = cashSessionId,
+            SaleInvoiceId = payment.SaleInvoiceId,
+            RentalSlipId = payment.RentalSlipId,
+            ReturnId = payment.ReturnId,
+            StockReceiptId = payment.StockReceiptId,
+            WorkRecordId = payment.WorkRecordId,
+            CreatedBy = adminActorId,
+            CreatedAt = now,
+            PaidAt = now
+        };
+
+        db.Payments.Add(reversalPayment);
+        await db.SaveChangesAsync(ct);
+
+        await AddAuditAsync("PAYMENT_REVERSED", payment.Id, new
+        {
+            OriginalPaymentNo = payment.PaymentNo,
+            ReversalPaymentId = reversalPayment.Id,
+            ReversalPaymentNo = reversalPayment.PaymentNo,
+            Direction = reverseDirection.ToString(),
+            payment.Amount,
+            Reason = reason
+        }, string.IsNullOrWhiteSpace(reason) ? $"Đảo giao dịch thanh toán {payment.PaymentNo}" : reason.Trim(), adminActorId, ct);
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return await BuildDetailAsync(reversalPayment, ct);
+    }
+
     public async Task<PaymentDetailResponse> GetPaymentByIdAsync(Guid id, CancellationToken ct)
     {
         await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
@@ -192,14 +492,30 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
             await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
             var source = await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct)
                 ?? throw new NotFoundException($"Không tìm thấy giao dịch '{id}'.");
-            if (source.SaleInvoiceId is not Guid saleInvoiceId || source.PaymentType != PaymentType.SALE)
-                throw new BadRequestException("PayOS chỉ hỗ trợ hóa đơn bán.");
-            invoiceId = saleInvoiceId;
-            var invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, ct);
-            if (invoice?.Status != SaleInvoiceStatus.DRAFT) throw new ConflictException("Chứng từ không còn ở trạng thái có thể thanh toán.");
+            long expectedAmount;
+            if (source.PaymentType == PaymentType.SALE && source.SaleInvoiceId is Guid saleInvoiceId)
+            {
+                invoiceId = saleInvoiceId;
+                var invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, invoiceId, ct);
+                if (invoice?.Status != SaleInvoiceStatus.DRAFT) throw new ConflictException("Chứng từ không còn ở trạng thái có thể thanh toán.");
+                expectedAmount = invoice.TotalPayable;
+            }
+            else if (source.PaymentType == PaymentType.RENTAL_DEPOSIT && source.RentalSlipId is Guid rentalSlipId)
+            {
+                var slip = await db.RentalSlips.AsNoTracking().FirstOrDefaultAsync(s => s.Id == rentalSlipId, ct);
+                if (slip is null || slip.Status is not (RentalSlipStatus.DRAFT or RentalSlipStatus.AWAITING_DEPOSIT))
+                    throw new ConflictException("Phiếu thuê không còn ở trạng thái chờ thanh toán cọc.");
+                expectedAmount = await db.RentalLines.AsNoTracking()
+                    .Where(l => l.SlipId == rentalSlipId && l.Status == RentalLineStatus.PENDING_DEPOSIT)
+                    .SumAsync(l => l.DepositAmount, ct);
+            }
+            else
+            {
+                throw new BadRequestException("PayOS chỉ hỗ trợ hóa đơn bán và tiền cọc phiếu thuê.");
+            }
             var payment = await LockPaymentAsync(id, ct);
-            if (payment.Amount != invoice.TotalPayable)
-                throw new ConflictException("Tổng hóa đơn đã thay đổi, vui lòng tạo giao dịch thanh toán mới.");
+            if (payment.Amount != expectedAmount)
+                throw new ConflictException("Tổng số tiền chứng từ đã thay đổi, vui lòng tạo giao dịch thanh toán mới.");
             if (payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN)
                 throw new BadRequestException("PayOS chỉ dùng cho giao dịch chuyển khoản tiền vào.");
             if (payment.Status is not (PaymentStatus.PENDING or PaymentStatus.EXPIRED))
@@ -274,6 +590,57 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         if (transaction is not null) await transaction.CommitAsync(CancellationToken.None);
     }
 
+    public async Task<PaymentDetailResponse> SyncPayOsPaymentAsync(Guid id, CancellationToken ct = default)
+    {
+        var payment = await db.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct)
+            ?? throw new NotFoundException($"Không tìm thấy giao dịch '{id}'.");
+        if (payment.Method != PaymentMethod.BANK_TRANSFER || !payment.PayOsOrderCode.HasValue)
+            throw new BadRequestException("Giao dịch này chưa tạo link thanh toán PayOS.");
+        if (payment.Status == PaymentStatus.SUCCEEDED)
+            return await BuildDetailAsync(payment, ct);
+
+        var config = await settings.GetPayOsRuntimeConfigAsync(ct);
+        var credentials = GetPayOsCredentials(config) ?? throw PayOsUnavailable("Cấu hình PayOS chưa sẵn sàng.");
+        var linkIdentifier = !string.IsNullOrWhiteSpace(payment.PayOsPaymentLinkId)
+            ? payment.PayOsPaymentLinkId
+            : payment.PayOsOrderCode.Value.ToString();
+        var remote = await payOsClient.GetPaymentLinkAsync(credentials, linkIdentifier, ct);
+        if (remote is not null)
+        {
+            if (string.Equals(remote.Status, "PAID", StringComparison.OrdinalIgnoreCase) && remote.AmountPaid > 0)
+            {
+                await ProcessPayOsWebhookAsync(new PayOsWebhookDataInput(
+                    ExternalEventId: $"sync-{remote.OrderCode}-{remote.PaymentLinkId}",
+                    Success: true,
+                    Code: "00",
+                    OrderCode: remote.OrderCode,
+                    Amount: remote.AmountPaid,
+                    Description: $"Sync PayOS {payment.PaymentNo}",
+                    AccountNumber: null,
+                    Reference: remote.PaymentLinkId,
+                    PaymentLinkId: remote.PaymentLinkId,
+                    TransactionDateTime: clock.GetUtcNow().UtcDateTime.ToString("O")), ct);
+            }
+            else if ((string.Equals(remote.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(remote.Status, "EXPIRED", StringComparison.OrdinalIgnoreCase))
+                && payment.Status == PaymentStatus.PENDING)
+            {
+                await using var tx = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(db, ct);
+                var tracked = await LockPaymentAsync(id, ct);
+                if (tracked.Status == PaymentStatus.PENDING)
+                {
+                    tracked.Status = string.Equals(remote.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase)
+                        ? PaymentStatus.CANCELLED
+                        : PaymentStatus.EXPIRED;
+                    await db.SaveChangesAsync(ct);
+                }
+                if (tx is not null) await tx.CommitAsync(ct);
+            }
+        }
+
+        return await GetPaymentByIdAsync(id, ct);
+    }
+
     public async Task<PaymentWebhookAckResponse> ProcessPayOsWebhookAsync(PayOsWebhookDataInput input, CancellationToken ct = default)
     {
         db.ChangeTracker.Clear();
@@ -292,9 +659,11 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
         else
         {
             var candidate = await db.Payments.AsNoTracking().Where(item => item.PayOsOrderCode == input.OrderCode)
-                .Select(item => new { item.Id, item.SaleInvoiceId }).FirstOrDefaultAsync(ct);
+                .Select(item => new { item.Id, item.SaleInvoiceId, item.RentalSlipId, item.PaymentType }).FirstOrDefaultAsync(ct);
             SaleInvoiceModel? invoice = null;
+            RentalSlipModel? rentalSlip = null;
             if (candidate?.SaleInvoiceId is Guid sourceId) invoice = await SaleInvoiceHelper.LockSaleInvoiceAsync(db, sourceId, ct);
+            if (candidate?.RentalSlipId is Guid sourceRentalId) rentalSlip = await db.RentalSlips.FirstOrDefaultAsync(s => s.Id == sourceRentalId, ct);
             if (candidate is not null) payment = await LockPaymentAsync(candidate.Id, ct);
             if (payment is null || payment.PayOsOrderCode != input.OrderCode) mismatch = PaymentWebhookMismatchReason.REFERENCE_NOT_FOUND;
             else if (string.IsNullOrEmpty(input.PaymentLinkId) || payment.PayOsPaymentLinkId != input.PaymentLinkId) mismatch = PaymentWebhookMismatchReason.PAYMENT_LINK_MISMATCH;
@@ -302,10 +671,13 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
             else if (payment.Status == PaymentStatus.CANCELLED || !payment.PayOsExpiresAt.HasValue) mismatch = PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
             else if (payment.Status == PaymentStatus.EXPIRED || payment.PayOsExpiresAt <= clock.GetUtcNow().UtcDateTime) mismatch = PaymentWebhookMismatchReason.EXPIRED_LATE;
             else if (payment.Status != PaymentStatus.PENDING || payment.Method != PaymentMethod.BANK_TRANSFER || payment.Direction != PaymentDirection.IN
-                || payment.PaymentType != PaymentType.SALE || invoice?.Status != SaleInvoiceStatus.DRAFT) mismatch = PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
+                || (payment.PaymentType == PaymentType.SALE && invoice?.Status != SaleInvoiceStatus.DRAFT)
+                || (payment.PaymentType == PaymentType.RENTAL_DEPOSIT && (rentalSlip is null || rentalSlip.Status is not (RentalSlipStatus.DRAFT or RentalSlipStatus.AWAITING_DEPOSIT)))
+                || (payment.PaymentType is not (PaymentType.SALE or PaymentType.RENTAL_DEPOSIT))) mismatch = PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
             else if (input.Amount < payment.Amount) mismatch = PaymentWebhookMismatchReason.UNDERPAID;
             else if (input.Amount > payment.Amount) mismatch = PaymentWebhookMismatchReason.OVERPAID;
-            else mismatch = await ValidateSettlementSourceAsync(invoice, payment.Amount, ct);
+            else if (payment.PaymentType == PaymentType.SALE && invoice is not null) mismatch = await ValidateSettlementSourceAsync(invoice, payment.Amount, ct);
+            else if (payment.PaymentType == PaymentType.RENTAL_DEPOSIT && rentalSlip is not null) mismatch = await ValidateRentalSettlementSourceAsync(rentalSlip, payment.Amount, ct);
             if (mismatch.HasValue) outcome = PaymentWebhookOutcome.RECONCILIATION_REQUIRED;
         }
         var evt = new PaymentWebhookEventModel
@@ -333,9 +705,29 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
                 PaymentId = payment.Id
             }, new AuditLogContext(null, httpContext.HttpContext?.Connection.RemoteIpAddress), ct);
         }
+        else if (outcome == PaymentWebhookOutcome.MATCHED && payment?.RentalSlipId is Guid settledRentalSlipId && rentals is not null)
+        {
+            await rentals.FinalizeRentalDepositInCurrentContextAsync(
+                settledRentalSlipId,
+                payment,
+                new AuditLogContext(null, httpContext.HttpContext?.Connection.RemoteIpAddress),
+                ct);
+        }
         await AddAuditAsync("PAYMENT_WEBHOOK_RECEIVED", evt.Id, new { Provider = provider, evt.ExternalEventId, Outcome = outcome.ToString(), Mismatch = mismatch?.ToString() }, "Xử lý webhook thanh toán", null, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return new(evt.Id, provider, evt.ExternalEventId, outcome.ToString(), mismatch?.ToString(), false, payment?.Id, payment?.Status.ToString());
+    }
+
+    private async Task<PaymentWebhookMismatchReason?> ValidateRentalSettlementSourceAsync(RentalSlipModel slip, long amount, CancellationToken ct)
+    {
+        var lines = await db.RentalLines.AsNoTracking()
+            .Where(l => l.SlipId == slip.Id && l.Status == RentalLineStatus.PENDING_DEPOSIT)
+            .ToListAsync(ct);
+        if (lines.Count == 0) return PaymentWebhookMismatchReason.INVALID_PAYMENT_STATE;
+        var expected = lines.Sum(l => l.DepositAmount);
+        if (amount < expected) return PaymentWebhookMismatchReason.UNDERPAID;
+        if (amount > expected) return PaymentWebhookMismatchReason.OVERPAID;
+        return null;
     }
 
     private async Task<PaymentWebhookMismatchReason?> ValidateSettlementSourceAsync(SaleInvoiceModel invoice, long amount, CancellationToken ct)
@@ -496,6 +888,17 @@ public sealed class PaymentService(AppDbContext db, SystemSettingsService settin
                 .Select(row => new SourceHeader(row.Id, null, row.PaymentStatus.ToString())).FirstOrDefaultAsync(ct),
             _ => null
         };
+        if (payment.PaymentType == PaymentType.RENTAL_DEPOSIT && payment.RentalSlipId is Guid slipId)
+        {
+            var rentalLines = await (from line in db.RentalLines.AsNoTracking()
+                                     join copy in db.BookCopies.AsNoTracking() on line.CopyId equals copy.Id
+                                     join edition in db.Editions.AsNoTracking() on copy.EditionId equals edition.Id
+                                     join title in db.Titles.AsNoTracking() on edition.TitleId equals title.Id
+                                     where line.SlipId == slipId
+                                     select new PaymentSourceLineDto(line.Id, copy.CopyBarcode, title.Name, line.DepositAmount, 0m, 0L, line.DepositAmount)).ToListAsync(ct);
+            return source is null ? null : new(payment.PaymentType, source.Id, source.Code, source.Status,
+                source.CustomerName, source.CustomerTier, payment.Amount, 0, payment.Amount, rentalLines);
+        }
         return source is null ? null : new(payment.PaymentType, source.Id, source.Code, source.Status,
             source.CustomerName, source.CustomerTier, payment.Amount, 0, payment.Amount, []);
     }

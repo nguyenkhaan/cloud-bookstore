@@ -13,9 +13,9 @@ import {
   StaffIcon,
   WarehouseIcon,
 } from '@/components/common/Icons'
-import { canReadAccess, getEffectiveAccess } from '@/routes/screen-access.policy'
+import { SCREEN_POLICIES, canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
 import type { AppRole } from '@/features/auth/role'
-import type { ScreenId } from '@/routes/screen-access.policy'
+import type { PermissionStatus, ScreenId } from '@/routes/screen-access.policy'
 
 export const workspacePaths = {
   overview: '/dashboard',
@@ -64,7 +64,23 @@ export const workspaceScreenIds: Record<WorkspaceItem, readonly ScreenId[]> = {
   settings: ['settings'],
 }
 
-export function workspacePathFor(item: string, roleCode?: string | null): string | undefined {
+function canReadWorkspace(
+  workspace: WorkspaceItem,
+  role: AppRole,
+  permissionCodes: ReadonlySet<string>,
+  permissionStatus: PermissionStatus,
+): boolean {
+  return workspaceScreenIds[workspace].some((screenId) =>
+    canReadAccess(resolveEffectiveScreenAccess(screenId, role, permissionCodes, permissionStatus)),
+  )
+}
+
+export function workspacePathFor(
+  item: string,
+  roleCode?: string | null,
+  permissionCodes: ReadonlySet<string> = new Set<string>(),
+  permissionStatus: PermissionStatus = 'loading',
+): string | undefined {
   if (!Object.hasOwn(workspacePaths, item)) return undefined
 
   const workspaceItem = item as WorkspaceItem
@@ -74,17 +90,53 @@ export function workspacePathFor(item: string, roleCode?: string | null): string
   const role = normalizeRoleCode(roleCode) as AppRole | null
   if (!role) return undefined
 
-  const readable = workspaceScreenIds[workspaceItem].some((screenId) =>
-    canReadAccess(getEffectiveAccess(screenId, role)),
+  return firstReadablePathIn(workspaceItem, role, permissionCodes, permissionStatus)
+}
+
+/**
+ * Entry path of a workspace for this user: its default screen when readable, otherwise the first
+ * screen of the group the user can read, so a nav item never lands on a screen they cannot open.
+ */
+function firstReadablePathIn(
+  workspace: WorkspaceItem,
+  role: AppRole,
+  permissionCodes: ReadonlySet<string>,
+  permissionStatus: PermissionStatus,
+): string | undefined {
+  const readable = workspaceScreenIds[workspace].filter((screenId) =>
+    canReadAccess(resolveEffectiveScreenAccess(screenId, role, permissionCodes, permissionStatus)),
   )
-  return readable ? path : undefined
+  if (readable.length === 0) return undefined
+  const defaultPath = workspacePaths[workspace]
+  return readable.some((screenId) => SCREEN_POLICIES[screenId].path === defaultPath)
+    ? defaultPath
+    : SCREEN_POLICIES[readable[0]].path
+}
+
+/** Readable sibling screen in the same workspace, used to redirect away from a screen the user cannot open. */
+export function readableSiblingPathFor(
+  screenId: ScreenId,
+  role: AppRole | null,
+  permissionCodes: ReadonlySet<string>,
+  permissionStatus: PermissionStatus,
+): string | undefined {
+  if (!role || permissionStatus !== 'ready') return undefined
+  const workspace = (Object.keys(workspaceScreenIds) as WorkspaceItem[])
+    .find((item) => workspaceScreenIds[item].includes(screenId))
+  return workspace ? firstReadablePathIn(workspace, role, permissionCodes, permissionStatus) : undefined
 }
 
 const preferredWorkspaces: readonly WorkspaceItem[] = ['overview', 'pos', 'customers', 'hr', 'settings']
 
-export function getFirstAllowedWorkspacePath(role: AppRole): string {
+export function getFirstAllowedWorkspacePath(
+  role: AppRole,
+  permissionCodes: ReadonlySet<string> = new Set<string>(),
+  permissionStatus: PermissionStatus = 'loading',
+): string {
   const allowedWorkspace = preferredWorkspaces.find((workspace) =>
-    workspaceScreenIds[workspace].some((screenId) => canReadAccess(getEffectiveAccess(screenId, role))),
+    canReadWorkspace(workspace, role, permissionCodes, permissionStatus),
   )
-  return allowedWorkspace ? workspacePaths[allowedWorkspace] : '/login'
+  return allowedWorkspace
+    ? firstReadablePathIn(allowedWorkspace, role, permissionCodes, permissionStatus) ?? '/login'
+    : '/login'
 }

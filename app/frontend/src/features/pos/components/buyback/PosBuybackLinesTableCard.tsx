@@ -50,7 +50,7 @@ export function PosBuybackLinesTableCard({
               {lines.length === 0 ? (
                 <tr>
                   <td className="px-6 py-8 text-center text-slate-400" colSpan={6}>
-                    Chưa có sách trong danh sách thu mua. Hãy tra cứu hoặc chọn ấn bản ở trên để thêm.
+                    Chưa có sách trong phiếu.
                   </td>
                 </tr>
               ) : (
@@ -116,7 +116,6 @@ export function PosBuybackLinesTableCard({
         <Card className="overflow-hidden" padding="none">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
             <h3 className="text-sm font-bold text-slate-900">Phiếu thu mua gần đây ({recentBuybacks.length})</h3>
-            <span className="text-xs text-slate-400">Nhấn vào dòng bất kỳ để xem mã vạch đã sinh</span>
           </div>
 
           <div className="overflow-x-auto">
@@ -157,9 +156,13 @@ export function PosBuybackLinesTableCard({
                         <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 border border-blue-200">
                           Đã duyệt - Chờ chi
                         </span>
-                      ) : (
+                      ) : item.status === 'PENDING_APPROVAL' ? (
                         <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 border border-amber-200">
                           Chờ Admin duyệt
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                          {item.status === 'DRAFT' ? 'Bản nháp' : item.status === 'REJECTED' ? 'Đã từ chối' : 'Đã hủy'}
                         </span>
                       )}
                     </td>

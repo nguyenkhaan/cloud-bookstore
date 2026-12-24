@@ -1,5 +1,4 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { ImagePlus, Pencil, Trash2 } from 'lucide-react'
@@ -16,11 +15,10 @@ type EditTab = 'details' | 'image'
 
 export function SeriesCardActions({ series }: { series: BookSeries }) {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogSeries')
-  const canUpdate = screenAccess.canUpdate && can('BookSeries.UpdateBookSeries')
-  const canUpdateStatus = screenAccess.canUpdate && can('BookSeries.UpdateBookSeriesStatus')
-  const canUpdateImage = screenAccess.canUpdate && can('BookSeries.UpdateBookSeriesImage') && can('Uploads.CreateSignature')
-  const canDelete = screenAccess.canUpdate && can('BookSeries.DeleteBookSeries')
+  const canUpdate = can('BookSeries.UpdateBookSeries')
+  const canUpdateStatus = can('BookSeries.UpdateBookSeriesStatus')
+  const canUpdateImage = can('BookSeries.UpdateBookSeriesImage') && can('Uploads.CreateSignature')
+  const canDelete = can('BookSeries.DeleteBookSeries')
   const editTriggerRef = useRef<HTMLButtonElement>(null)
   const deleteTriggerRef = useRef<HTMLButtonElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)

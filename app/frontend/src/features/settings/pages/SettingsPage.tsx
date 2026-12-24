@@ -3,12 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
 import { normalizeRoleCode } from '@/features/auth/role'
+import { usePermissions } from '@/hooks/usePermissions'
 import { SettingsTabBar } from '../components/SettingsTabBar'
 import { getVisibleSettingsTabs } from '../settings-tabs'
-import { ScrSys01RentalPolicy } from '../components/ScrSys01RentalPolicy'
-import { ScrSys02MembershipTiers } from '../components/ScrSys02MembershipTiers'
-import { ScrSys03RbacMatrix } from '../components/ScrSys03RbacMatrix'
-import { ScrSys04Integrations } from '../components/ScrSys04Integrations'
+import { RentalPolicySettings } from '../components/RentalPolicySettings'
+import { MembershipTierSettings } from '../components/MembershipTierSettings'
+import { BuybackPolicySettings } from '../components/BuybackPolicySettings'
+import { RbacMatrixSettings } from '../components/RbacMatrixSettings'
+import { IntegrationSettings } from '../components/IntegrationSettings'
 import { settingsPaths } from '../settings.route'
 import type { SystemTabKey } from '../settings.type'
 import { SettingsHistory } from '../components/SettingsHistory'
@@ -21,7 +23,9 @@ export default function SettingsPage() {
 
   const roleCode = session?.user?.roleCode
   const role = normalizeRoleCode(roleCode)
-  const visibleTabs = getVisibleSettingsTabs(roleCode)
+  const permissions = usePermissions()
+  const permissionStatus = permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'
+  const visibleTabs = getVisibleSettingsTabs(roleCode, permissions.permissionCodes, permissionStatus)
   const firstVisibleTab = visibleTabs[0]?.key ?? 'rental'
   const isAdmin = role === 'ADMIN'
 
@@ -29,6 +33,7 @@ export default function SettingsPage() {
   const requestedTab: SystemTabKey = useMemo(() => {
     const path = location.pathname
     if (path.includes('/settings/tiers')) return 'tiers'
+    if (path.includes('/settings/buyback')) return 'buyback'
     if (path.includes('/settings/rbac')) return 'rbac'
     if (path.includes('/settings/integrations')) return 'integrations'
     return 'rental'
@@ -57,6 +62,9 @@ export default function SettingsPage() {
       case 'tiers':
         navigate(settingsPaths.tiers)
         break
+      case 'buyback':
+        navigate(settingsPaths.buyback)
+        break
       case 'rbac':
         navigate(settingsPaths.rbac)
         break
@@ -72,6 +80,8 @@ export default function SettingsPage() {
         return 'Cấu hình Tham số Thuê, Trả & Khung phạt'
       case 'tiers':
         return 'Cấu hình Hạng thành viên & Chiết khấu'
+      case 'buyback':
+        return 'Thu mua sách cũ'
       case 'rbac':
         return 'Ma trận phân quyền RBAC'
       case 'integrations':
@@ -106,22 +116,27 @@ export default function SettingsPage() {
       <div className="flex w-full flex-col gap-6 pb-12">
         {visitedTabs.includes('rental') && (
           <div hidden={activeTab !== 'rental'}>
-            <ScrSys01RentalPolicy isAdmin={isAdmin} />
+            <RentalPolicySettings isAdmin={isAdmin} />
           </div>
         )}
         {visitedTabs.includes('tiers') && (
           <div hidden={activeTab !== 'tiers'}>
-            <ScrSys02MembershipTiers isAdmin={isAdmin} />
+            <MembershipTierSettings isAdmin={isAdmin} />
+          </div>
+        )}
+        {visitedTabs.includes('buyback') && (
+          <div hidden={activeTab !== 'buyback'}>
+            <BuybackPolicySettings isAdmin={isAdmin} />
           </div>
         )}
         {visitedTabs.includes('rbac') && (
           <div hidden={activeTab !== 'rbac'}>
-            <ScrSys03RbacMatrix isAdmin={isAdmin} />
+            <RbacMatrixSettings isAdmin={isAdmin} />
           </div>
         )}
         {visitedTabs.includes('integrations') && (
           <div hidden={activeTab !== 'integrations'}>
-            <ScrSys04Integrations isAdmin={isAdmin} />
+            <IntegrationSettings isAdmin={isAdmin} />
           </div>
         )}
         <SettingsHistory group={activeTab === 'tiers' ? 'membership' : activeTab} isAdmin={isAdmin} />

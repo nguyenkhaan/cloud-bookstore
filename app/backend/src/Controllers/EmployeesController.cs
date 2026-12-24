@@ -41,6 +41,13 @@ public sealed class EmployeesController(EmployeeService employeeService) : Contr
     public async Task<ActionResult<EmployeeShiftListDto>> Shifts(Guid employeeId, [FromQuery] int page = 1, [FromQuery] int pageSize = 5, CancellationToken cancellationToken = default)
         => Ok(await employeeService.GetShiftsAsync(employeeId, page, pageSize, cancellationToken));
 
+    [HttpPost("{employeeId:guid}/unlock")]
+    public async Task<ActionResult<EmployeeDto>> Unlock(Guid employeeId, [FromBody] UnlockEmployeeRequest? request, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var actorId)) return Unauthorized();
+        return Ok(await employeeService.UnlockAsync(actorId, employeeId, request, BuildContext(actorId), cancellationToken));
+    }
+
     [HttpPost("{employeeId:guid}/resend-setup-email")]
     public async Task<IActionResult> ResendSetupEmail(Guid employeeId, CancellationToken cancellationToken)
     {

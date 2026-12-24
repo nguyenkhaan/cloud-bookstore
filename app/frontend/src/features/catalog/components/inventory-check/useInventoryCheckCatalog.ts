@@ -60,8 +60,9 @@ export function useInventoryCheckCatalog() {
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
   const [selectedMap, setSelectedMap] = useState<Record<string, SelectedInventoryCopy>>({})
 
+  const [seriesSearch, setSeriesSearch] = useState('')
   const categoriesQuery = useCategoriesQuery()
-  const seriesQuery = useSeriesQuery()
+  const seriesQuery = useSeriesQuery(seriesSearch.trim())
 
   const trimmedSearch = searchTerm.trim()
   const catalogFilterBase = useMemo<Omit<BookCopyListFilters, 'page' | 'pageSize'>>(() => ({
@@ -231,6 +232,7 @@ export function useInventoryCheckCatalog() {
     hasActiveFilters,
     isError: !showSelectedOnly && copiesQuery.isError,
     isFetching: !showSelectedOnly && copiesQuery.isFetching,
+    isFetchingSeries: seriesQuery.isFetching,
     isLoading: !showSelectedOnly && copiesQuery.isLoading,
     lastScannedCopyId,
     refetchCopies: () => void copiesQuery.refetch(),
@@ -260,6 +262,7 @@ export function useInventoryCheckCatalog() {
       setSeriesFilter(val)
       setPage(1)
     },
+    setSeriesSearch,
     setShowSelectedOnly: (next: boolean) => {
       setShowSelectedOnly(next)
       setPage(1)

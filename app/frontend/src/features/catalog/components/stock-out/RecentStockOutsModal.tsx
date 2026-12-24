@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '@/components/common'
 import type { StockOutDetail } from '../../catalog.type'
 import { CatalogDialog } from '../CatalogDialog'
@@ -9,6 +10,8 @@ type RecentStockOutsModalProps = {
   onClose: () => void
   onSelectSlip: (slip: StockOutDetail) => void
   slips: readonly StockOutDetail[]
+  totalCount: number
+  pagination?: ReactNode
 }
 
 export function RecentStockOutsModal({
@@ -17,17 +20,16 @@ export function RecentStockOutsModal({
   onClose,
   onSelectSlip,
   slips,
+  totalCount,
+  pagination,
 }: RecentStockOutsModalProps) {
   return (
     <CatalogDialog
       onClose={onClose}
       size="lg"
-      title={`Phiếu xuất kho gần đây (${slips.length})`}
+      title={`Phiếu xuất kho (${totalCount})`}
     >
       <div className="space-y-4">
-        <p className="text-xs text-slate-500">
-          Nhấn vào một phiếu bất kỳ để xem chi tiết, bằng chứng hiện trạng và lịch sử xử lý.
-        </p>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="min-w-full divide-y divide-slate-100 text-xs">
@@ -35,8 +37,8 @@ export function RecentStockOutsModal({
               <tr>
                 <th className="px-4 py-3 text-left" scope="col">Mã phiếu / Loại xuất</th>
                 <th className="px-4 py-3 text-left" scope="col">Ngày lập</th>
-                <th className="px-4 py-3 text-left" scope="col">Số lượng</th>
-                <th className="px-4 py-3 text-left" scope="col">Tổng giá vốn</th>
+                <th className="px-4 py-3 text-right" scope="col">Số lượng</th>
+                <th className="px-4 py-3 text-right" scope="col">Tổng giá vốn</th>
                 <th className="px-4 py-3 text-left" scope="col">Trạng thái</th>
               </tr>
             </thead>
@@ -65,12 +67,12 @@ export function RecentStockOutsModal({
                       onClick={() => onSelectSlip(slip)}
                     >
                       <td className="px-4 py-3.5">
-                        <span className="font-mono font-bold text-slate-900 block">{slip.code}</span>
+                        <button className="block rounded text-left font-mono font-bold text-slate-900 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={(event) => { event.stopPropagation(); onSelectSlip(slip) }} type="button">{slip.code}</button>
                         <span className="text-slate-600">{slip.stockOutTypeLabel}</span>
                       </td>
                       <td className="px-4 py-3.5 text-slate-500">{formatDateTimeVi(slip.createdAt)}</td>
-                      <td className="px-4 py-3.5 text-slate-700">{slip.copyCount} bản sách</td>
-                      <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(slip.totalCost)}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums text-slate-700">{slip.copyCount} bản sách</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums font-medium text-slate-800">{formatVnd(slip.totalCost)}</td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
@@ -84,6 +86,7 @@ export function RecentStockOutsModal({
               )}
             </tbody>
           </table>
+          {pagination}
         </div>
 
         <div className="flex justify-end border-t border-slate-100 pt-3">

@@ -162,18 +162,15 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
                   )}
                 </div>
 
-                {/* Hướng dẫn nghiệp vụ */}
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-indigo-900 space-y-1">
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <span>💡 Lưu ý nghiệp vụ:</span>
-                  </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-800 space-y-1">
+                  <div className="font-semibold">Khi duyệt</div>
                   {detail.requestType === 'HỦY_HÓA_ĐƠN_BÁN' ? (
-                    <p className="text-[11px] text-indigo-800">
-                      Khi Quản lý phê duyệt: Hóa đơn bán lẻ sẽ được chuyển sang trạng thái HỦY, hệ thống tự động hoàn tiền và chuyển các cuốn sách liên quan trở lại trạng thái KHẢ DỤNG trên giá kệ.
+                    <p className="text-[11px] text-slate-700">
+                      Hóa đơn chuyển sang Đã hủy, hoàn tiền cho khách và các bản sách trở lại Khả dụng.
                     </p>
                   ) : (
-                    <p className="text-[11px] text-indigo-800">
-                      Khi Quản lý phê duyệt: Cuốn sách sẽ chuyển sang trạng thái ĐÃ THANH LÝ (DISPOSED), ghi nhận giá trị vốn tổn thất vào chi phí khấu hao cửa hàng.
+                    <p className="text-[11px] text-slate-700">
+                      Bản sách chuyển sang Đã thanh lý; giá vốn được ghi nhận vào chi phí tổn thất.
                     </p>
                   )}
                 </div>
@@ -230,7 +227,7 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  ⚠️ Bạn là người lập yêu cầu này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
+                  Bạn là người lập yêu cầu này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using backend.src.Configurations;
 using backend.src.Dto.AuditLogDto;
+using backend.src.Dto.Common;
 using backend.src.Dto.SaleDto;
 using backend.src.Models.Enums;
 using backend.src.Services;
@@ -15,6 +16,16 @@ namespace backend.src.Controllers;
 [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.CASHIER)}")]
 public class SalesController(SaleService saleService) : ControllerBase
 {
+    [HttpGet]
+    [ProducesResponseType<PagedResult<SaleInvoiceSummaryResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<SaleInvoiceSummaryResponse>>> GetSales(
+        [FromQuery] SaleQuery query,
+        CancellationToken cancellationToken)
+    {
+        var result = await saleService.GetSalesAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost]
     [ProducesResponseType<SaleInvoiceDetailResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -120,6 +131,29 @@ public class SalesController(SaleService saleService) : ControllerBase
     {
         var result = await saleService.CompleteSaleAsync(id, request, BuildAuditContext(), cancellationToken);
         return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/reversal-requests")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RequestReversal(
+        [FromRoute] Guid id,
+        [FromBody] RequestSaleReversalRequest request,
+        CancellationToken cancellationToken)
+    {
+        var approval = await saleService.RequestReversalAsync(id, request, BuildAuditContext(), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            approval.Id,
+            approval.RequestType,
+            approval.ReferenceCode,
+            approval.Amount,
+            approval.Status,
+            approval.Reason,
+            approval.RequestedAt
+        });
     }
 
     private Guid? GetActorId()

@@ -1,10 +1,14 @@
 import axios, { type AxiosError, type AxiosResponse } from 'axios'
 import { privateClient } from '@/api/client'
 import type {
+  BuybackPolicyConfig,
   IntegrationsConfig,
   MembershipPolicyConfig,
+  MembershipPolicyImpactPreview,
+  PreviewMembershipPolicyRequest,
   RbacMatrixConfig,
   RentalPolicyConfig,
+  UpdateBuybackPolicyRequest,
   UpdateIntegrationsRequest,
   UpdateMembershipPolicyRequest,
   UpdateRbacMatrixRequest,
@@ -61,6 +65,22 @@ export async function updateMembershipPolicy(request: UpdateMembershipPolicyRequ
   return requestData(() => privateClient.put<MembershipPolicyConfig>('/settings/membership-policy', request))
 }
 
+export async function previewMembershipPolicyImpact(
+  request: PreviewMembershipPolicyRequest,
+): Promise<MembershipPolicyImpactPreview> {
+  return requestData(() =>
+    privateClient.post<MembershipPolicyImpactPreview>('/settings/membership-policy/preview', request),
+  )
+}
+
+export async function getBuybackPolicy(): Promise<BuybackPolicyConfig> {
+  return requestData(() => privateClient.get<BuybackPolicyConfig>('/settings/buyback-policy'))
+}
+
+export async function updateBuybackPolicy(request: UpdateBuybackPolicyRequest): Promise<BuybackPolicyConfig> {
+  return requestData(() => privateClient.put<BuybackPolicyConfig>('/settings/buyback-policy', request))
+}
+
 export async function getRbacMatrix(): Promise<RbacMatrixConfig> {
   return requestData(() => privateClient.get<RbacMatrixConfig>('/settings/rbac-matrix'))
 }
@@ -83,4 +103,27 @@ export async function getMyPermissions(): Promise<string[]> {
 
 export async function getSettingsHistory(group: string): Promise<SettingsHistoryItem[]> {
   return requestData(() => privateClient.get<SettingsHistoryItem[]>(`/settings/history/${encodeURIComponent(group)}`))
+}
+
+export interface IntegrationTestResult {
+  success: boolean
+  provider: string
+  message: string
+  latencyMs: number
+}
+
+export async function testIsbnIntegration(isbn?: string): Promise<IntegrationTestResult> {
+  return requestData(() =>
+    privateClient.post<IntegrationTestResult>('/settings/integrations/test-isbn', {
+      isbn: isbn?.trim() || undefined,
+    }),
+  )
+}
+
+export async function testSmtpIntegration(recipientEmail?: string): Promise<IntegrationTestResult> {
+  return requestData(() =>
+    privateClient.post<IntegrationTestResult>('/settings/integrations/test-smtp', {
+      recipientEmail: recipientEmail?.trim() || undefined,
+    }),
+  )
 }

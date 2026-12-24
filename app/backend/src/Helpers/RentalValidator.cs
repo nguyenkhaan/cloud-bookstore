@@ -164,13 +164,14 @@ internal static class RentalValidator
     {
         EnsureCustomerNotFlagged(check.Customer);
 
+        var overdueCutoffUtc = check.NowUtc.AddHours(-Math.Max(0, check.GracePeriodHours));
         var hasOverdueSlip = await (
             from line in dbContext.RentalLines.AsNoTracking()
             join slip in dbContext.RentalSlips.AsNoTracking() on line.SlipId equals slip.Id
             where slip.CustomerId == check.Customer.Id &&
                   slip.Status == RentalSlipStatus.ACTIVE &&
                   line.Status == RentalLineStatus.RENTING &&
-                  line.DueAt < check.NowUtc
+                  line.DueAt < overdueCutoffUtc
             select line.Id)
             .AnyAsync(cancellationToken);
 
@@ -289,5 +290,6 @@ internal static class RentalValidator
         CustomerModel Customer,
         MembershipTierModel Tier,
         int AdditionalBooks,
-        DateTime NowUtc);
+        DateTime NowUtc,
+        int GracePeriodHours = 0);
 }

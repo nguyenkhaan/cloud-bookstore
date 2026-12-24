@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, Card, ConfirmationDialog } from '@/components/common'
 import { BarcodeLabelsPrintModal } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import { useCopyQuery, useCreateCopyLabelMutation, useDeleteCopyMutation, useEditionQuery, useTitleQuery, useUpdateCopyMutation, useUpdateCopyStatusMutation } from '../catalog.hook'
 import { availabilityLabel, formatVnd } from '../catalog.presentation'
@@ -18,11 +17,10 @@ export default function CopyDetailPage() {
   const { copyId = '' } = useParams()
   const navigate = useNavigate()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogCopyDetail')
-  const canUpdateCopy = screenAccess.canUpdate && can('BookCopies.UpdateBookCopy')
-  const canDeleteCopy = screenAccess.canUpdate && can('BookCopies.DeleteBookCopy')
-  const canUpdateStatus = screenAccess.canUpdate && can('BookCopies.UpdateBookCopyStatus')
-  const canCreateLabel = screenAccess.canUpdate && can('BookCopies.CreateBookCopyLabel')
+  const canUpdateCopy = can('BookCopies.UpdateBookCopy')
+  const canDeleteCopy = can('BookCopies.DeleteBookCopy')
+  const canUpdateStatus = can('BookCopies.UpdateBookCopyStatus')
+  const canCreateLabel = can('BookCopies.CreateBookCopyLabel')
   const [dialog, setDialog] = useState<'edit' | 'delete' | 'print' | null>(null)
   const [actionError, setActionError] = useState('')
   const copyQuery = useCopyQuery(copyId)

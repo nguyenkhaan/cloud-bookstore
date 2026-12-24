@@ -3,6 +3,26 @@ using backend.src.Models.Enums;
 
 namespace backend.src.Dto.SaleDto;
 
+public record SaleQuery(
+    string? Search = null,
+    SaleInvoiceStatus? Status = null,
+    Guid? CustomerId = null,
+    Guid? CreatedBy = null,
+    DateTime? FromUtc = null,
+    DateTime? ToUtc = null,
+    int Page = 1,
+    int PageSize = 20
+)
+{
+    public int Page { get; init; } = Page < 1 ? 1 : Page;
+    public int PageSize { get; init; } = PageSize < 1 ? 20 : (PageSize > 100 ? 100 : PageSize);
+}
+
+public record RequestSaleReversalRequest(
+    string Reason,
+    PaymentMethod RefundMethod = PaymentMethod.CASH
+);
+
 public record CreateSaleRequest(
     Guid? CustomerId = null,
     Guid? CashSessionId = null);

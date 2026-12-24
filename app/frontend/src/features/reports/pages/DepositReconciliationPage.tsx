@@ -109,7 +109,6 @@ export default function DepositReconciliationPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Báo cáo & thuế' },
         { label: 'Báo cáo Đối soát Tiền cọc đang giữ' },
       ]}
@@ -395,7 +394,6 @@ export default function DepositReconciliationPage() {
         {/* Slip Obligations Table */}
         <Card
           title="Chi tiết phiếu thuê & Nghĩa vụ tiền cọc"
-          subtitle="Phí chưa quyết toán chỉ là nghĩa vụ dự kiến; chưa giảm số dư cọc đang giữ."
         >
           {reportQuery.isLoading ? (
             <div className="space-y-2.5">

@@ -57,9 +57,10 @@ public sealed class RentalService(
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var rentalPolicy = await systemSettingsService.GetRentalPolicyAsync(cancellationToken);
         await RentalValidator.EnsureCustomerEligibleForRentalAsync(
             dbContext,
-            new RentalValidator.CustomerEligibilityCheck(customer, tier, AdditionalBooks: 1, now),
+            new RentalValidator.CustomerEligibilityCheck(customer, tier, AdditionalBooks: 1, now, rentalPolicy.GracePeriodHours),
             cancellationToken);
 
         var slip = new RentalSlipModel
@@ -297,9 +298,10 @@ public sealed class RentalService(
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var rentalPolicy = await systemSettingsService.GetRentalPolicyAsync(cancellationToken);
         await RentalValidator.EnsureCustomerEligibleForRentalAsync(
             dbContext,
-            new RentalValidator.CustomerEligibilityCheck(customer, tier, lines.Count, now),
+            new RentalValidator.CustomerEligibilityCheck(customer, tier, lines.Count, now, rentalPolicy.GracePeriodHours),
             cancellationToken);
 
         var totalDeposit = lines.Sum(l => l.DepositAmount);
@@ -366,6 +368,47 @@ public sealed class RentalService(
             cancellationToken);
 
         return await BuildDetailAsync(slip.Id, previewDays: null, cancellationToken);
+    }
+
+    internal async Task FinalizeRentalDepositInCurrentContextAsync(
+        Guid slipId,
+        PaymentModel settledPayment,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        var slip = await RequireSlipAsync(slipId, cancellationToken);
+        if (slip.Status is not (RentalSlipStatus.DRAFT or RentalSlipStatus.AWAITING_DEPOSIT))
+            throw new ConflictException($"Phiếu thuê '{slip.SlipNo}' không còn ở trạng thái chờ thu cọc.");
+
+        var lines = await dbContext.RentalLines
+            .Where(l => l.SlipId == slip.Id && l.Status == RentalLineStatus.PENDING_DEPOSIT)
+            .ToListAsync(cancellationToken);
+        if (lines.Count == 0)
+            throw new ConflictException($"Phiếu thuê '{slip.SlipNo}' không còn dòng chờ cọc.");
+
+        var copies = await LoadAndValidateCopiesForActivationAsync(lines, cancellationToken);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        ActivateSlipLinesAndCopies(slip, lines, copies, null, now);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await WriteAuditAsync(
+            "RENTAL_SLIP_COMPLETE",
+            slip.Id,
+            new { Status = nameof(RentalSlipStatus.DRAFT) },
+            new
+            {
+                slip.SlipNo,
+                Status = slip.Status.ToString(),
+                slip.ActivatedAt,
+                BookCount = lines.Count,
+                TotalDeposit = settledPayment.Amount,
+                settledPayment.PaymentNo,
+                Method = settledPayment.Method.ToString(),
+                settledPayment.PayOsOrderCode
+            },
+            $"Thu đủ 100% cọc qua PayOS ({settledPayment.Amount:N0} VNĐ) và kích hoạt phiếu thuê {slip.SlipNo}",
+            auditContext,
+            cancellationToken);
     }
 
     public Task<RentalDetailResponse> ExtendAsync(

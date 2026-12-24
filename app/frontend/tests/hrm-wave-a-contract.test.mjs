@@ -67,7 +67,7 @@ test('SCR-HRM-04 requests route uses real request API and supports all staff opt
   const page = readFileSync(src('features', 'hr', 'pages', 'HrRequestsPage.tsx'), 'utf8')
   const hook = readFileSync(src('features', 'hr', 'hr-requests.hook.ts'), 'utf8')
   const service = readFileSync(src('features', 'hr', 'hr-requests.service.ts'), 'utf8')
-  const create = readFileSync(src('features', 'hr', 'components', 'CreateHrRequestCard.tsx'), 'utf8')
+  const create = readFileSync(src('features', 'hr', 'components', 'CreateHrRequestDialog.tsx'), 'utf8')
 
   assert.match(route, /path="\/hr\/requests"\s+element=\{<RequireSession><RoleGuard screenId="hrRequests"><HrRequestsPage\s*\/>/)
   assert.match(page, /data-testid="hrm04-tab-mine"/)
@@ -98,8 +98,9 @@ test('SCR-HRM-01 and SCR-HRM-04 screen policies derive access from backend permi
   const policy = readFileSync(src('routes', 'screen-access.policy.ts'), 'utf8')
   const auth = readFileSync(src('context', 'AuthProvider.ts'), 'utf8')
 
-  assert.match(policy, /hrEmployees:[\s\S]*?permissionMode: 'api',[\s\S]*?readPermissions: \['Employees\.[^']+'\],[\s\S]*?updatePermissions: \[[^\]]*'Employees\.[^']+'[^\]]*\],[\s\S]*?protectedRoles: \['ADMIN'\]/)
-  assert.match(policy, /hrEmployeeDetail:[\s\S]*?permissionMode: 'api',[\s\S]*?readPermissions: \['Employees\.[^']+'\],[\s\S]*?protectedRoles: \['ADMIN'\]/)
-  assert.match(policy, /hrRequests:[\s\S]*?permissionMode: 'api',[\s\S]*?readPermissions: \['HrRequests\.[^']+'\],[\s\S]*?updatePermissions: \[[^\]]*'HrRequests\.[^']+'[^\]]*\]/)
+  // apiPolicy(path, baseline, readPermissions, updatePermissions, options)
+  assert.match(policy, /hrEmployees: apiPolicy\('[^']+', access\([^)]*\), \['Employees\.[^']+'\], \[[^\]]*'Employees\.[^']+'[^\]]*\], \{[^}]*protectedRoles: \['ADMIN'\]/)
+  assert.match(policy, /hrEmployeeDetail: apiPolicy\('[^']+', access\([^)]*\), \['Employees\.[^']+'\], \[[^\]]*\], \{[^}]*protectedRoles: \['ADMIN'\]/)
+  assert.match(policy, /hrRequests: apiPolicy\('[^']+', access\([^)]*\), \['HrRequests\.[^']+'\], \[[^\]]*'HrRequests\.[^']+'[^\]]*\]/)
   assert.match(auth, /employeeCode/)
 })

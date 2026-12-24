@@ -40,6 +40,7 @@ import ApprovalsPage from '@/features/approvals/pages/ApprovalsPage'
 import AuditPage from '@/features/audit/pages/AuditPage'
 import CopyLifecycleLookupPage from '@/features/audit/pages/CopyLifecycleLookupPage'
 import { auditPaths } from '@/features/audit/audit.route'
+import BusinessReportPage from '@/features/reports/pages/BusinessReportPage'
 import ReportsPage from '@/features/reports/pages/ReportsPage'
 import RevenueExpenseReportPage from '@/features/reports/pages/RevenueExpenseReportPage'
 import DepositReconciliationPage from '@/features/reports/pages/DepositReconciliationPage'
@@ -134,6 +135,10 @@ export default function AppRoutes() {
       <Route path="/hr/payroll/adjustments/new" element={<RequireSession><RoleGuard screenId="hrPayrollAdjustment"><PayrollAdjustmentPage /></RoleGuard></RequireSession>} />
       <Route path="/hr/payslip" element={<RequireSession><RoleGuard screenId="hrPayslip"><PayslipPage /></RoleGuard></RequireSession>} />
       <Route path="/hr/payslip/:employeeId" element={<RequireSession><RoleGuard screenId="hrEmployeePayslip"><PayslipPage /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.sales} element={<RequireSession><RoleGuard screenId="reportsSales"><BusinessReportPage key="sales" kind="sales" /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.rentals} element={<RequireSession><RoleGuard screenId="reportsRentals"><BusinessReportPage key="rentals" kind="rentals" /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.inventory} element={<RequireSession><RoleGuard screenId="reportsInventory"><BusinessReportPage key="inventory" kind="inventory" /></RoleGuard></RequireSession>} />
+      <Route path={reportsPaths.staffCash} element={<RequireSession><RoleGuard screenId="reportsStaffCash"><BusinessReportPage key="staff-cash" kind="staff-cash" /></RoleGuard></RequireSession>} />
       <Route path={workspacePaths.approvals} element={<RequireSession><RoleGuard screenId="approvals"><ApprovalsPage /></RoleGuard></RequireSession>} />
       <Route
         path={workspacePaths.audit}
@@ -174,6 +179,7 @@ export default function AppRoutes() {
       <Route path={workspacePaths.settings} element={<RequireSession><RoleGuard screenId="settings"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/rental" element={<RequireSession><RoleGuard screenId="settingsRental"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/tiers" element={<RequireSession><RoleGuard screenId="settingsTiers"><SettingsPage /></RoleGuard></RequireSession>} />
+      <Route path="/settings/buyback" element={<RequireSession><RoleGuard screenId="settingsBuyback"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/rbac" element={<RequireSession><RoleGuard screenId="settingsRbac"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/settings/integrations" element={<RequireSession><RoleGuard screenId="settingsIntegrations"><SettingsPage /></RoleGuard></RequireSession>} />
       <Route path="/catalog/categories" element={<RequireSession><RoleGuard screenId="catalogCategories"><CategoryTreePage /></RoleGuard></RequireSession>} />

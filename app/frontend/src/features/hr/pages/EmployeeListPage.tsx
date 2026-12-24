@@ -6,7 +6,6 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { SearchIcon } from '@/components/common/Icons'
 import { SelectBox } from '@/components/common/SelectBox'
-import { StatCard } from '@/components/common/StatCard'
 import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
@@ -55,12 +54,6 @@ export default function EmployeeListPage() {
   const totalCount = data?.totalCount ?? 0
   const totalPages = data?.totalPages ?? 1
   const currentPage = data?.page ?? page
-  const kpi = data?.kpi ?? {
-    activeCount: 0,
-    newAccountsCount: 0,
-    inShiftCount: 0,
-    rootAdminCount: 0,
-  }
 
   const handleResetFilters = () => {
     setSearch('')
@@ -97,7 +90,6 @@ export default function EmployeeListPage() {
         ) : undefined
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Danh sách nhân viên' },
       ]}
@@ -108,29 +100,6 @@ export default function EmployeeListPage() {
       user={currentUser}
     >
       <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            description="Tài khoản nội bộ đang quản lý"
-            label="Nhân sự đang hoạt động"
-            value={kpi.activeCount}
-          />
-          <StatCard
-            description="Chờ thiết lập mật khẩu"
-            label="Tài khoản mới"
-            value={kpi.newAccountsCount}
-          />
-          <StatCard
-            description="Ca sáng · 08:00–13:00"
-            label="Đang trong ca"
-            value={kpi.inShiftCount}
-          />
-          <StatCard
-            description="RootAdmin · Được bảo vệ"
-            label="Tài khoản gốc"
-            value={kpi.rootAdminCount}
-          />
-        </div>
-
         <Card padding="lg" title="Nhân viên cửa hàng">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1 min-w-0">

@@ -184,8 +184,9 @@ public sealed class AuditLogServiceTests
             .Cast<AuthorizeAttribute>()
             .Single();
 
-        Assert.Contains(nameof(RoleName.ADMIN), controllerAuth.Roles);
-        Assert.Contains(nameof(RoleName.INVENTORY_MANAGER), controllerAuth.Roles);
-        Assert.DoesNotContain(nameof(RoleName.CASHIER), controllerAuth.Roles);
+        var permission = Assert.IsType<backend.src.Configurations.PermissionAttribute>(controllerAuth);
+        Assert.Contains(nameof(RoleName.ADMIN), permission.DefaultRoles);
+        Assert.Contains(nameof(RoleName.INVENTORY_MANAGER), permission.DefaultRoles);
+        Assert.DoesNotContain(nameof(RoleName.CASHIER), permission.DefaultRoles);
     }
 }

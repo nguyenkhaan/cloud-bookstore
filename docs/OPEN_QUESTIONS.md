@@ -15,8 +15,8 @@ Tài liệu này là hàng đợi quyết định, không phải implementation 
 | OQ-010 | Resolved | BR-ATT-005. Dùng phiên đăng nhập, chỉ chấm ca bản thân, giờ máy chủ, tối đa 24 giờ kể cả qua ngày. | Chấm công |
 | OQ-011 | P1 | Cọc bị giữ, tiền phạt và bồi thường được phân loại kế toán/thuế thế nào? | Báo cáo tài chính/thuế |
 | OQ-012 | P2 | Mẫu Excel/PDF và các cột bắt buộc của từng báo cáo là gì? | Xuất báo cáo |
-| OQ-013 | P2 | Module ghi nhận yêu cầu khách hàng cần trường, trạng thái và chính sách xóa nào? | Dịch vụ khách hàng |
-| OQ-014 | P1 | Mục tiêu định lượng cho hiệu năng, uptime, backup, RPO/RTO và coverage là gì? | NFR, nghiệm thu |
+| OQ-013 | Resolved | 2026-12-22: Bỏ module ghi nhận yêu cầu khách hàng (CSR-001) khỏi MVP; chuyển vào "Ngoài phạm vi" của `FEATURE.md`. | Dịch vụ khách hàng |
+| OQ-014 | Resolved | 2026-12-22 (phần vận hành): sao lưu PostgreSQL hằng ngày giữ 30 bản, RPO 24 giờ, RTO 4 giờ, audit log giữ tối thiểu 1 năm (`NFR-RES`). Mục tiêu hiệu năng, uptime và coverage vẫn theo `NFR-PERF`/`QUALITY.md`. | NFR, nghiệm thu |
 
 ## Quy tắc xử lý
 

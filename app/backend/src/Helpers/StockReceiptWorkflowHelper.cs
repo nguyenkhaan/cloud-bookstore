@@ -85,12 +85,12 @@ public static class StockReceiptWorkflowHelper
 
         foreach (var line in lines)
         {
-            if (!editions.TryGetValue(line.EditionId, out var edition))
+            if (!editions.ContainsKey(line.EditionId))
             {
                 throw new NotFoundException($"Không tìm thấy ấn bản '{line.EditionId}'.");
             }
 
-            var pricing = StockReceiptValidator.ResolveLinePricing(line, edition, pricingOverrides);
+            var pricing = StockReceiptValidator.ResolveLinePricing(line, pricingOverrides);
             line.Availability = pricing.Availability;
 
             var existingForLine = existingByLine.GetValueOrDefault(line.Id) ?? [];
@@ -160,26 +160,43 @@ public static class StockReceiptWorkflowHelper
                 (p.LineId.HasValue && p.LineId.Value == copy.ReceiptLineId) ||
                 (!p.LineId.HasValue && p.EditionId.HasValue && p.EditionId.Value == copy.EditionId));
 
-            if (lineOverride?.SellingPrice is > 0)
-            {
-                copy.SellingPrice = lineOverride.SellingPrice.Value;
-            }
-
-            if (lineOverride?.RentalRate is > 0)
-            {
-                copy.RentalRate = lineOverride.RentalRate.Value;
-            }
-
             if (lineOverride?.Availability is not null)
             {
                 copy.Availability = lineOverride.Availability.Value;
             }
 
-            if (copy.SellingPrice is not > 0)
+            if (lineOverride?.SellingPrice.HasValue == true)
             {
-                throw new BadRequestException(
-                    $"Bản sách {copy.CopyBarcode} chưa có giá bán niêm yết hợp lệ (> 0).");
+                if (lineOverride.SellingPrice.Value <= 0)
+                {
+                    throw new BadRequestException(
+                        $"Bản sách {copy.CopyBarcode} có giá bán niêm yết không hợp lệ (> 0).");
+                }
+
+                copy.SellingPrice = lineOverride.SellingPrice.Value;
             }
+
+            if (lineOverride?.RentalRate.HasValue == true)
+            {
+                if (lineOverride.RentalRate.Value < 0)
+                {
+                    throw new BadRequestException(
+                        $"Bản sách {copy.CopyBarcode} có đơn giá thuê không được âm.");
+                }
+
+                copy.RentalRate = lineOverride.RentalRate.Value > 0 ? lineOverride.RentalRate.Value : null;
+            }
+            else if (copy.Availability == BookChannelAvailability.SALE_ONLY && lineOverride is not null)
+            {
+                copy.RentalRate = null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(lineOverride?.ShelfCode))
+            {
+                copy.ShelfCode = lineOverride.ShelfCode.Trim();
+            }
+
+            BookCopyValidator.EnsureAvailableRequirements(copy);
 
             if (copy.Status == BookCopyStatus.PENDING_RECEIPT)
             {

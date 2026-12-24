@@ -109,14 +109,19 @@ test('loading and error permission states never grant an update action', () => {
   errorClient.clear()
 })
 
-test('protected and immutable read-only policies cannot be upgraded by injected client permissions', () => {
+test('Admin-protected screens cannot be opened to other roles by injected client permissions', () => {
   assert.equal(
-    resolveEffectiveScreenAccess('settingsRbac', 'CASHIER', new Set(['Settings.UpdateRbacMatrix']), 'ready'),
+    resolveEffectiveScreenAccess('settingsRbac', 'CASHIER', new Set(['Settings.GetRbacMatrix', 'Settings.UpdateRbacMatrix']), 'ready'),
     'N',
   )
   assert.equal(
+    resolveEffectiveScreenAccess('reports', 'INVENTORY_MANAGER', new Set(['Reports.GetRevenueExpense']), 'ready'),
+    'N',
+  )
+  // Non-protected screens follow the server grant with no client-side ceiling.
+  assert.equal(
     resolveEffectiveScreenAccess('catalogTitles', 'CASHIER', new Set(['BookTitles.GetTitles', 'BookTitles.UpdateTitle']), 'ready'),
-    'R',
+    'U',
   )
   assert.equal(
     resolveEffectiveScreenAccess('catalogTitles', 'ADMIN', new Set(), 'ready'),

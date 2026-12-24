@@ -1,10 +1,18 @@
-import { useMemo, useState } from 'react'
-import { AlertTriangle, CalendarDays, CheckCircle2, Plus, RotateCcw, Search, Trash2, UserCheck, XCircle } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CalendarDays, CheckCircle2, Plus, Printer, RotateCcw, Search, Trash2, UserCheck, XCircle } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Card, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { listCustomers, updateCustomer } from '@/features/customers/customers.service'
 import type { Customer } from '@/features/customers/customers.type'
+import {
+  useCreatePaymentMutation,
+  useCreatePayOsLinkMutation,
+  usePaymentDetailQuery,
+  useSyncPayOsPaymentMutation,
+} from '../pos-payment.hook'
+import { publishPaymentSelection } from '../pos-display-channel'
+import { printRentalSlip } from '../pos-print'
 import {
   rentalQueryKeys,
   useAddRentalLineMutation,
@@ -42,6 +50,7 @@ export function PosRentalPanel() {
   const [identityDraft, setIdentityDraft] = useState<{ slipId: string; nationalId: string; address: string } | null>(null)
   const [isSavingIdentity, setIsSavingIdentity] = useState(false)
   const [completedSlip, setCompletedSlip] = useState<RentalDetail | null>(null)
+  const [activePaymentId, setActivePaymentId] = useState<string | null>(null)
 
   const customersQuery = useQuery({
     queryKey: ['pos', 'rental-customers', customerSearch.trim()],
@@ -50,18 +59,34 @@ export function PosRentalPanel() {
 
   const draftsQuery = useRentalsQuery({ status: 'DRAFT', page: 1, pageSize: 5 })
   const detailQuery = useRentalDetailQuery(activeSlipId, rentalDays > 0 ? rentalDays : undefined, Boolean(activeSlipId))
+  const paymentQuery = usePaymentDetailQuery(activePaymentId, Boolean(activePaymentId))
 
   const createMutation = useCreateRentalMutation()
   const addLineMutation = useAddRentalLineMutation()
   const removeLineMutation = useRemoveRentalLineMutation()
   const cancelMutation = useCancelRentalMutation()
   const completeMutation = useCompleteRentalMutation()
+  const createPaymentMutation = useCreatePaymentMutation()
+  const createPayOsLinkMutation = useCreatePayOsLinkMutation()
+  const syncPayOsMutation = useSyncPayOsPaymentMutation()
+
+  useEffect(() => {
+    if (paymentQuery.data?.status === 'SUCCEEDED' && activeSlipId && !completedSlip) {
+      void detailQuery.refetch().then((res) => {
+        if (res.data && res.data.status === 'ACTIVE') {
+          setCompletedSlip(res.data)
+          setPaymentStatus('success')
+          notify.success(`PayOS đã xác nhận cọc và kích hoạt phiếu thuê ${res.data.slipNo}.`)
+        }
+      })
+    }
+  }, [paymentQuery.data?.status, activeSlipId, completedSlip, detailQuery])
 
   const slip = completedSlip ?? detailQuery.data ?? null
   const isDraft = slip?.status === 'DRAFT' || slip?.status === 'AWAITING_DEPOSIT'
   const lines = slip?.lines ?? []
-  const maxRentalDays = slip?.tier.maxRentalDays ?? 14
-  const effectiveRentalDays = Math.min(Math.max(1, rentalDays), maxRentalDays)
+  const maxRentalDays = slip?.tier.maxRentalDays
+  const effectiveRentalDays = Math.min(Math.max(1, rentalDays), maxRentalDays ?? rentalDays)
   const totalDeposit = slip?.totalDeposit ?? 0
   const rentalFeePreview =
     slip?.previewFeeForRequestedDays ?? slip?.estimatedRentFee ?? 0
@@ -95,6 +120,7 @@ export function PosRentalPanel() {
   const resetForNewRental = () => {
     setActiveSlipId(null)
     setCompletedSlip(null)
+    setActivePaymentId(null)
     setRentalDays(7)
     setPaymentMethod('cash')
     setPaymentStatus('idle')
@@ -227,9 +253,64 @@ export function PosRentalPanel() {
       setCompletedSlip(activated)
       setPaymentStatus('success')
       notify.success(`Đã thu đủ cọc và kích hoạt phiếu thuê ${activated.slipNo}.`)
+      printRentalSlip(activated)
     } catch (err) {
       setPaymentStatus('error')
       const message = err instanceof Error ? err.message : 'Không thể hoàn tất thu tiền cọc.'
+      setActionError(message)
+      notify.error(message)
+    }
+  }
+
+  const handleCreatePayOsLink = async (forceRegenerate = false) => {
+    if (!slip || !isDraft || lines.length === 0) return
+    setActionError(null)
+    try {
+      let paymentId = activePaymentId
+      if (paymentQuery.data && (paymentQuery.data.status === 'CANCELLED' || paymentQuery.data.rentalSlipId !== slip.id || paymentQuery.data.amount !== totalDeposit)) {
+        paymentId = null
+        setIdempotencyKey(createIdempotencyKey('dep'))
+      }
+      if (!paymentId) {
+        const payment = await createPaymentMutation.mutateAsync({
+          idempotencyKey: `payos-${idempotencyKey}`,
+          direction: 'IN',
+          paymentType: 'RENTAL_DEPOSIT',
+          method: 'BANK_TRANSFER',
+          amount: totalDeposit,
+          cashReceived: null,
+          rentalSlipId: slip.id,
+        })
+        paymentId = payment.id
+        setActivePaymentId(paymentId)
+      }
+      const link = await createPayOsLinkMutation.mutateAsync({ id: paymentId, forceRegenerate })
+      publishPaymentSelection(link.paymentId)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không thể tạo link PayOS cho tiền cọc.'
+      setActionError(message)
+      notify.error(message)
+    }
+  }
+
+  const handleSyncPayOs = async () => {
+    if (!activePaymentId) return
+    setActionError(null)
+    try {
+      const updated = await syncPayOsMutation.mutateAsync(activePaymentId)
+      if (updated.status === 'SUCCEEDED') {
+        const refreshed = await detailQuery.refetch()
+        if (refreshed.data) {
+          setCompletedSlip(refreshed.data)
+          setPaymentStatus('success')
+          notify.success(`PayOS đã xác nhận thanh toán cọc cho phiếu ${refreshed.data.slipNo}.`)
+          printRentalSlip(refreshed.data)
+        }
+      } else {
+        notify.error('PayOS chưa ghi nhận thanh toán cho mã đơn này.')
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không thể kiểm tra trạng thái PayOS.'
       setActionError(message)
       notify.error(message)
     }
@@ -255,15 +336,26 @@ export function PosRentalPanel() {
                 </div>
               </div>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={resetForNewRental}
-              icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
-            >
-              Tạo phiếu thuê mới
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => printRentalSlip(completedSlip)}
+                icon={<Printer aria-hidden="true" className="size-3.5" />}
+              >
+                In phiếu thuê
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={resetForNewRental}
+                icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
+              >
+                Tạo phiếu thuê mới
+              </Button>
+            </div>
           </div>
         )}
 
@@ -276,7 +368,7 @@ export function PosRentalPanel() {
 
         <Card
           title={slip ? `Bản sách khách chọn · ${slip.slipNo}` : 'Bản sách khách chọn'}
-          subtitle={slip ? `${formatRentalStatus(slip.status)} · Cọc bằng 100% giá bán thực tế` : 'Chọn khách hàng ở cột phải để lập phiếu thuê nháp'}
+          subtitle={slip ? formatRentalStatus(slip.status) : undefined}
           action={
             slip && isDraft ? (
               <Button
@@ -370,7 +462,6 @@ export function PosRentalPanel() {
 
         <Card
           title={slip ? `Thời hạn thuê · Hạng ${formatTierName(slip.tier.name)}` : 'Thời hạn thuê & Hạn mức'}
-          subtitle="Phí thuê và phí gia hạn chỉ quyết toán theo số ngày giữ thực tế khi trả sách"
           bodyClassName="space-y-4"
         >
           <div className="grid gap-3 md:grid-cols-3">
@@ -381,7 +472,7 @@ export function PosRentalPanel() {
               variant="outlined"
             />
             <TextField
-              label={`Số ngày thuê (1–${maxRentalDays} ngày)`}
+              label={maxRentalDays ? `Số ngày thuê (1–${maxRentalDays} ngày)` : 'Số ngày thuê'}
               type="number"
               min={1}
               max={maxRentalDays}
@@ -390,7 +481,7 @@ export function PosRentalPanel() {
               onChange={(event) => {
                 const parsed = Number(event.target.value)
                 if (Number.isFinite(parsed)) {
-                  setRentalDays(Math.min(maxRentalDays, Math.max(1, Math.trunc(parsed))))
+                  setRentalDays(Math.min(maxRentalDays ?? Number.MAX_SAFE_INTEGER, Math.max(1, Math.trunc(parsed))))
                 }
               }}
               variant="outlined"
@@ -570,11 +661,12 @@ export function PosRentalPanel() {
           total={totalDeposit}
           method={paymentMethod}
           status={paymentStatus}
+          payment={paymentQuery.data}
           cashReceived={cashReceived}
           bankReference={bankReference}
           disabled={Boolean(rentalWarning) || !isDraft}
           disabledReason={rentalWarning}
-          isSubmitting={completeMutation.isPending}
+          isSubmitting={completeMutation.isPending || createPaymentMutation.isPending || createPayOsLinkMutation.isPending}
           onCashReceivedChange={setCashReceived}
           onBankReferenceChange={setBankReference}
           onMethodChange={(method) => {
@@ -582,6 +674,9 @@ export function PosRentalPanel() {
             setPaymentStatus('idle')
           }}
           onComplete={() => void handleCompleteDeposit()}
+          onCreatePayOsLink={(forceRegenerate) => void handleCreatePayOsLink(forceRegenerate)}
+          onSyncPayOsPayment={() => void handleSyncPayOs()}
+          isSyncingPayOs={syncPayOsMutation.isPending}
           title={slip ? `Thu tiền cọc · Hạng ${formatTierName(slip.tier.name)}` : 'Thu tiền cọc (100%)'}
           subtitle={`Phí thuê dự kiến (${rentalDays} ngày): ${formatVnd(rentalFeePreview)}`}
           actionLabel={paymentMethod === 'payos' ? 'In phiếu thuê' : 'Xác nhận & In phiếu thuê'}

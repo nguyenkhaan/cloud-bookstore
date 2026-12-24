@@ -52,7 +52,7 @@ public class HealthController(EmailService emailService) : ControllerBase
             ? Ok(response)
             : StatusCode(StatusCodes.Status503ServiceUnavailable, response);
     }
-    [Authorize(Roles ="CASHIER")]
+    [Authorize]
     [HttpGet("health/authorization")]
     public async Task<IActionResult> TestAuthorization()
     {

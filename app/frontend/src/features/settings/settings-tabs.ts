@@ -13,6 +13,7 @@ export interface SettingsTabDefinition {
 export const SETTINGS_TABS: readonly SettingsTabDefinition[] = [
   { key: 'rental', label: 'Tham số thuê, trả & khung phạt', screenId: 'settingsRental' },
   { key: 'tiers', label: 'Hạng thành viên & chiết khấu', screenId: 'settingsTiers' },
+  { key: 'buyback', label: 'Thu mua', screenId: 'settingsBuyback' },
   { key: 'rbac', label: 'Ma trận phân quyền', screenId: 'settingsRbac' },
   { key: 'integrations', label: 'Tích hợp', screenId: 'settingsIntegrations' },
 ]

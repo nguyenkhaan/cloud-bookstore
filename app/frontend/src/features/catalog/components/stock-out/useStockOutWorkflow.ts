@@ -5,8 +5,11 @@ import { notify } from '@/components/common/Toast'
 import { useAllBookCopiesQuery } from '@/features/approvals/approvals.hook'
 import { uploadImage } from '@/features/uploads/upload.service'
 import {
+  useApproveStockOutMutation,
+  useCancelStockOutMutation,
   useConfirmStockOutMutation,
   useCreateStockOutMutation,
+  useRejectStockOutMutation,
   useStockOutsQuery,
 } from '../../catalog.hook'
 import { getCopyByBarcode } from '../../catalog.service'
@@ -25,13 +28,34 @@ import {
   type StockOutHistoryLog,
 } from './stock-out.utils'
 
-export function useStockOutWorkflow(canUpdate: boolean) {
+export const RECENT_SLIPS_PAGE_SIZE = 20
+
+type UseStockOutWorkflowParams = {
+  canApproveStockOut: boolean
+  canCancelStockOut: boolean
+  canConfirmPermission: boolean
+  canCreateStockOut: boolean
+}
+
+export function useStockOutWorkflow({
+  canApproveStockOut,
+  canCancelStockOut,
+  canConfirmPermission,
+  canCreateStockOut,
+}: UseStockOutWorkflowParams) {
   const seqRef = useRef(1)
 
   const { data: allCopies = [] } = useAllBookCopiesQuery(true)
-  const stockOutsQuery = useStockOutsQuery({ pageSize: 20 })
+  const [recentSlipsPage, setRecentSlipsPage] = useState(1)
+  const stockOutsQuery = useStockOutsQuery({
+    page: recentSlipsPage,
+    pageSize: RECENT_SLIPS_PAGE_SIZE,
+  })
   const createStockOutMutation = useCreateStockOutMutation()
   const confirmStockOutMutation = useConfirmStockOutMutation()
+  const approveStockOutMutation = useApproveStockOutMutation()
+  const rejectStockOutMutation = useRejectStockOutMutation()
+  const cancelStockOutMutation = useCancelStockOutMutation()
 
   const [activeSlip, setActiveSlip] = useState<StockOutDetail | null>(null)
   const [stockOutType, setStockOutType] = useState<StockOutType>('DISPOSAL_DAMAGED')
@@ -59,12 +83,13 @@ export function useStockOutWorkflow(canUpdate: boolean) {
     [allCopies],
   )
 
-  const recentSlips = useMemo(() => stockOutsQuery.data ?? [], [stockOutsQuery.data])
+  const recentSlips = useMemo(() => stockOutsQuery.data?.items ?? [], [stockOutsQuery.data])
+  const recentSlipsTotal = stockOutsQuery.data?.totalCount ?? 0
   const totalCost = useMemo(() => lines.reduce((sum, item) => sum + item.originalCost, 0), [lines])
 
-  const canEditDraft = canUpdate && approvalStage === 'DRAFT'
-  const canSubmit = canSubmitStockOut(approvalStage, canUpdate, lines.length)
-  const canConfirm = canConfirmStockOut(approvalStage, canUpdate)
+  const canEditDraft = canCreateStockOut && approvalStage === 'DRAFT'
+  const canSubmit = canSubmitStockOut(approvalStage, canCreateStockOut, lines.length)
+  const canConfirm = canConfirmStockOut(approvalStage, canConfirmPermission)
 
   const applySlipDetail = (detail: StockOutDetail) => {
     setActiveSlip(detail)
@@ -242,7 +267,6 @@ export function useStockOutWorkflow(canUpdate: boolean) {
 
   const handleConfirmStockOut = async (): Promise<boolean> => {
     if (!canConfirm || !activeSlip) return false
-
     try {
       const confirmed = await confirmStockOutMutation.mutateAsync(activeSlip.id)
       applySlipDetail(confirmed)
@@ -254,37 +278,98 @@ export function useStockOutWorkflow(canUpdate: boolean) {
     }
   }
 
+  const handleApproveStockOut = async () => {
+    if (!activeSlip || !canApproveStockOut) return
+    try {
+      const approved = await approveStockOutMutation.mutateAsync({ stockOutId: activeSlip.id })
+      applySlipDetail(approved)
+      notify.success(`Đã phê duyệt phiếu xuất ${approved.code}.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể phê duyệt phiếu xuất kho.')
+    }
+  }
+
+  const handleRejectStockOut = async (reason: string): Promise<boolean> => {
+    if (!activeSlip || !canApproveStockOut) return false
+    if (!reason.trim()) {
+      notify.error('Vui lòng nhập lý do từ chối phiếu xuất.')
+      return false
+    }
+    try {
+      const rejected = await rejectStockOutMutation.mutateAsync({
+        stockOutId: activeSlip.id,
+        reason: reason.trim(),
+      })
+      applySlipDetail(rejected)
+      notify.success(`Đã từ chối phiếu xuất ${rejected.code} và mở khóa các bản sách.`)
+      return true
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể từ chối phiếu xuất kho.')
+      return false
+    }
+  }
+
+  const handleCancelStockOut = async (reason: string): Promise<boolean> => {
+    if (!activeSlip || !canCancelStockOut) return false
+    try {
+      const cancelled = await cancelStockOutMutation.mutateAsync({
+        stockOutId: activeSlip.id,
+        reason: reason.trim() || null,
+      })
+      applySlipDetail(cancelled)
+      notify.success(`Đã hủy phiếu xuất ${cancelled.code} và mở khóa các bản sách.`)
+      return true
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể hủy phiếu xuất kho.')
+      return false
+    }
+  }
+
   return {
     activeSlip,
     addBarcodeToSlip,
     applySlipDetail,
     approvalStage,
     businessReason,
+    canApprove: canApproveStockOut && Boolean(activeSlip),
+    canCancel: canCancelStockOut && Boolean(activeSlip),
     canConfirm,
     canEditDraft,
     canSubmit,
     evidenceLabel,
     evidencePreviewUrl,
+    handleApproveStockOut,
+    handleCancelStockOut,
     handleChangeLineReason,
     handleClearEvidence,
     handleConfirmStockOut,
     handleFileSelected,
+    handleRejectStockOut,
     handleRemoveLine,
     handleResetNewDraft,
     handleScanSubmit,
     handleSendForApproval,
+    hasSlipsData: Boolean(stockOutsQuery.data),
     historyLogs,
+    isApproving: approveStockOutMutation.isPending,
+    isCancelling: cancelStockOutMutation.isPending,
     isConfirming: confirmStockOutMutation.isPending,
+    isFetchingSlips: stockOutsQuery.isFetching,
     isLoadingSlips: stockOutsQuery.isLoading,
     isLookingUpBarcode,
+    isRejecting: rejectStockOutMutation.isPending,
     isSubmittingApproval: createStockOutMutation.isPending,
     isUploadingEvidence,
     lines,
     recentSlips,
+    recentSlipsPage,
+    recentSlipsTotal,
+    recentSlipsTotalPages: stockOutsQuery.data?.totalPages ?? 1,
     scanBarcodeInput,
     selectableCopyOptions,
     selectedDropdownBarcode,
     setBusinessReason,
+    setRecentSlipsPage,
     setScanBarcodeInput,
     setSelectedDropdownBarcode,
     setStockOutType,

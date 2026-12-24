@@ -13,7 +13,6 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/common'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useCopyHistoryQuery,
   useCopyQuery,
@@ -117,9 +116,8 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
   onClose,
 }) => {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogCopyDetail')
-  const canCreateLabel = screenAccess.canUpdate && can('BookCopies.CreateBookCopyLabel')
-  const canUpdateShelf = screenAccess.canUpdate && can('BookCopies.UpdateBookCopyShelf')
+  const canCreateLabel = can('BookCopies.CreateBookCopyLabel')
+  const canUpdateShelf = can('BookCopies.UpdateBookCopyShelf')
   const canMutate = canCreateLabel || canUpdateShelf
 
   const copyQuery = useCopyQuery(copyId ?? '')

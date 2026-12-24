@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using backend.src.Exceptions;
 using backend.src.Configurations;
 using backend.src.Infrastructure;
+using backend.src.Infrastructure.BookMetadata;
 using backend.src.Infrastructure.PayOs;
 using backend.src.Scripts;
 using backend.src.Services;
@@ -186,10 +187,31 @@ builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<StockReceiptService>();
 builder.Services.AddScoped<StockOutService>();
+builder.Services.AddScoped<InventoryCountService>();
 builder.Services.AddScoped<CustomerBuybackService>();
 builder.Services.AddScoped<BookSeriesService>();
 builder.Services.AddScoped<TitleService>();
 builder.Services.AddScoped<EditionService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddOptions<BookMetadataOptions>()
+    .BindConfiguration(BookMetadataOptions.SectionName)
+    .Validate(options => Uri.TryCreate(options.GoogleBooksBaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+        "BookMetadata:GoogleBooksBaseUrl must be an absolute HTTP(S) URL.")
+    .Validate(options => Uri.TryCreate(options.OpenLibraryBaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+        "BookMetadata:OpenLibraryBaseUrl must be an absolute HTTP(S) URL.")
+    .Validate(options => options.TimeoutSeconds is >= 1 and <= 30, "BookMetadata:TimeoutSeconds must be between 1 and 30.")
+    .Validate(options => options.CacheMinutes is >= 0 and <= 1440, "BookMetadata:CacheMinutes must be between 0 and 1440.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IBookMetadataProviderClient, BookMetadataHttpClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<BookMetadataOptions>>().Value;
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+    })
+    .RedactLoggedHeaders(_ => true)
+    .RemoveAllLoggers();
+builder.Services.AddScoped<BookMetadataLookupService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<AccessTokenValidation>();
 builder.Services.AddScoped<BookCopyService>();

@@ -53,3 +53,26 @@ export async function punchShift({ id, action }: { id: string; action: 'check-in
   const { data } = await privateClient.post<Shift>(`/hr/shifts/${encodeURIComponent(id)}/${action}`)
   return data
 }
+
+export interface RosterPublishStatus {
+  weekStart: string
+  isPublished: boolean
+  publishedAtUtc: string | null
+  publishedBy: string | null
+  publishedByName: string | null
+  shiftCount: number
+}
+
+export async function getRosterPublishStatus(weekStart: string): Promise<RosterPublishStatus> {
+  const { data } = await privateClient.get<RosterPublishStatus>('/hr/shifts/publish-status', {
+    params: { weekStart },
+  })
+  return data
+}
+
+export async function publishRoster(weekStart: string): Promise<RosterPublishStatus> {
+  const { data } = await privateClient.post<RosterPublishStatus>('/hr/shifts/publish', {
+    weekStart,
+  })
+  return data
+}

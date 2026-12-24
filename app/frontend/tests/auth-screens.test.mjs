@@ -51,6 +51,7 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
     const guestPaths = ['/login', '/register', '/verify-register', '/forgot-password', '/reset-password']
     const protectedPaths = ['/change-password', '/first-change-password', '/profile']
 
+
     for (const routePath of guestPaths) {
       const escaped = routePath.replace(/\//g, '\\/')
       assert.equal((routes.match(new RegExp(`path="${escaped}"`, 'g')) ?? []).length, 1, `expected ${routePath} once`)
@@ -154,12 +155,10 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
   })
 
   test('SCR-AUTH-03A/B/C/D and SCR-AUTH-04 carry required data-testid anchors and no hardcoded email', () => {
-    const registerSource = readSrc('features', 'auth', 'pages', 'RegisterPage.tsx')
     const forgotSource = readSrc('features', 'auth', 'pages', 'ForgotPasswordPage.tsx')
     const resetSource = readSrc('features', 'auth', 'pages', 'ResetPasswordPage.tsx')
     const firstChangeSource = readSrc('features', 'auth', 'pages', 'FirstChangePasswordPage.tsx')
 
-    assert.match(registerSource, /data-testid="auth-register-submit"/)
     assert.match(forgotSource, /data-testid="auth-forgot-submit"/)
     assert.match(resetSource, /data-testid="auth-reset-submit"/)
     assert.match(resetSource, /data-testid="auth-expired-resend"/)

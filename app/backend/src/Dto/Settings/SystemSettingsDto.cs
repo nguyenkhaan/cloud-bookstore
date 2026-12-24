@@ -55,6 +55,20 @@ public sealed record UpdateMembershipPolicyRequest(
     string ChangeReason
 );
 
+public sealed record PreviewMembershipPolicyRequest(
+    IReadOnlyList<MembershipTierItemDto> Tiers
+);
+
+public sealed record MembershipPolicyImpactPreviewDto(
+    int TotalCustomers,
+    int AffectedCustomers,
+    int UpgradedCount,
+    int DowngradedCount,
+    int RegularCount,
+    int SilverCount,
+    int GoldCount
+);
+
 public sealed record RbacMatrixItemDto(
     string PermissionCode,
     string PermissionName,
@@ -147,4 +161,39 @@ public sealed record UpdateIntegrationsRequest(
     BookMetadataIntegrationDto? BookMetadata = null,
     SmtpIntegrationDto? Smtp = null,
     string ChangeReason = ""
+);
+
+/// <summary>Suggested buy price range per condition grade, as a percentage of the edition cover price.</summary>
+public sealed record BuybackGradeRuleDto(
+    string Grade,
+    decimal MinPctOfCover,
+    decimal MaxPctOfCover,
+    bool WarnReject
+);
+
+public sealed record BuybackPolicyConfigDto(
+    long SingleItemApprovalLimit,
+    long SlipTotalApprovalLimit,
+    IReadOnlyList<BuybackGradeRuleDto> Grades,
+    DateTime? LastUpdatedAt,
+    string? LastUpdatedByName,
+    string? ChangeReason
+);
+
+public sealed record UpdateBuybackPolicyRequest(
+    long SingleItemApprovalLimit,
+    long SlipTotalApprovalLimit,
+    IReadOnlyList<BuybackGradeRuleDto> Grades,
+    string ChangeReason
+);
+
+public sealed record TestIsbnIntegrationRequest(string? Isbn = null);
+
+public sealed record TestSmtpIntegrationRequest(string? RecipientEmail = null);
+
+public sealed record IntegrationTestResultDto(
+    bool Success,
+    string Provider,
+    string Message,
+    long LatencyMs
 );

@@ -115,17 +115,78 @@ public sealed class DynamicPermissionTests
     }
 
     [Fact]
-    public async Task Missing_stored_grants_deny_access_but_preserve_admin_recovery()
+    public async Task Missing_stored_grants_fall_back_to_defaults_while_honoring_saved_revocations()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var oneRow = RolePermissionService.Defaults.First(x => x.AdminOnly);
+        var revokedTitleRead = RolePermissionService.Defaults.Single(x => x.PermissionCode == "BookTitles.GetTitles") with { CashierAllowed = false };
         db.SystemSettings.Add(new backend.src.Models.SystemSettingModel {
             Key = RolePermissionService.SettingKey,
-            Description = System.Text.Json.JsonSerializer.Serialize(new[] { oneRow }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+            Description = System.Text.Json.JsonSerializer.Serialize(new[] { oneRow, revokedTitleRead }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
         });
         await db.SaveChangesAsync();
         var service = new RolePermissionService(db);
+        // Saved revocation is preserved
         Assert.False(await service.IsAllowedAsync("BookTitles.GetTitles", "CASHIER"));
+        Assert.True(await service.IsAllowedAsync("BookTitles.GetTitles", "ADMIN"));
+        // Missing permissions fall back to Defaults instead of locking out roles (especially Admin)
+        Assert.True(await service.IsAllowedAsync("Sales.CreateSale", "ADMIN"));
+        Assert.True(await service.IsAllowedAsync("Sales.CreateSale", "CASHIER"));
+        Assert.False(await service.IsAllowedAsync("Sales.CreateSale", "INVENTORY_MANAGER"));
+        Assert.True(await service.IsAllowedAsync("BookTitles.CreateTitle", "ADMIN"));
+        Assert.True(await service.IsAllowedAsync("BookTitles.CreateTitle", "INVENTORY_MANAGER"));
+        Assert.False(await service.IsAllowedAsync("BookTitles.CreateTitle", "CASHIER"));
         Assert.True(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "ADMIN"));
+        Assert.False(await service.IsAllowedAsync("Settings.UpdateRbacMatrix", "CASHIER"));
+    }
+
+    [Fact]
+    public async Task Admin_cannot_revoke_own_permissions_and_is_always_allowed()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var service = new SystemSettingsService(db, TimeProvider.System, new EphemeralDataProtectionProvider(), new(db));
+        var items = (await service.GetRbacMatrixAsync()).Items;
+        var nonAdminOnly = items.First(x => !x.AdminOnly);
+        var revokedAdmin = items.Select(x => x.PermissionCode == nonAdminOnly.PermissionCode
+            ? x with { AdminAllowed = false }
+            : x).ToArray();
+
+        await Assert.ThrowsAsync<BadRequestException>(() => service.UpdateRbacMatrixAsync(new(revokedAdmin, "disable admin"), null));
+        Assert.False(db.ChangeTracker.HasChanges());
+        Assert.Empty(await db.AuditLogs.ToListAsync());
+
+        // Even if legacy stored data had AdminAllowed = false, Admin remains allowed and read normalizes AdminAllowed = true
+        db.SystemSettings.Add(new backend.src.Models.SystemSettingModel
+        {
+            Key = RolePermissionService.SettingKey,
+            Description = System.Text.Json.JsonSerializer.Serialize(revokedAdmin, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+        });
+        await db.SaveChangesAsync();
+
+        var roleService = new RolePermissionService(db);
+        Assert.True(await roleService.IsAllowedAsync(nonAdminOnly.PermissionCode, "ADMIN"));
+        Assert.All(await roleService.GetItemsAsync(), item => Assert.True(item.AdminAllowed));
+        Assert.Contains(nonAdminOnly.PermissionCode, await service.GetGrantedPermissionCodesAsync("ADMIN"));
+    }
+
+    [Fact]
+    public void Every_editable_permission_in_rbac_catalog_is_enforced_by_permission_attribute()
+    {
+        var controllerTypes = typeof(RolePermissionService).Assembly
+            .GetTypes()
+            .Where(t => typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
+            .ToDictionary(t => t.Name.Replace("Controller", ""));
+
+        foreach (var item in RolePermissionService.Defaults.Where(x => !x.AdminOnly))
+        {
+            var parts = item.PermissionCode.Split('.');
+            Assert.Equal(2, parts.Length);
+            Assert.True(controllerTypes.TryGetValue(parts[0], out var controller), $"Missing controller for {item.PermissionCode}");
+            var method = controller!.GetMethod(parts[1]);
+            Assert.NotNull(method);
+            var hasPermission = controller.GetCustomAttributes(typeof(PermissionAttribute), inherit: true).Length > 0
+                || method!.GetCustomAttributes(typeof(PermissionAttribute), inherit: true).Length > 0;
+            Assert.True(hasPermission, $"Editable RBAC row '{item.PermissionCode}' must be guarded by [Permission] so matrix changes take effect (O4).");
+        }
     }
 }

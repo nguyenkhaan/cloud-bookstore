@@ -1,5 +1,5 @@
 import type { PosTab } from '../pos-transaction.type'
-import type { PosTabDefinition } from '../pos-transaction.fixture'
+import type { PosTabDefinition } from '../pos-tabs'
 
 interface PosWorkspaceTabsProps {
   activeTab: PosTab

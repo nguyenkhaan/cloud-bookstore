@@ -1,28 +1,27 @@
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, SearchIcon, TextField } from '@/components/common'
 import { catalogPaths } from '../catalog.route'
-import { useCreateSeriesMutation, useSeriesQuery } from '../catalog.hook'
+import { useCreateSeriesMutation, useSeriesPageQuery } from '../catalog.hook'
 import { ActiveBadge } from '../components/CatalogStatusBadge'
 import { CatalogDialog } from '../components/CatalogDialog'
+import { CatalogPagination } from '../components/CatalogPagination'
 import { CatalogWorkspace } from '../components/CatalogWorkspace'
 import { SeriesCardActions } from '../components/SeriesCardActions'
 import { SeriesCoverStack } from '../components/SeriesCoverStack'
-import { SeriesVolumeMatrixPanel } from '../components/SeriesVolumeMatrixPanel'
 
 export default function SeriesListPage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogSeries')
-  const canCreate = screenAccess.canUpdate && can('BookSeries.CreateBookSeries')
+  const canCreate = can('BookSeries.CreateBookSeries')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [formError, setFormError] = useState('')
-  const seriesQuery = useSeriesQuery(search)
+  const seriesQuery = useSeriesPageQuery({ search: search.trim() || undefined, page, pageSize: 12 })
   const createSeries = useCreateSeriesMutation()
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
@@ -42,43 +41,31 @@ export default function SeriesListPage() {
     }
   }
 
-  const series = seriesQuery.data ?? []
-  const completedSeries = series.filter((item) => item.expectedVolumeCount && item.titleCount === item.expectedVolumeCount).length
-  const incompleteSeries = series.filter((item) => !item.expectedVolumeCount || item.titleCount !== item.expectedVolumeCount).length
-  const averageCompletion =
-    series.length > 0
-      ? Math.round(
-          (series.reduce((sum, item) => {
-            const exp = item.expectedVolumeCount ?? Math.max(item.titleCount ?? 0, 10)
-            const cur = item.titleCount ?? 0
-            return sum + (exp > 0 ? Math.min(100, (cur / exp) * 100) : 0)
-          }, 0) /
-            series.length) *
-            10,
-        ) / 10
-      : 0
+  const seriesPage = seriesQuery.data
+  const series = seriesPage?.items ?? []
+  const totalSeriesCount = seriesPage?.totalCount ?? series.length
+  const totalPages = Math.max(1, seriesPage?.totalPages ?? 1)
 
   return (
     <CatalogWorkspace
       action={canCreate && <Button onClick={() => setIsDialogOpen(true)}>+ Tạo bộ sách mới</Button>}
-      title="Quản lý Bộ sách & Tiến độ đủ bộ"
+      title="Bộ sách"
     >
-      <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric description="Manga, Comic, Tiểu thuyết" label="Tổng số Bộ sách" tone="indigo" value={String(series.length)} />
-        <Metric description="Đủ điều kiện cho thuê trọn bộ" label="Tỷ lệ đủ bộ trung bình" tone="emerald" value={`${averageCompletion}%`} />
-        <Metric description="Đủ bộ sẵn sàng bán combo" label="Bộ đã hoàn thiện 100%" tone="indigo" value={String(completedSeries)} />
-        <Metric description="Ưu tiên thu mua từ khách" label="Bộ khuyết tập cần săn" tone="amber" value={String(incompleteSeries)} />
-      </section>
-
-      <SeriesVolumeMatrixPanel series={series} />
-
       <Card className="overflow-hidden" padding="none">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-bold text-slate-900">Danh sách bộ sách</h2>
           </div>
           <div className="min-w-0 sm:w-80">
-            <TextField label="Tìm bộ sách" onChange={(event) => setSearch(event.target.value)} placeholder="Tên bộ truyện…" value={search} />
+            <TextField
+              label="Tìm bộ sách"
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+              placeholder="Tên bộ truyện…"
+              value={search}
+            />
           </div>
         </div>
         {seriesQuery.isLoading ? <LoadingRows /> : seriesQuery.error ? <ErrorState message="Không thể tải danh sách bộ sách." /> : (
@@ -125,6 +112,17 @@ export default function SeriesListPage() {
             {!series.length && <EmptyState />}
           </div>
         )}
+        {!seriesQuery.isLoading && !seriesQuery.error && (
+          <CatalogPagination
+            entityLabel="bộ sách"
+            isFetching={seriesQuery.isFetching}
+            itemCount={series.length}
+            onPageChange={setPage}
+            page={page}
+            totalCount={totalSeriesCount}
+            totalPages={totalPages}
+          />
+        )}
       </Card>
 
       {isDialogOpen && (
@@ -144,27 +142,6 @@ export default function SeriesListPage() {
         </CatalogDialog>
       )}
     </CatalogWorkspace>
-  )
-}
-
-function Metric({
-  description,
-  label,
-  tone,
-  value,
-}: {
-  description?: string
-  label: string
-  tone: 'amber' | 'emerald' | 'indigo'
-  value: string
-}) {
-  const tones = { amber: 'bg-amber-50 text-amber-700', emerald: 'bg-emerald-50 text-emerald-700', indigo: 'bg-indigo-50 text-indigo-700' }
-  return (
-    <Card className="p-5" padding="none">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={`mt-2 w-fit rounded-lg px-2.5 py-1 text-2xl font-black ${tones[tone]}`}>{value}</p>
-      {description && <p className="mt-2 text-xs font-medium text-slate-500">{description}</p>}
-    </Card>
   )
 }
 

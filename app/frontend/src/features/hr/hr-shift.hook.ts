@@ -3,7 +3,7 @@ import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
 import { hrEmployeeKeys } from './hr-employees.hook'
 import { hrRequestKeys } from './hr-requests.hook'
-import { createShift, deleteShift, listAttendance, listRosterEmployees, listShifts, punchShift, type AttendanceFilters } from './hr-shift.service'
+import { createShift, deleteShift, getRosterPublishStatus, listAttendance, listRosterEmployees, listShifts, publishRoster, punchShift, type AttendanceFilters } from './hr-shift.service'
 
 const attendanceKey = ['hr', 'attendance'] as const
 
@@ -93,4 +93,26 @@ export function useShiftAssignment(queryKey: ReturnType<typeof useShifts>['query
     },
   })
   return { save: mutation.mutateAsync, pending }
+}
+
+export function useRosterPublishStatus(weekStart: string, enabled = true) {
+  const actor = useAuth().session?.user
+  const { can } = usePermissions()
+  const allowed = enabled && Boolean(actor?.id && can('HrShifts.List'))
+  return useQuery({
+    queryKey: ['hr', 'shifts', 'publish-status', weekStart] as const,
+    queryFn: () => getRosterPublishStatus(weekStart),
+    enabled: allowed && Boolean(weekStart),
+  })
+}
+
+export function usePublishRosterMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (weekStart: string) => publishRoster(weekStart),
+    onSuccess: (status) => {
+      client.setQueryData(['hr', 'shifts', 'publish-status', status.weekStart], status)
+      void client.invalidateQueries({ queryKey: ['hr', 'shifts', 'publish-status'] })
+    },
+  })
 }

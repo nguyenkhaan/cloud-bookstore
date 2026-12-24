@@ -1,41 +1,48 @@
+import type { ReactNode } from 'react'
 import { Button } from '@/components/common'
 import type { StockReceiptSummary } from '../../catalog.type'
 import { CatalogDialog } from '../CatalogDialog'
 import { formatDateVi, formatVnd, receiptStatusBadgeMeta } from './stock-receipts.utils'
 
+export type RecentReceiptsFilterMode = 'supplier' | 'all_suppliers' | 'buyback'
+
 type RecentStockReceiptsModalProps = {
   activeReceiptId: string | null
   activeSupplierLabel: string
-  isFilteringBySupplier: boolean
+  filterMode: RecentReceiptsFilterMode
   isLoading: boolean
+  onChangeFilterMode: (mode: RecentReceiptsFilterMode) => void
   onClose: () => void
   onSelectReceipt: (receiptId: string) => void
-  onToggleShowAll: (showAll: boolean) => void
   receipts: readonly StockReceiptSummary[]
+  totalCount: number
+  pagination?: ReactNode
 }
 
 export function RecentStockReceiptsModal({
   activeReceiptId,
   activeSupplierLabel,
-  isFilteringBySupplier,
+  filterMode,
   isLoading,
+  onChangeFilterMode,
   onClose,
   onSelectReceipt,
-  onToggleShowAll,
   receipts,
+  totalCount,
+  pagination,
 }: RecentStockReceiptsModalProps) {
+  const isFilteringBySupplier = filterMode === 'supplier'
+  const isBuybackMode = filterMode === 'buyback'
+
   return (
     <CatalogDialog
       onClose={onClose}
       size="lg"
-      title={`Phiếu nhập gần đây (${receipts.length})`}
+      title={`Phiếu nhập (${totalCount})`}
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs text-slate-500">
-              Nhấn vào một phiếu bất kỳ để nạp chi tiết và mã vạch đã sinh vào biểu mẫu.
-            </p>
             {isFilteringBySupplier && activeSupplierLabel && (
               <p className="text-xs font-semibold text-indigo-700">
                 Đang lọc theo: {activeSupplierLabel}
@@ -56,22 +63,34 @@ export function RecentStockReceiptsModal({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
               disabled={!activeSupplierLabel}
-              onClick={() => onToggleShowAll(false)}
+              onClick={() => onChangeFilterMode('supplier')}
               type="button"
             >
               Chỉ NCC đang chọn
             </button>
             <button
-              aria-pressed={!isFilteringBySupplier}
+              aria-pressed={filterMode === 'all_suppliers'}
               className={`rounded-md px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
-                !isFilteringBySupplier
+                filterMode === 'all_suppliers'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
-              onClick={() => onToggleShowAll(true)}
+              onClick={() => onChangeFilterMode('all_suppliers')}
               type="button"
             >
               Tất cả NCC
+            </button>
+            <button
+              aria-pressed={isBuybackMode}
+              className={`rounded-md px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                isBuybackMode
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => onChangeFilterMode('buyback')}
+              type="button"
+            >
+              Thu mua từ khách
             </button>
           </div>
         </div>
@@ -82,8 +101,8 @@ export function RecentStockReceiptsModal({
               <tr>
                 <th className="px-4 py-3 text-left" scope="col">Mã phiếu / NCC</th>
                 <th className="px-4 py-3 text-left" scope="col">Ngày nhập</th>
-                <th className="px-4 py-3 text-left" scope="col">Số lượng</th>
-                <th className="px-4 py-3 text-left" scope="col">Giá trị</th>
+                <th className="px-4 py-3 text-right" scope="col">Số lượng</th>
+                <th className="px-4 py-3 text-right" scope="col">Giá trị</th>
                 <th className="px-4 py-3 text-left" scope="col">Trạng thái</th>
               </tr>
             </thead>
@@ -97,9 +116,11 @@ export function RecentStockReceiptsModal({
               ) : receipts.length === 0 ? (
                 <tr>
                   <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
-                    {isFilteringBySupplier
-                      ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
-                      : 'Chưa có phiếu nhập kho nào.'}
+                    {isBuybackMode
+                      ? 'Chưa có phiếu thu mua từ khách hàng nào.'
+                      : isFilteringBySupplier
+                        ? 'Nhà cung cấp này chưa có phiếu nhập kho nào.'
+                        : 'Chưa có phiếu nhập kho nào.'}
                   </td>
                 </tr>
               ) : (
@@ -114,14 +135,14 @@ export function RecentStockReceiptsModal({
                       onClick={() => onSelectReceipt(rec.id)}
                     >
                       <td className="px-4 py-3.5">
-                        <span className="font-mono font-bold text-slate-900 block">{rec.code}</span>
+                        <button className="block rounded text-left font-mono font-bold text-slate-900 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={(event) => { event.stopPropagation(); onSelectReceipt(rec.id) }} type="button">{rec.code}</button>
                         <span className="text-slate-600">{rec.supplierName ?? 'Nhà cung cấp'}</span>
                       </td>
                       <td className="px-4 py-3.5 text-slate-500">{formatDateVi(rec.createdAt)}</td>
-                      <td className="px-4 py-3.5 text-slate-700">
+                      <td className="px-4 py-3.5 text-right tabular-nums text-slate-700">
                         {rec.totalCopies} cuốn ({rec.generatedCopyCount} mã vạch)
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums font-medium text-slate-800">{formatVnd(rec.totalAmount)}</td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.className}`}
@@ -135,6 +156,7 @@ export function RecentStockReceiptsModal({
               )}
             </tbody>
           </table>
+          {pagination}
         </div>
 
         <div className="flex justify-end border-t border-slate-100 pt-3">

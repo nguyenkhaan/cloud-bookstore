@@ -36,7 +36,7 @@ export function StockOutInfoCard({
           type="button"
           variant="outline"
         >
-          Phiếu xuất gần đây ({recentSlipsCount})
+          Phiếu xuất ({recentSlipsCount})
         </Button>
       </div>
 

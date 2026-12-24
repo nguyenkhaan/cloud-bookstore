@@ -28,7 +28,7 @@ const matrix = {
   changePassword: ['R,U', 'R,U', 'R,U'],
   profile: ['R,U', 'R,U', 'R,U'],
   dashboard: ['R', 'R', 'R'],
-  pos: ['R,U', 'R,U', 'N'],
+  pos: ['R,U', 'R,U', 'R,U'],
   posSale: ['R,U', 'R,U', 'N'],
   posRental: ['R,U', 'R,U', 'N'],
   posRenewal: ['R,U', 'R,U', 'N'],
@@ -37,7 +37,7 @@ const matrix = {
   posCustomerDisplay: ['R', 'R', 'N'],
   posShift: ['R,U', 'R,U', 'N'],
   customers: ['R,U', 'R,U', 'R,U'],
-  customerDetail: ['R', 'R,U', 'R'],
+  customerDetail: ['R,U', 'R,U', 'R,U'],
   hr: ['R', 'R', 'R'],
   hrEmployees: ['N', 'R,U', 'N'],
   hrEmployeeDetail: ['N', 'R,U', 'N'],
@@ -56,12 +56,17 @@ const matrix = {
   audit: ['N', 'R', 'R'],
   auditCopyLifecycle: ['N', 'R', 'R'],
   reports: ['N', 'R', 'N'],
+  reportsSales: ['N', 'R', 'N'],
+  reportsRentals: ['N', 'R', 'N'],
+  reportsInventory: ['N', 'R', 'N'],
+  reportsStaffCash: ['N', 'R', 'N'],
   reportsRevenueExpense: ['N', 'R', 'N'],
   reportsDepositReconciliation: ['N', 'R', 'N'],
   reportsTaxDeclaration: ['N', 'R', 'N'],
   settings: ['R', 'R,U', 'R'],
   settingsRental: ['R', 'R,U', 'R'],
   settingsTiers: ['R', 'R,U', 'R'],
+  settingsBuyback: ['R', 'R,U', 'R'],
   settingsRbac: ['N', 'R,U', 'N'],
   settingsIntegrations: ['N', 'R,U', 'N'],
   bookSeries: ['N', 'N', 'N'],
@@ -104,7 +109,7 @@ test('parent workspaces expose only readable children and aggregate Inventory PO
   assert.deepEqual(policy.getReadableChildIds('pos', 'INVENTORY_MANAGER'), ['posBuyback'])
   assert.deepEqual(
     policy.getReadableChildIds('settings', 'CASHIER'),
-    ['settingsRental', 'settingsTiers'],
+    ['settingsRental', 'settingsTiers', 'settingsBuyback'],
   )
   assert.equal(policy.getEffectiveAccess('pos', 'INVENTORY_MANAGER'), 'U')
   assert.equal(policy.getEffectiveAccess('settings', 'CASHIER'), 'R')

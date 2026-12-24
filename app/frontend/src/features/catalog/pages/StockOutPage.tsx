@@ -1,27 +1,44 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { Button, ConfirmationDialog } from '@/components/common'
+import { Button, ConfirmationDialog, Pagination } from '@/components/common'
 import { useAuth } from '@/features/auth/auth.hook'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
+import { usePermissions } from '@/hooks/usePermissions'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { RecentStockOutsModal } from '../components/stock-out/RecentStockOutsModal'
 import { StockOutApprovalSidebar } from '../components/stock-out/StockOutApprovalSidebar'
 import { StockOutBookLinesCard } from '../components/stock-out/StockOutBookLinesCard'
 import { StockOutHistoryTableCard } from '../components/stock-out/StockOutHistoryTableCard'
 import { StockOutInfoCard } from '../components/stock-out/StockOutInfoCard'
-import { useStockOutWorkflow } from '../components/stock-out/useStockOutWorkflow'
+import { StockOutReasonDialog } from '../components/stock-out/StockOutReasonDialog'
+import {
+  RECENT_SLIPS_PAGE_SIZE,
+  useStockOutWorkflow,
+} from '../components/stock-out/useStockOutWorkflow'
 
 export default function StockOutPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
-  const { canUpdate } = useScreenAccess('stockOut')
+  const { can } = usePermissions()
+  const canCreateStockOut = can('StockOut.CreateStockOut')
+  const canConfirmPermission = can('StockOut.ConfirmStockOut')
+  const canApproveStockOut = can('StockOut.ApproveStockOut')
+  const canCancelStockOut = can('StockOut.CancelStockOut')
   const actorName = session?.user?.name ?? 'Nhân viên kho'
 
   const [isRecentSlipsOpen, setIsRecentSlipsOpen] = useState(false)
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
+  const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
 
-  const workflow = useStockOutWorkflow(canUpdate)
+  const workflow = useStockOutWorkflow({
+    canApproveStockOut,
+    canCancelStockOut,
+    canConfirmPermission,
+    canCreateStockOut,
+  })
 
   return (
     <WarehouseWorkspace
@@ -58,7 +75,7 @@ export default function StockOutPage() {
             onChangeBusinessReason={workflow.setBusinessReason}
             onChangeStockOutType={workflow.setStockOutType}
             onOpenRecentSlips={() => setIsRecentSlipsOpen(true)}
-            recentSlipsCount={workflow.recentSlips.length}
+            recentSlipsCount={workflow.recentSlipsTotal}
             stockOutType={workflow.stockOutType}
           />
 
@@ -83,18 +100,26 @@ export default function StockOutPage() {
 
         <StockOutApprovalSidebar
           approvalStage={workflow.approvalStage}
+          canApprove={workflow.canApprove}
+          canCancel={workflow.canCancel}
           canConfirm={workflow.canConfirm}
           canEditDraft={workflow.canEditDraft}
           canSubmit={workflow.canSubmit}
           evidenceLabel={workflow.evidenceLabel}
           evidencePreviewUrl={workflow.evidencePreviewUrl}
+          isApproving={workflow.isApproving}
+          isCancelling={workflow.isCancelling}
           isConfirming={workflow.isConfirming}
+          isRejecting={workflow.isRejecting}
           isSubmittingApproval={workflow.isSubmittingApproval}
           isUploadingEvidence={workflow.isUploadingEvidence}
+          onApproveStockOut={() => void workflow.handleApproveStockOut()}
+          onCancelStockOut={() => setIsCancelModalOpen(true)}
           onClearEvidence={workflow.handleClearEvidence}
           onConfirmStockOut={() => setIsConfirmModalOpen(true)}
           onFileSelected={(file) => void workflow.handleFileSelected(file)}
           onNavigateApprovals={() => navigate('/approvals')}
+          onRejectStockOut={() => setIsRejectModalOpen(true)}
           onSendForApproval={() => void workflow.handleSendForApproval()}
         />
       </div>
@@ -108,7 +133,19 @@ export default function StockOutPage() {
             workflow.applySlipDetail(slip)
             setIsRecentSlipsOpen(false)
           }}
+          pagination={workflow.hasSlipsData && (
+            <Pagination
+              entityLabel="phiếu xuất"
+              isFetching={workflow.isFetchingSlips}
+              onPageChange={workflow.setRecentSlipsPage}
+              page={workflow.recentSlipsPage}
+              pageSize={RECENT_SLIPS_PAGE_SIZE}
+              totalCount={workflow.recentSlipsTotal}
+              totalPages={workflow.recentSlipsTotalPages}
+            />
+          )}
           slips={workflow.recentSlips}
+          totalCount={workflow.recentSlipsTotal}
         />
       )}
 
@@ -135,6 +172,51 @@ export default function StockOutPage() {
           message={`Bạn có chắc muốn xác nhận xuất kho phiếu ${workflow.activeSlip.code} (${workflow.activeSlip.copyCount} bản sách)? Trạng thái các bản sách sẽ được chuyển sang xuất hủy / rời kho và không thể hoàn tác.`}
           onClose={() => setIsConfirmModalOpen(false)}
           title="Xác nhận hoàn tất xuất kho"
+        />
+      )}
+
+      {isRejectModalOpen && workflow.activeSlip && (
+        <StockOutReasonDialog
+          confirmLabel="Xác nhận từ chối"
+          isPending={workflow.isRejecting}
+          label="Lý do từ chối *"
+          message={`Từ chối phiếu xuất ${workflow.activeSlip.code}? Toàn bộ bản sách đang khóa sẽ được mở khóa về trạng thái trước đó.`}
+          onChangeReason={setRejectReason}
+          onClose={() => setIsRejectModalOpen(false)}
+          onConfirm={() => {
+            void workflow.handleRejectStockOut(rejectReason).then((ok) => {
+              if (ok) {
+                setRejectReason('')
+                setIsRejectModalOpen(false)
+              }
+            })
+          }}
+          placeholder="Nhập lý do từ chối phiếu xuất kho..."
+          reason={rejectReason}
+          requireReason
+          title="Từ chối phiếu xuất kho"
+        />
+      )}
+
+      {isCancelModalOpen && workflow.activeSlip && (
+        <StockOutReasonDialog
+          confirmLabel="Xác nhận hủy phiếu"
+          isPending={workflow.isCancelling}
+          label="Lý do hủy (tùy chọn)"
+          message={`Hủy phiếu xuất ${workflow.activeSlip.code}? Toàn bộ bản sách đang khóa sẽ được trả về trạng thái trước đó.`}
+          onChangeReason={setCancelReason}
+          onClose={() => setIsCancelModalOpen(false)}
+          onConfirm={() => {
+            void workflow.handleCancelStockOut(cancelReason).then((ok) => {
+              if (ok) {
+                setCancelReason('')
+                setIsCancelModalOpen(false)
+              }
+            })
+          }}
+          placeholder="VD: Lập nhầm mã sách, cần lập lại phiếu mới..."
+          reason={cancelReason}
+          title="Hủy phiếu xuất kho"
         />
       )}
     </WarehouseWorkspace>

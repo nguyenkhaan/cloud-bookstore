@@ -315,7 +315,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
             onClick={() => void handleSubmit()}
             variant="primary"
           >
-            {isSubmitting ? 'Đang gửi...' : 'GỬI DUYỆT YÊU CẦU →'}
+            {isSubmitting ? 'Đang gửi...' : 'Gửi duyệt'}
           </Button>
         </div>
       </div>

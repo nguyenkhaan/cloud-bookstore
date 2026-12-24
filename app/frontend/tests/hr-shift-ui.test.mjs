@@ -7,7 +7,6 @@ import path from 'node:path'
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = (...parts) => path.join(frontendRoot, 'src', ...parts)
 const featureFiles = [
-  ['features', 'hr', 'hr-shift.type.ts'],
   ['features', 'hr', 'hr-shift.utils.ts'],
   ['features', 'hr', 'pages', 'ShiftRecordsPage.tsx'],
   ['features', 'hr', 'components', 'WeeklyRoster.tsx'],

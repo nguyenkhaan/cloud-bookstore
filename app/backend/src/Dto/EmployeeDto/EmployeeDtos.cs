@@ -32,6 +32,8 @@ public sealed record UpdateEmployeeRequest(
     [MaxLength(100)] string? BankName = null,
     [MaxLength(50)] string? BankAccountNumber = null);
 
+public sealed record UnlockEmployeeRequest(string? Reason = null);
+
 public sealed record EmployeeDto(
     Guid Id,
     string EmployeeCode,
@@ -47,7 +49,9 @@ public sealed record EmployeeDto(
     DateTime CreatedAt,
     decimal HourlyRate,
     string? BankName,
-    string? BankAccountNumber);
+    string? BankAccountNumber,
+    DateTime? LockoutEndUtc = null,
+    int FailedLoginAttempts = 0);
 
 public sealed record EmployeeListKpiDto(int ActiveCount, int NewAccountsCount, int InShiftCount, int RootAdminCount);
 

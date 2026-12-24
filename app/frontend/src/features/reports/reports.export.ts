@@ -6,8 +6,8 @@ import type {
   TaxDeclarationReportResponse,
 } from './reports.type'
 
-type CellValue = string | number
-type ExportSheetSpec = {
+export type CellValue = string | number
+export type ExportSheetSpec = {
   sheetName: string
   headers: string[]
   colWidths: number[]
@@ -266,7 +266,7 @@ function buildZipStore(entries: Array<{ name: string; data: Uint8Array }>): Uint
   return output
 }
 
-function buildXlsxBytesFromSpec(spec: ExportSheetSpec): Uint8Array<ArrayBuffer> {
+export function buildXlsxBytesFromSpec(spec: ExportSheetSpec): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder()
   const safeSheetName = escapeXmlText(spec.sheetName.slice(0, 31) || 'BaoCao')
   const workbookXml =
@@ -285,7 +285,7 @@ function buildXlsxBytesFromSpec(spec: ExportSheetSpec): Uint8Array<ArrayBuffer> 
   ])
 }
 
-function triggerXlsxDownload(bytes: Uint8Array<ArrayBuffer>, filename: string): void {
+export function triggerXlsxDownload(bytes: Uint8Array<ArrayBuffer>, filename: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return
   const blob = new Blob([bytes], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

@@ -155,3 +155,13 @@ Cho Admin thay đổi policy có hiệu lực theo thời gian, xem báo cáo tr
 - [ ] Evidence được gắn trong `todo.md`.
 - [ ] Người phụ trách kỹ thuật review.
 - [ ] Người phụ trách sản phẩm review nếu hành vi nghiệp vụ thay đổi.
+
+## A6 — REPORT-001–004: hoàn thiện báo cáo chi tiết
+
+Spec: [REPORT-001-004-operational-reports](../specs/REPORT-001-004-operational-reports.md).
+
+1. Bổ sung query/DTO và bốn API chỉ đọc, phân trang/tổng phía server, dùng ngày Việt Nam và trạng thái chứng từ chuẩn. Không migration.
+2. Nối bốn màn hình vào navigation/route/policy hiện có; dùng chung bảng, bộ lọc, tổng và chi tiết nguồn; phân biệt rõ snapshot hiện tại và kỳ giao dịch.
+3. Kiểm thử dữ liệu cố định, quyền, ngày biên, tổng/phân trang và các trạng thái UI; regenerate contract, chạy các gate, cập nhật evidence.
+
+Phụ thuộc: dữ liệu bán/thuê/nhập/kiểm kê/công/lương/két đang có. Rủi ro: bảng lương theo tháng khác ngày chi tiền; inventory/overdue là snapshot, không phải tồn lịch sử. REPORT-005 và migration của agent khác ngoài phạm vi.

@@ -107,7 +107,6 @@ export function PayrollTableSection({
   return (
     <Card
       padding="lg"
-      subtitle="Thực lĩnh = Lương công + OT + Thưởng + Phụ cấp - Khấu trừ nội bộ - Trích nộp."
       title={`Bảng lương tháng ${periodKey}`}
     >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">

@@ -2,13 +2,12 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, ConfirmationDialog } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
+import { usePermissions } from '@/hooks/usePermissions'
 import { catalogPaths } from '../catalog.route'
 import {
   useCreateSupplierMutation,
   useDeleteSupplierMutation,
   useSuppliersPageQuery,
-  useSupplierStatsQuery,
   useUpdateSupplierMutation,
   useUpdateSupplierStatusMutation,
 } from '../catalog.hook'
@@ -16,7 +15,6 @@ import type { CreateSupplierRequest, UpdateSupplierRequest } from '../catalog.ty
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { CreateSupplierDialog } from '../components/suppliers/CreateSupplierDialog'
 import { SupplierProfileCard } from '../components/suppliers/SupplierProfileCard'
-import { SupplierStatsRow } from '../components/suppliers/SupplierStatsRow'
 import { SuppliersTableCard } from '../components/suppliers/SuppliersTableCard'
 import {
   SUPPLIER_PAGE_SIZE,
@@ -26,8 +24,12 @@ import {
 
 export default function SuppliersPage() {
   const navigate = useNavigate()
-  const screenAccess = useScreenAccess('suppliers')
-  const canEdit = screenAccess.canUpdate
+  const { can } = usePermissions()
+  const canCreate = can('Suppliers.CreateSupplier')
+  const canUpdate = can('Suppliers.UpdateSupplier')
+  const canUpdateStatus = can('Suppliers.UpdateSupplierStatus')
+  const canDelete = can('Suppliers.DeleteSupplier')
+  const canViewReceipts = can('StockReceipts.GetStockReceipts')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<SupplierStatusFilter>('ALL')
@@ -45,7 +47,6 @@ export default function SuppliersPage() {
     page,
     pageSize: SUPPLIER_PAGE_SIZE,
   })
-  const statsQuery = useSupplierStatsQuery()
 
   const createSupplier = useCreateSupplierMutation()
   const updateSupplier = useUpdateSupplierMutation()
@@ -64,7 +65,7 @@ export default function SuppliersPage() {
   )
 
   const handleSaveSelected = async (request: UpdateSupplierRequest) => {
-    if (!selectedSupplier || !canEdit) return null
+    if (!selectedSupplier || !canUpdate) return null
     const updated = await updateSupplier.mutateAsync({ supplierId: selectedSupplier.id, request })
     setSelectedId(updated.id)
     notify.success(`Đã lưu cập nhật hồ sơ nhà cung cấp "${updated.name}".`)
@@ -72,7 +73,7 @@ export default function SuppliersPage() {
   }
 
   const handleToggleActive = async (): Promise<string | null> => {
-    if (!selectedSupplier || !canEdit) return null
+    if (!selectedSupplier || !canUpdateStatus) return null
     const nextState = !selectedSupplier.isActive
     try {
       const updated = await updateStatus.mutateAsync({
@@ -92,7 +93,7 @@ export default function SuppliersPage() {
   }
 
   const handleCreateSupplier = async (request: CreateSupplierRequest) => {
-    if (!canEdit) return
+    if (!canCreate) return
     const created = await createSupplier.mutateAsync(request)
     setSelectedId(created.id)
     setIsAddDialogOpen(false)
@@ -100,7 +101,7 @@ export default function SuppliersPage() {
   }
 
   const handleDelete = async () => {
-    if (!selectedSupplier || !canEdit) return
+    if (!selectedSupplier || !canDelete) return
     setDeleteError('')
     try {
       await deleteSupplier.mutateAsync(selectedSupplier.id)
@@ -118,14 +119,14 @@ export default function SuppliersPage() {
   return (
     <WarehouseWorkspace
       action={
-        canEdit ? (
-          <Button onClick={() => setIsAddDialogOpen(true)}>+ Thêm nhà cung cấp</Button>
+        canCreate ? (
+          <Button onClick={() => setIsAddDialogOpen(true)} variant="primary">
+            Thêm nhà cung cấp
+          </Button>
         ) : undefined
       }
-      title="Đối tác & Nhà cung cấp"
+      title="Nhà cung cấp"
     >
-      <SupplierStatsRow stats={statsQuery.data} />
-
       <SuppliersTableCard
         currentPage={currentPage}
         debtFilter={debtFilter}
@@ -156,9 +157,10 @@ export default function SuppliersPage() {
 
       {selectedSupplier && (
         <SupplierProfileCard
-          canDelete={canEdit}
-          canUpdate={canEdit}
-          canUpdateStatus={canEdit}
+          canDelete={canDelete}
+          canUpdate={canUpdate}
+          canUpdateStatus={canUpdateStatus}
+          canViewReceipts={canViewReceipts}
           isSaving={updateSupplier.isPending}
           isUpdatingStatus={updateStatus.isPending}
           key={selectedSupplier.id}
@@ -175,7 +177,7 @@ export default function SuppliersPage() {
         />
       )}
 
-      {isAddDialogOpen && canEdit && (
+      {isAddDialogOpen && canCreate && (
         <CreateSupplierDialog
           isPending={createSupplier.isPending}
           onClose={() => setIsAddDialogOpen(false)}

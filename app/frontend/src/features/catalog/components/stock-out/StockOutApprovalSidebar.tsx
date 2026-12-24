@@ -5,18 +5,26 @@ import type { StockOutApprovalStage } from './stock-out.utils'
 
 type StockOutApprovalSidebarProps = {
   approvalStage: StockOutApprovalStage
+  canApprove?: boolean
+  canCancel?: boolean
   canConfirm: boolean
   canEditDraft: boolean
   canSubmit: boolean
   evidenceLabel: string
   evidencePreviewUrl: string | null
+  isApproving?: boolean
+  isCancelling?: boolean
   isConfirming: boolean
+  isRejecting?: boolean
   isSubmittingApproval: boolean
   isUploadingEvidence: boolean
+  onApproveStockOut?: () => void
+  onCancelStockOut?: () => void
   onClearEvidence: () => void
   onConfirmStockOut: () => void
   onFileSelected: (file: File | null) => void
   onNavigateApprovals: () => void
+  onRejectStockOut?: () => void
   onSendForApproval: () => void
 }
 
@@ -45,18 +53,26 @@ const STAGE_BADGE: Record<StockOutApprovalStage, { label: string; className: str
 
 export function StockOutApprovalSidebar({
   approvalStage,
+  canApprove = false,
+  canCancel = false,
   canConfirm,
   canEditDraft,
   canSubmit,
   evidenceLabel,
   evidencePreviewUrl,
+  isApproving = false,
+  isCancelling = false,
   isConfirming,
+  isRejecting = false,
   isSubmittingApproval,
   isUploadingEvidence,
+  onApproveStockOut,
+  onCancelStockOut,
   onClearEvidence,
   onConfirmStockOut,
   onFileSelected,
   onNavigateApprovals,
+  onRejectStockOut,
   onSendForApproval,
 }: StockOutApprovalSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -141,10 +157,6 @@ export function StockOutApprovalSidebar({
           </span>
         </div>
 
-        <p className="text-xs leading-relaxed text-slate-600">
-          Thủ kho lập phiếu → Quản lý xem bằng chứng → Phê duyệt → Kho xác nhận xuất hủy.
-        </p>
-
         <div className="space-y-2.5">
           <Button
             className="w-full justify-center"
@@ -168,13 +180,54 @@ export function StockOutApprovalSidebar({
             Xác nhận xuất kho
           </Button>
 
+          {canApprove && approvalStage === 'PENDING_APPROVAL' && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <Button
+                className="w-full justify-center"
+                disabled={isApproving || isRejecting}
+                loading={isApproving}
+                onClick={onApproveStockOut}
+                size="sm"
+                type="button"
+                variant="primary"
+              >
+                Duyệt phiếu
+              </Button>
+              <Button
+                className="w-full justify-center"
+                disabled={isApproving || isRejecting}
+                loading={isRejecting}
+                onClick={onRejectStockOut}
+                size="sm"
+                type="button"
+                variant="danger"
+              >
+                Từ chối
+              </Button>
+            </div>
+          )}
+
+          {canCancel && (approvalStage === 'PENDING_APPROVAL' || approvalStage === 'APPROVED') && (
+            <Button
+              className="w-full justify-center"
+              disabled={isCancelling}
+              loading={isCancelling}
+              onClick={onCancelStockOut}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Hủy phiếu xuất (mở khóa sách)
+            </Button>
+          )}
+
           {(approvalStage === 'PENDING_APPROVAL' || approvalStage === 'REJECTED') && (
             <button
               className="block w-full text-center text-xs font-semibold text-indigo-600 hover:underline pt-1"
               onClick={onNavigateApprovals}
               type="button"
             >
-              Xem tại Trung tâm Phê duyệt →
+              Xem tại Phê duyệt
             </button>
           )}
         </div>

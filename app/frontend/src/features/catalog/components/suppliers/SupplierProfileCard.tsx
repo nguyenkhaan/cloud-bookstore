@@ -7,6 +7,7 @@ type SupplierProfileCardProps = {
   canDelete: boolean
   canUpdate: boolean
   canUpdateStatus: boolean
+  canViewReceipts: boolean
   isSaving: boolean
   isUpdatingStatus: boolean
   onOpenDeleteConfirm: () => void
@@ -20,6 +21,7 @@ export function SupplierProfileCard({
   canDelete,
   canUpdate,
   canUpdateStatus,
+  canViewReceipts,
   isSaving,
   isUpdatingStatus,
   onOpenDeleteConfirm,
@@ -79,14 +81,16 @@ export function SupplierProfileCard({
         </div>
         {(canUpdateStatus || canDelete) && (
           <div className="flex items-center gap-2">
-            <Button
-              disabled={!canUpdateStatus || isUpdatingStatus}
-              onClick={() => void handleToggle()}
-              type="button"
-              variant="outline"
-            >
-              {supplier.isActive ? 'Ngừng hợp tác' : 'Kích hoạt lại'}
-            </Button>
+            {canUpdateStatus && (
+              <Button
+                disabled={isUpdatingStatus}
+                onClick={() => void handleToggle()}
+                type="button"
+                variant="outline"
+              >
+                {supplier.isActive ? 'Ngừng hợp tác' : 'Kích hoạt lại'}
+              </Button>
+            )}
             {supplier.receiptCount === 0 && canDelete && (
               <Button onClick={onOpenDeleteConfirm} type="button" variant="ghost">
                 Xóa
@@ -147,9 +151,11 @@ export function SupplierProfileCard({
               Lưu hồ sơ
             </Button>
           )}
-          <Button onClick={onViewReceipts} type="button" variant="outline">
-            Xem các phiếu nhập
-          </Button>
+          {canViewReceipts && (
+            <Button onClick={onViewReceipts} type="button" variant="outline">
+              Xem các phiếu nhập
+            </Button>
+          )}
         </div>
       </form>
     </Card>

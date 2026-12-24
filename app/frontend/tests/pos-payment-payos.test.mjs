@@ -65,7 +65,7 @@ for (const [file, hooks] of uiHooks) {
 }
 
 test('PayOS settings exposes only payment wait timeout and hides credential/URL inputs', () => {
-  const settings = read('features/settings/components/ScrSys04Integrations.tsx')
+  const settings = read('features/settings/components/IntegrationSettings.tsx')
   assert.ok(settings.includes('"payos-expire"'))
   assert.ok(settings.includes('Thời gian chờ thanh toán (phút)'))
   for (const field of ['client-id', 'api-key', 'checksum-key', 'webhook', 'return-url', 'cancel-url']) {

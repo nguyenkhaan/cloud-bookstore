@@ -29,7 +29,7 @@ export function ProfileSecurityPage() {
 
   return (
     <MainLayout
-      breadcrumbs={[{ label: 'Không gian làm việc', to: '/dashboard' }, { label: 'Hồ sơ cá nhân & Bảo mật' }]}
+      breadcrumbs={[ { label: 'Hồ sơ cá nhân & Bảo mật' }]}
       currentPath=""
       onNavigate={(id) => {
         const path = workspacePathFor(id)

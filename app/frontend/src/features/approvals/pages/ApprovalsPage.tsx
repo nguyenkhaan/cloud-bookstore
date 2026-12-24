@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MainLayout } from '@/components/layout'
-import { Button, SelectBox, StatCard } from '@/components/common'
+import { Button, SelectBox } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useAuth } from '@/features/auth/auth.hook'
 import { normalizeRoleCode } from '@/features/auth/role'
@@ -81,12 +81,12 @@ export default function ApprovalsPage() {
   const { data: stats } = useApprovalsStatsQuery(canReadInventoryAdjustment)
   const { data: overviewStats, isError: isOverviewError, refetch: refetchOverview } = useApprovalsOverviewStatsQuery(visibleTabs.length > 0)
 
-  const currentUser = session?.user ?? { name: 'Người dùng nội bộ', role: 'Chưa xác thực' }
+  const currentUser = session?.user
   const currentUserId = session?.user?.id
   const isAdmin = role === 'ADMIN'
 
   const navigateFromSidebar = (item: string) => {
-    const path = workspacePathFor(item, roleCode)
+    const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus)
     if (path) navigate(path)
   }
 
@@ -96,11 +96,6 @@ export default function ApprovalsPage() {
     }
   }
 
-  // Aggregate KPI stats from overviewStats or fallback to stats
-  const pendingCount = overviewStats?.pendingCount ?? stats?.pendingApproval ?? 0
-  const totalCount = overviewStats?.totalCount ?? stats?.total ?? 0
-  const approvedCount = overviewStats?.approvedCount ?? ((stats?.approved ?? 0) + (stats?.applied ?? 0))
-  const rejectedCount = overviewStats?.rejectedCount ?? ((stats?.rejected ?? 0) + (stats?.cancelled ?? 0))
   const approvalCounts: Record<ApprovalTabKey, number> = {
     'old-book-price': overviewStats?.buybackPending ?? 0,
     'damage-penalty': overviewStats?.damagePenaltyPending ?? 0,
@@ -122,20 +117,16 @@ export default function ApprovalsPage() {
               onClick={() => setIsCreateModalOpen(true)}
               variant="primary"
             >
-              + Lập đề nghị điều chỉnh kho
+              Lập đề nghị điều chỉnh
             </Button>
           </div>
         ) : undefined
       }
-      breadcrumbs={[
-        { label: 'Không gian làm việc' },
-        { label: 'Phê duyệt', to: '/approvals' },
-        { label: 'Trung tâm Phê duyệt ngoại lệ' },
-      ]}
+      breadcrumbs={[{ label: 'Phê duyệt' }]}
       currentPath="approvals"
       onNavigate={navigateFromSidebar}
       onSignOut={signOut}
-      pageTitle="Trung tâm Phê duyệt ngoại lệ"
+      pageTitle="Phê duyệt"
       pageHeaderContent={<ApprovalTabBar activeTab={effectiveActiveTab} counts={approvalCounts} onSelectTab={handleSelectTab} tabs={visibleTabs} />}
       user={currentUser}
     >
@@ -145,33 +136,6 @@ export default function ApprovalsPage() {
             Không tải được số liệu tổng quan phê duyệt. <button type="button" className="underline" onClick={() => void refetchOverview()}>Thử lại</button>
           </div>
         )}
-        {/* 4 StatCards KPI Overview */}
-        {!isOverviewError && canReadInventoryAdjustment && <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            description="Tất cả phân hệ ngoại lệ"
-            label="Chờ xử lý"
-            value={pendingCount}
-            valueColor={pendingCount > 0 ? 'amber' : 'default'}
-          />
-          <StatCard
-            description="Tất cả trạng thái"
-            label="Tổng yêu cầu"
-            value={totalCount}
-            valueColor="indigo"
-          />
-          <StatCard
-            description="Đã duyệt hoặc đã áp dụng"
-            label="Đã duyệt & Áp dụng"
-            value={approvedCount}
-            valueColor="emerald"
-          />
-          <StatCard
-            description="Từ chối hoặc đã hủy"
-            label="Đã đóng / Từ chối"
-            value={rejectedCount}
-            valueColor="default"
-          />
-        </div>}
 
         {/* Tab 1 Content: Duyệt Giá Thu mua Sách cũ */}
         {effectiveActiveTab === 'old-book-price' && (

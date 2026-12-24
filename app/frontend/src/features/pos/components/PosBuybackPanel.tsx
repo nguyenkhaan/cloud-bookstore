@@ -1,15 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Printer } from 'lucide-react'
-import { Button, Card, TextField } from '@/components/common'
+import { Button, Card, ConfirmationDialog, TextField } from '@/components/common'
 import {
   BarcodeLabelsPrintModal,
   type PrintableBarcodeLabelItem,
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { listAllEditions, listTitles } from '@/features/catalog/catalog.service'
-import type { BookEdition, BookTitle } from '@/features/catalog/catalog.type'
-import type { QuickSeriesFixture } from '../pos-transaction.type'
+import { usePermissions } from '@/hooks/usePermissions'
+import { useBuybackPolicy } from '@/features/settings/settings.hook'
+import { useCurrentCashSessionQuery } from '../cash-session.hook'
+import { IsbnEditionRegisterModal } from '@/features/catalog/components/IsbnEditionRegisterModal'
+import { useEditionsPageQuery, useTitlesPageQuery } from '@/features/catalog/catalog.hook'
+import {
+  listEditionsByIsbn,
+  lookupEditionByIsbn,
+} from '@/features/catalog/catalog.service'
+import type {
+  BookEdition,
+  BookTitle,
+  IsbnLookupCandidate,
+  IsbnLookupResponse,
+  MetadataSource,
+} from '@/features/catalog/catalog.type'
+import { isLikelyIsbn, normalizeIsbnInput } from '@/features/catalog/isbn-lookup.utils'
 import { formatVnd } from '../pos-transaction.utils'
 import { PosBuybackConfirmDialog } from './buyback/PosBuybackConfirmDialog'
 import { PosBuybackEvaluatorCard } from './buyback/PosBuybackEvaluatorCard'
@@ -20,13 +34,15 @@ import {
   createCustomerBuyback,
   fetchRecentBuybacks,
   lookupBuybackIsbn,
+  requestBuybackReversal,
 } from './buyback/pos-buyback.api'
 import {
-  CASH_DRAWER_BEFORE,
   EXCEED_REASON_OPTIONS,
-  GRADE_META,
-  SINGLE_ITEM_APPROVAL_LIMIT,
-  SLIP_TOTAL_APPROVAL_LIMIT,
+  exceedsLimit,
+  gradePriceRange,
+  suggestBuyPrice,
+  suggestedRangeLabel,
+  printableBuybackLabels,
   type BuybackApprovalStage,
   type BuybackGrade,
   type BuybackLineItem,
@@ -36,21 +52,23 @@ import {
 
 export type { BuybackLineItem }
 
-interface PosBuybackPanelProps {
-  onOpenQuickPicker: () => void
-  quickPickerBatch?: QuickSeriesFixture | null
-  onConsumeQuickPickerBatch?: () => void
-}
-
-export function PosBuybackPanel({
-  onOpenQuickPicker,
-  quickPickerBatch,
-  onConsumeQuickPickerBatch,
-}: PosBuybackPanelProps) {
+export function PosBuybackPanel() {
   const seqRef = useRef(1)
+  const { can } = usePermissions()
+  const buybackPolicyQuery = useBuybackPolicy(can('Settings.GetBuybackPolicy'))
+  const buybackPolicy = buybackPolicyQuery.data
+  const singleItemLimit = buybackPolicy?.singleItemApprovalLimit
+  const slipTotalLimit = buybackPolicy?.slipTotalApprovalLimit
+  const rangeFor = (grade: BuybackGrade) => gradePriceRange(buybackPolicy, grade)
+  const cashSessionQuery = useCurrentCashSessionQuery(can('CashSessions.GetCurrent'))
+  const openSession = cashSessionQuery.data?.session
+  const drawerBefore = openSession?.status === 'OPEN' ? openSession.theoreticalBalance : null
+  const canRegisterCatalogEdition = can('Editions.CreateEdition')
+  const canCreateTitle = can('BookTitles.CreateTitle')
 
-  const [editions, setEditions] = useState<BookEdition[]>([])
-  const [titles, setTitles] = useState<BookTitle[]>([])
+  const [cachedEditions, setCachedEditions] = useState<BookEdition[]>([])
+  const [editionSearch, setEditionSearch] = useState('')
+  const [registeredTitles, setRegisteredTitles] = useState<BookTitle[]>([])
   const [recentBuybacks, setRecentBuybacks] = useState<CustomerBuybackDetailDto[]>([])
 
   const [activeBuybackId, setActiveBuybackId] = useState<string | null>(null)
@@ -65,6 +83,10 @@ export function PosBuybackPanel({
   const [currentCoverPrice, setCurrentCoverPrice] = useState(0)
   const [isManualEntry, setIsManualEntry] = useState(false)
   const [isLookingUp, setIsLookingUp] = useState(false)
+  const [localIsbnMatches, setLocalIsbnMatches] = useState<BookEdition[]>([])
+  const [externalLookupResult, setExternalLookupResult] = useState<IsbnLookupResponse | null>(null)
+  const [externalSourceBadge, setExternalSourceBadge] = useState<MetadataSource | null>(null)
+  const [candidateToRegister, setCandidateToRegister] = useState<IsbnLookupCandidate | null>(null)
 
   const [selectedGrade, setSelectedGrade] = useState<BuybackGrade>('B')
   const [agreedBuyPrice, setAgreedBuyPrice] = useState(0)
@@ -73,24 +95,50 @@ export function PosBuybackPanel({
   const [lines, setLines] = useState<BuybackLineItem[]>([])
   const [payoutMethod, setPayoutMethod] = useState<BuybackPayoutMethod>('CASH')
   const [exceedReason, setExceedReason] = useState(EXCEED_REASON_OPTIONS[0].value)
-  const [managerPin, setManagerPin] = useState('')
   const [approvalStatus, setApprovalStatus] = useState<BuybackApprovalStage>('DRAFT')
   const [isBusy, setIsBusy] = useState(false)
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+  const [isReversalDialogOpen, setIsReversalDialogOpen] = useState(false)
+  const [reversalReason, setReversalReason] = useState('')
+
+  const editionsPageQuery = useEditionsPageQuery({
+    search: editionSearch.trim() || undefined,
+    isActive: true,
+    page: 1,
+    pageSize: 25,
+  })
+  const registerTitlesQuery = useTitlesPageQuery(
+    { page: 1, pageSize: 100 },
+    Boolean(candidateToRegister && canRegisterCatalogEdition),
+  )
+
+  const titles = useMemo(() => {
+    const merged = new Map<string, BookTitle>()
+    for (const t of registeredTitles) merged.set(t.id, t)
+    for (const t of registerTitlesQuery.data?.items ?? []) {
+      if (!merged.has(t.id)) merged.set(t.id, t)
+    }
+    return Array.from(merged.values())
+  }, [registerTitlesQuery.data?.items, registeredTitles])
+
+  const editions = useMemo(() => {
+    const merged = new Map<string, BookEdition>()
+    for (const ed of editionsPageQuery.data?.items ?? []) merged.set(ed.id, ed)
+    for (const ed of cachedEditions) {
+      if (!merged.has(ed.id)) merged.set(ed.id, ed)
+    }
+    return Array.from(merged.values())
+  }, [cachedEditions, editionsPageQuery.data?.items])
 
   useEffect(() => {
     let active = true
-    Promise.all([
-      listAllEditions().catch(() => []),
-      listTitles().catch(() => []),
-      fetchRecentBuybacks().catch(() => []),
-    ]).then(([edList, titleList, buybackList]) => {
-      if (!active) return
-      setEditions(edList)
-      setTitles(titleList)
-      setRecentBuybacks(buybackList)
-    })
+    fetchRecentBuybacks()
+      .catch(() => [])
+      .then((buybackList) => {
+        if (!active) return
+        setRecentBuybacks(buybackList)
+      })
     return () => {
       active = false
     }
@@ -107,7 +155,9 @@ export function PosBuybackPanel({
   const editionOptions = useMemo<SelectOption<string>[]>(() => {
     return editions.map((ed) => {
       const t = titlesById.get(ed.titleId)
-      const name = t ? `${t.name}${t.volumeLabel ? ` (${t.volumeLabel})` : ''}` : 'Đầu sách'
+      const name = t
+        ? `${t.name}${t.volumeLabel ? ` (${t.volumeLabel})` : ''}`
+        : ed.titleName || 'Đầu sách'
       return {
         value: ed.id,
         label: `${name} - ${ed.isbn ? `ISBN ${ed.isbn}` : 'Chưa có ISBN'}`,
@@ -115,42 +165,17 @@ export function PosBuybackPanel({
     })
   }, [editions, titlesById])
 
-  if (quickPickerBatch && quickPickerBatch.selectedVolumes.length > 0) {
-    const startNumber = 31 + lines.length
-    const unfoldedLines: BuybackLineItem[] = quickPickerBatch.selectedVolumes.map((vol, idx) => {
-      const price = quickPickerBatch.agreedPricePerVolume
-      const overLimit = price > SINGLE_ITEM_APPROVAL_LIMIT
-      return {
-        id: `quick-${startNumber + idx}-${vol}`,
-        editionId: editions[0]?.id ?? null,
-        titleName: `${quickPickerBatch.seriesName} - ${vol.replace('T.', 'Tập ')}`,
-        grade: quickPickerBatch.grade,
-        buyPrice: price,
-        expectedSellingPrice: quickPickerBatch.expectedSalePricePerVolume,
-        barcodePreview: overLimit ? 'Chờ duyệt → Sinh mã' : 'Chờ chi tiền → Sinh mã',
-        needsApproval: overLimit,
-      }
-    })
-    setLines((prev) => [...prev, ...unfoldedLines])
-    onConsumeQuickPickerBatch?.()
-  }
+  const suggestedRangeText = suggestedRangeLabel(currentCoverPrice, rangeFor(selectedGrade))
 
-  const suggestedRangeText = useMemo(() => {
-    const meta = GRADE_META[selectedGrade]
-    const min = Math.round((currentCoverPrice * meta.minPct) / 1000) * 1000
-    const max = Math.round((currentCoverPrice * meta.maxPct) / 1000) * 1000
-    return `${min.toLocaleString('vi-VN')}–${max.toLocaleString('vi-VN')}đ`
-  }, [currentCoverPrice, selectedGrade])
-
-  const isCurrentItemOverLimit = agreedBuyPrice > SINGLE_ITEM_APPROVAL_LIMIT
+  const isCurrentItemOverLimit = exceedsLimit(agreedBuyPrice, singleItemLimit)
 
   const summary = useMemo(() => {
     const totalCopies = lines.length
     const totalPayout = lines.reduce((sum, item) => sum + item.buyPrice, 0)
-    const hasOverLimitItem = lines.some((item) => item.buyPrice > SINGLE_ITEM_APPROVAL_LIMIT)
-    const isTotalOverLimit = totalPayout > SLIP_TOTAL_APPROVAL_LIMIT
+    const hasOverLimitItem = lines.some((item) => exceedsLimit(item.buyPrice, singleItemLimit))
+    const isTotalOverLimit = exceedsLimit(totalPayout, slipTotalLimit)
     const requiresApproval = hasOverLimitItem || isTotalOverLimit
-    const drawerAfter = Math.max(0, CASH_DRAWER_BEFORE - (payoutMethod === 'CASH' ? totalPayout : 0))
+    const drawerAfter = drawerBefore === null ? null : drawerBefore - (payoutMethod === 'CASH' ? totalPayout : 0)
     return {
       totalCopies,
       totalPayout,
@@ -159,7 +184,7 @@ export function PosBuybackPanel({
       requiresApproval,
       drawerAfter,
     }
-  }, [lines, payoutMethod])
+  }, [drawerBefore, lines, payoutMethod, singleItemLimit, slipTotalLimit])
 
   const applyBuybackDetail = (detail: CustomerBuybackDetailDto) => {
     setActiveBuybackId(detail.id)
@@ -172,6 +197,8 @@ export function PosBuybackPanel({
       setApprovalStatus('COMPLETED')
     } else if (detail.status === 'APPROVED') {
       setApprovalStatus('APPROVED')
+    } else if (detail.status === 'DRAFT') {
+      setApprovalStatus('DRAFT')
     } else {
       setApprovalStatus('PENDING')
     }
@@ -222,35 +249,74 @@ export function PosBuybackPanel({
     setCurrentCoverPrice(0)
     setAgreedBuyPrice(0)
     setExpectedSalePrice(0)
-    setManagerPin('')
+    setLocalIsbnMatches([])
+    setExternalLookupResult(null)
+    setExternalSourceBadge(null)
+    setCandidateToRegister(null)
     setApprovalStatus('DRAFT')
     setLines([])
     notify.success('Đã tạo phiếu thu mua mới (trống). Hãy quét ISBN hoặc chọn sách để định giá.')
   }
 
-  const handleSelectEditionOption = (editionId: string) => {
-    setSelectedEditionId(editionId)
-    const ed = editions.find((e) => e.id === editionId)
-    if (!ed) return
-    const t = titlesById.get(ed.titleId)
-    const cover = ed.coverPrice > 0 ? ed.coverPrice : 80000
-    const meta = GRADE_META[selectedGrade]
-    const suggested = Math.round((cover * meta.defaultPct) / 1000) * 1000
+  const populateFromLocalEdition = (ed: BookEdition, titleOverride?: BookTitle | null) => {
+    const t = titleOverride ?? titlesById.get(ed.titleId)
+    const cover = ed.coverPrice > 0 ? ed.coverPrice : 0
+    const suggested = suggestBuyPrice(cover, rangeFor(selectedGrade))
 
-    setCurrentTitle(t ? `${t.name}${t.volumeLabel ? ` - ${t.volumeLabel}` : ''}` : 'Đầu sách')
+    setSelectedEditionId(ed.id)
+    setCachedEditions((prev) => (prev.some((item) => item.id === ed.id) ? prev : [ed, ...prev]))
+    setCurrentTitle(
+      t ? `${t.name}${t.volumeLabel ? ` - ${t.volumeLabel}` : ''}` : ed.titleName || 'Đầu sách',
+    )
     setCurrentAuthorPublisher([t?.author, ed.publisher].filter(Boolean).join(' - ') || 'NXB')
     setCurrentCoverPrice(cover)
     setIsbnQuery(ed.isbn ?? '')
     setAgreedBuyPrice(suggested)
-    setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
+    setExpectedSalePrice(0)
+    setExternalSourceBadge(ed.metadataSource ?? null)
+  }
+
+  const handleSelectEditionOption = (editionId: string) => {
+    setSelectedEditionId(editionId)
+    const ed =
+      editions.find((e) => e.id === editionId) ??
+      localIsbnMatches.find((e) => e.id === editionId)
+    if (!ed) return
+    populateFromLocalEdition(ed)
+  }
+
+  const handleApplyExternalCandidate = (candidate: IsbnLookupCandidate) => {
+    const cover =
+      candidate.suggestedCoverPriceVnd != null && candidate.suggestedCoverPriceVnd > 0
+        ? candidate.suggestedCoverPriceVnd
+        : 0
+    const suggested = suggestBuyPrice(cover, rangeFor(selectedGrade))
+
+    setSelectedEditionId('')
+    setIsbnQuery(candidate.isbn13 || candidate.isbn10 || isbnQuery.trim())
+    setCurrentTitle(candidate.title)
+    setCurrentAuthorPublisher(
+      [candidate.authors.join(', '), candidate.publisher, candidate.publishYear]
+        .filter(Boolean)
+        .join(' - '),
+    )
+    setCurrentCoverPrice(cover)
+    setAgreedBuyPrice(suggested)
+    setExpectedSalePrice(0)
+    setExternalSourceBadge(candidate.source)
+
+    if (cover === 0) {
+      setIsManualEntry(true)
+      notify.success('Đã điền thông tin từ nguồn ngoài. Chưa có giá bìa VNĐ, vui lòng nhập giá bìa tham chiếu.')
+    } else {
+      notify.success(`Đã áp dụng gợi ý "${candidate.title}" (Giá bìa ${formatVnd(cover)}).`)
+    }
   }
 
   const handleSelectGrade = (grade: BuybackGrade) => {
     setSelectedGrade(grade)
-    const meta = GRADE_META[grade]
-    const suggested = Math.round((currentCoverPrice * meta.defaultPct) / 1000) * 1000
+    const suggested = suggestBuyPrice(currentCoverPrice, rangeFor(grade))
     setAgreedBuyPrice(suggested)
-    setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
   }
 
   const handleIsbnLookup = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -259,7 +325,52 @@ export function PosBuybackPanel({
     if (!clean) return
 
     setIsLookingUp(true)
+    setExternalSourceBadge(null)
     try {
+      if (isLikelyIsbn(clean)) {
+        const normalized = normalizeIsbnInput(clean)
+        const [localMatches, external] = await Promise.all([
+          listEditionsByIsbn(normalized).catch(() => [] as BookEdition[]),
+          lookupEditionByIsbn(normalized).catch(
+            (): IsbnLookupResponse => ({
+              isbn: clean,
+              normalizedIsbn: normalized,
+              source: null,
+              fallbackUsed: true,
+              providerUnavailable: true,
+              warningMessage:
+                'Dịch vụ tra cứu Google Books / Open Library tạm thời không khả dụng. Vui lòng nhập thông tin thủ công.',
+              candidates: [],
+            }),
+          ),
+        ])
+
+        setLocalIsbnMatches(localMatches)
+        setExternalLookupResult(external)
+
+        if (localMatches.length === 1) {
+          populateFromLocalEdition(localMatches[0])
+          notify.success(`Đã tìm thấy ấn bản nội bộ khớp ISBN ${normalized}.`)
+        } else if (localMatches.length > 1) {
+          setSelectedEditionId('')
+          notify.success(
+            `Tìm thấy ${localMatches.length} ấn bản nội bộ trùng ISBN ${normalized}. Vui lòng chọn đúng ấn bản.`,
+          )
+        } else if (external.candidates.length > 0) {
+          setSelectedEditionId('')
+          notify.success(
+            `Chưa có trong kho. Tìm thấy ${external.candidates.length} gợi ý từ Google Books / Open Library.`,
+          )
+        } else {
+          setSelectedEditionId('')
+          setIsManualEntry(true)
+          notify.success('Không tìm thấy sách khớp ISBN này. Đã mở form nhập tay để định giá.')
+        }
+        return
+      }
+
+      setLocalIsbnMatches([])
+      setExternalLookupResult(null)
       const found = await lookupBuybackIsbn(clean)
       setSelectedEditionId(found.editionId)
       setCurrentTitle(found.titleName)
@@ -267,10 +378,9 @@ export function PosBuybackPanel({
         [found.author, found.publisher, found.publishYear].filter(Boolean).join(' - ') || 'Ấn bản kho',
       )
       setCurrentCoverPrice(found.coverPrice)
-      const meta = GRADE_META[selectedGrade]
-      const suggested = Math.round((found.coverPrice * meta.defaultPct) / 1000) * 1000
+      const suggested = suggestBuyPrice(found.coverPrice, rangeFor(selectedGrade))
       setAgreedBuyPrice(suggested)
-      setExpectedSalePrice(Math.round((suggested * 1.4) / 1000) * 1000)
+      setExpectedSalePrice(0)
       notify.success(`Đã tra cứu từ DB: "${found.titleName}" (Giá bìa ${formatVnd(found.coverPrice)}).`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không tìm thấy ISBN trong danh mục.')
@@ -280,6 +390,10 @@ export function PosBuybackPanel({
   }
 
   const handleAddEvaluatedBook = () => {
+    if (!selectedEditionId) {
+      notify.error('Vui lòng chọn ấn bản hiện có hoặc đăng ký ấn bản mới trước khi thêm vào phiếu thu mua (PDR-005).')
+      return
+    }
     if (!currentTitle.trim()) {
       notify.error('Vui lòng quét ISBN hoặc nhập tên sách trước khi thêm.')
       return
@@ -288,16 +402,16 @@ export function PosBuybackPanel({
       notify.error('Vui lòng nhập Giá thỏa thuận thực tế (> 0đ) trước khi thêm.')
       return
     }
-    const overLimit = agreedBuyPrice > SINGLE_ITEM_APPROVAL_LIMIT
+    const overLimit = exceedsLimit(agreedBuyPrice, singleItemLimit)
     const seq = seqRef.current++
     const newItem: BuybackLineItem = {
       id: `bb-${seq}`,
-      editionId: selectedEditionId || (editions[0]?.id ?? null),
+      editionId: selectedEditionId,
       isbn: isbnQuery.trim() || null,
       titleName: currentTitle.trim(),
       grade: selectedGrade,
       buyPrice: agreedBuyPrice,
-      expectedSellingPrice: expectedSalePrice > 0 ? expectedSalePrice : Math.round((agreedBuyPrice * 1.4) / 1000) * 1000,
+      expectedSellingPrice: expectedSalePrice > 0 ? expectedSalePrice : 0,
       barcodePreview: overLimit ? 'Chờ duyệt → Sinh mã' : 'Chờ chi tiền → Sinh mã',
       needsApproval: overLimit,
     }
@@ -310,7 +424,7 @@ export function PosBuybackPanel({
       prev.map((item) => {
         if (item.id !== id) return item
         const updated = { ...item, ...patch }
-        updated.needsApproval = updated.buyPrice > SINGLE_ITEM_APPROVAL_LIMIT
+        updated.needsApproval = exceedsLimit(updated.buyPrice, singleItemLimit)
         return updated
       }),
     )
@@ -334,6 +448,10 @@ export function PosBuybackPanel({
       notify.error('Phiếu thu mua cần ít nhất 1 cuốn sách.')
       return
     }
+    if (lines.some((l) => !l.editionId)) {
+      notify.error('Có dòng sách chưa gắn ấn bản hợp lệ. Vui lòng chọn hoặc đăng ký ấn bản trước khi gửi duyệt.')
+      return
+    }
 
     setIsBusy(true)
     try {
@@ -342,7 +460,6 @@ export function PosBuybackPanel({
         sellerPhone: sellerPhone.trim(),
         payoutMethod,
         exceedReason,
-        managerPin: managerPin.trim() || null,
         completeImmediately: false,
         lines: lines.map((l) => ({
           editionId: l.editionId,
@@ -360,7 +477,7 @@ export function PosBuybackPanel({
 
       if (created.status === 'APPROVED') {
         notify.success(
-          `Đã lập phiếu ${created.code} và xác nhận phê duyệt giá thu mua! Nhấn "Lập phiếu thu mua & Chi tiền" để sinh mã vạch.`,
+          `Đã lập phiếu ${created.code}; giá thu mua đã được duyệt.`,
         )
       } else {
         notify.success(`Đã gửi phiếu thu mua ${created.code} sang Trung tâm Phê duyệt!`)
@@ -381,6 +498,10 @@ export function PosBuybackPanel({
       notify.error('Phiếu thu mua cần ít nhất 1 cuốn sách.')
       return
     }
+    if (lines.some((l) => !l.editionId)) {
+      notify.error('Có dòng sách chưa gắn ấn bản hợp lệ. Vui lòng chọn hoặc đăng ký ấn bản trước khi chi tiền.')
+      return
+    }
     setIsConfirmDialogOpen(true)
   }
 
@@ -393,6 +514,10 @@ export function PosBuybackPanel({
       notify.error('Phiếu thu mua cần ít nhất 1 cuốn sách.')
       return
     }
+    if (lines.some((l) => !l.editionId)) {
+      notify.error('Có dòng sách chưa gắn ấn bản hợp lệ. Vui lòng chọn hoặc đăng ký ấn bản trước khi chi tiền.')
+      return
+    }
 
     setIsBusy(true)
     try {
@@ -400,7 +525,6 @@ export function PosBuybackPanel({
       if (activeBuybackId) {
         detail = await completeCustomerBuyback(activeBuybackId, {
           payoutMethod,
-          managerPin: managerPin.trim() || null,
           note: exceedReason,
         })
       } else {
@@ -409,7 +533,6 @@ export function PosBuybackPanel({
           sellerPhone: sellerPhone.trim(),
           payoutMethod,
           exceedReason,
-          managerPin: managerPin.trim() || null,
           completeImmediately: true,
           lines: lines.map((l) => ({
             editionId: l.editionId,
@@ -427,7 +550,7 @@ export function PosBuybackPanel({
       applyBuybackDetail(detail)
       await refreshRecentList()
       notify.success(
-        `Đã hoàn tất phiếu ${detail.code}, chi ${formatVnd(detail.totalAmount)} (${detail.paymentNo ?? payoutMethod}) và sinh ${detail.generatedCopyCount} mã CopyBarcode độc bản!`,
+        `Đã hoàn tất phiếu ${detail.code}, chi ${formatVnd(detail.totalAmount)} (${detail.paymentNo ?? payoutMethod}) và sinh ${detail.generatedCopyCount} mã CopyBarcode ở trạng thái chờ kho định giá.`,
       )
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể hoàn tất phiếu thu mua.')
@@ -436,21 +559,27 @@ export function PosBuybackPanel({
     }
   }
 
-  const printableLabels = useMemo<PrintableBarcodeLabelItem[]>(() => {
-    return lines.map((line, idx) => {
-      const hasRealBarcode = /^BC/i.test(line.barcodePreview)
-      const code = hasRealBarcode
-        ? line.barcodePreview
-        : `BC-PREVIEW-${String(idx + 1).padStart(4, '0')}`
-      return {
-        barcode: code,
-        titleName: line.titleName,
-        sellingPrice: line.expectedSellingPrice,
-        grade: line.grade,
-        subtitle: hasRealBarcode ? 'Đã sinh trong kho' : 'Mã xem trước (chờ chi tiền)',
-      }
-    })
-  }, [lines])
+  const handleRequestBuybackReversal = async () => {
+    if (!activeBuybackId) return
+    const trimmed = reversalReason.trim()
+    if (!trimmed) {
+      notify.error('Vui lòng nhập lý do đảo phiếu thu mua.')
+      return
+    }
+    setIsBusy(true)
+    try {
+      const result = await requestBuybackReversal(activeBuybackId, trimmed)
+      setReversalReason('')
+      setIsReversalDialogOpen(false)
+      notify.success(`Đã gửi yêu cầu đảo phiếu thu mua ${result.referenceCode} tới hàng chờ phê duyệt Admin.`)
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : 'Không thể gửi yêu cầu đảo phiếu thu mua.')
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  const printableLabels = useMemo<PrintableBarcodeLabelItem[]>(() => printableBuybackLabels(lines, approvalStatus), [lines, approvalStatus])
 
   return (
     <div className="space-y-6">
@@ -469,7 +598,7 @@ export function PosBuybackPanel({
             Phiếu thu mua mới
           </Button>
           <Button
-            disabled={summary.totalCopies === 0}
+            disabled={approvalStatus !== 'COMPLETED' || printableLabels.length === 0}
             icon={<Printer className="h-4 w-4" />}
             onClick={() => setIsPrintModalOpen(true)}
             type="button"
@@ -480,8 +609,8 @@ export function PosBuybackPanel({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_330px] items-start">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_330px] items-start">
+        <div className="min-w-0 space-y-6">
           <Card bodyClassName="space-y-4" padding="lg">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Thông tin người bán bắt buộc</h3>
@@ -508,24 +637,31 @@ export function PosBuybackPanel({
 
           <PosBuybackEvaluatorCard
             agreedBuyPrice={agreedBuyPrice}
+            canRegisterCatalogEdition={canRegisterCatalogEdition}
             currentAuthorPublisher={currentAuthorPublisher}
             currentCoverPrice={currentCoverPrice}
             currentTitle={currentTitle}
             editionOptions={editionOptions}
             expectedSalePrice={expectedSalePrice}
+            externalLookupResult={externalLookupResult}
+            externalSourceBadge={externalSourceBadge}
             isbnQuery={isbnQuery}
             isCurrentItemOverLimit={isCurrentItemOverLimit}
             isLookingUp={isLookingUp}
             isManualEntry={isManualEntry}
+            isSearchingEditions={editionsPageQuery.isFetching}
+            localIsbnMatches={localIsbnMatches}
             onAddEvaluatedBook={handleAddEvaluatedBook}
+            onApplyExternalCandidate={handleApplyExternalCandidate}
             onChangeAgreedBuyPrice={setAgreedBuyPrice}
             onChangeAuthorPublisher={setCurrentAuthorPublisher}
             onChangeCoverPrice={setCurrentCoverPrice}
+            onChangeEditionSearch={setEditionSearch}
             onChangeExpectedSalePrice={setExpectedSalePrice}
             onChangeIsbnQuery={setIsbnQuery}
             onChangeTitle={setCurrentTitle}
             onIsbnLookup={(e) => void handleIsbnLookup(e)}
-            onOpenQuickPicker={onOpenQuickPicker}
+            onRegisterExternalCandidate={(candidate) => setCandidateToRegister(candidate)}
             onSelectEditionOption={handleSelectEditionOption}
             onSelectGrade={handleSelectGrade}
             onToggleManualEntry={() => setIsManualEntry((prev) => !prev)}
@@ -547,25 +683,53 @@ export function PosBuybackPanel({
         <PosBuybackSummarySidebar
           approvalStatus={approvalStatus}
           drawerAfter={summary.drawerAfter}
+          drawerBefore={drawerBefore}
           exceedReason={exceedReason}
           isBusy={isBusy}
-          managerPin={managerPin}
           onChangeExceedReason={setExceedReason}
-          onChangeManagerPin={setManagerPin}
           onChangePayoutMethod={setPayoutMethod}
           onCompleteBuyback={handleOpenCompleteConfirm}
           onRequestApproval={() => void handleRequestApproval()}
+          onRequestReversal={activeBuybackId && approvalStatus === 'COMPLETED' ? () => setIsReversalDialogOpen(true) : undefined}
           payoutMethod={payoutMethod}
           requiresApproval={summary.requiresApproval}
+          policyAvailable={Boolean(buybackPolicy)}
+          singleItemLimit={singleItemLimit}
+          slipTotalLimit={slipTotalLimit}
           totalCopies={summary.totalCopies}
           totalPayout={summary.totalPayout}
         />
       </div>
 
+      {candidateToRegister && canRegisterCatalogEdition && (
+        <IsbnEditionRegisterModal
+          canCreateTitle={canCreateTitle}
+          initialCandidate={candidateToRegister}
+          initialIsbn={isbnQuery.trim()}
+          onClose={() => setCandidateToRegister(null)}
+          onEditionRegistered={(createdEdition, resolvedTitle) => {
+            setRegisteredTitles((prev) =>
+              prev.some((t) => t.id === resolvedTitle.id) ? prev : [resolvedTitle, ...prev],
+            )
+            setCachedEditions((prev) =>
+              prev.some((ed) => ed.id === createdEdition.id) ? prev : [createdEdition, ...prev],
+            )
+            setLocalIsbnMatches([createdEdition])
+            setExternalLookupResult(null)
+            populateFromLocalEdition(createdEdition, resolvedTitle)
+            notify.success(
+              `Đã đăng ký ấn bản "${resolvedTitle.name}" vào danh mục và liên kết để thu mua.`,
+            )
+          }}
+          titles={titles}
+        />
+      )}
+
       {isConfirmDialogOpen && (
         <PosBuybackConfirmDialog
           buybackCode={activeBuybackCode}
           drawerAfter={summary.drawerAfter}
+          drawerBefore={drawerBefore}
           isSubmitting={isBusy}
           lines={lines}
           onClose={() => setIsConfirmDialogOpen(false)}
@@ -578,7 +742,7 @@ export function PosBuybackPanel({
         />
       )}
 
-      {isPrintModalOpen && (
+      {isPrintModalOpen && approvalStatus === 'COMPLETED' && printableLabels.length > 0 && (
         <BarcodeLabelsPrintModal
           batchCode={activeBuybackCode}
           items={printableLabels}
@@ -587,39 +751,41 @@ export function PosBuybackPanel({
         />
       )}
 
-      <section className="space-y-3 pt-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          QUY TẮC KIỂM SOÁT / NGOẠI LỆ THU MUA
-        </h3>
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card bodyClassName="space-y-2" padding="md">
-            <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
-              Thiếu người bán
-            </span>
-            <p className="text-xs text-slate-500">
-              Bắt buộc họ tên và số điện thoại; chưa được lập phiếu.
-            </p>
-          </Card>
-
-          <Card bodyClassName="space-y-2" padding="md">
-            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200">
-              Không tìm thấy ISBN
-            </span>
-            <p className="text-xs text-slate-500">
-              Cho phép nhập tay tên sách, tác giả, NXB và giá bìa.
-            </p>
-          </Card>
-
-          <Card bodyClassName="space-y-2" padding="md">
-            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
-              Tổng phiếu &gt; 1.000.000đ
-            </span>
-            <p className="text-xs text-slate-500">
-              Luôn gửi Admin duyệt dù mỗi cuốn dưới 200.000đ.
-            </p>
-          </Card>
-        </div>
-      </section>
+      {isReversalDialogOpen && activeBuybackId && (
+        <ConfirmationDialog
+          actions={
+            <div className="w-full space-y-3">
+              <label className="block text-left text-xs font-medium text-slate-700">
+                Lý do đảo phiếu thu mua *
+                <textarea
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                  placeholder="VD: Nhập nhầm giá mua, khách đổi ý không bán nữa..."
+                  rows={2}
+                  value={reversalReason}
+                  onChange={(e) => setReversalReason(e.target.value)}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setIsReversalDialogOpen(false)} type="button" variant="ghost">
+                  Quay lại
+                </Button>
+                <Button
+                  disabled={!reversalReason.trim() || isBusy}
+                  loading={isBusy}
+                  onClick={() => void handleRequestBuybackReversal()}
+                  type="button"
+                  variant="danger"
+                >
+                  Gửi duyệt đảo phiếu
+                </Button>
+              </div>
+            </div>
+          }
+          message={`Gửi yêu cầu đảo phiếu thu mua ${activeBuybackCode} tới Admin? Khi Admin duyệt, các bản sách sinh ra từ phiếu này sẽ ngừng kinh doanh và phát sinh bút toán thu hồi tiền tương ứng.`}
+          onClose={() => setIsReversalDialogOpen(false)}
+          title="Yêu cầu đảo phiếu thu mua"
+        />
+      )}
     </div>
   )
 }

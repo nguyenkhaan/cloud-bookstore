@@ -115,7 +115,7 @@ export function SuppliersTableCard({
             ) : suppliers.length === 0 ? (
               <tr>
                 <td className="px-5 py-10 text-center text-slate-500" colSpan={6}>
-                  Chưa có nhà cung cấp nào phù hợp với bộ lọc. Nhấn &ldquo;+ Thêm nhà cung cấp&rdquo; để tạo mới.
+                  Không có nhà cung cấp khớp bộ lọc.
                 </td>
               </tr>
             ) : (

@@ -22,9 +22,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SupplierModel> Suppliers => Set<SupplierModel>();
     public DbSet<StockReceiptModel> StockReceipts => Set<StockReceiptModel>();
     public DbSet<StockReceiptLineModel> StockReceiptLines => Set<StockReceiptLineModel>();
+    public DbSet<StockOutModel> StockOuts => Set<StockOutModel>();
+    public DbSet<StockOutLineModel> StockOutLines => Set<StockOutLineModel>();
     public DbSet<BookCopyModel> BookCopies => Set<BookCopyModel>();
     public DbSet<InventoryCheckModel> InventoryChecks => Set<InventoryCheckModel>();
     public DbSet<InventoryAdjustmentRequestModel> InventoryAdjustmentRequests => Set<InventoryAdjustmentRequestModel>();
+    public DbSet<InventoryCountModel> InventoryCounts => Set<InventoryCountModel>();
+    public DbSet<InventoryCountLineModel> InventoryCountLines => Set<InventoryCountLineModel>();
+    public DbSet<ApprovalRequestModel> ApprovalRequests => Set<ApprovalRequestModel>();
     public DbSet<SaleInvoiceModel> SaleInvoices => Set<SaleInvoiceModel>();
     public DbSet<SaleInvoiceLineModel> SaleInvoiceLines => Set<SaleInvoiceLineModel>();
     public DbSet<RentalSlipModel> RentalSlips => Set<RentalSlipModel>();
@@ -97,9 +102,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<SupplierModel>().ToTable("suppliers");
         modelBuilder.Entity<StockReceiptModel>().ToTable("stock_receipts");
         modelBuilder.Entity<StockReceiptLineModel>().ToTable("stock_receipt_lines");
+        modelBuilder.Entity<StockOutModel>().ToTable("stock_outs");
+        modelBuilder.Entity<StockOutLineModel>().ToTable("stock_out_lines");
         modelBuilder.Entity<BookCopyModel>().ToTable("book_copies");
         modelBuilder.Entity<InventoryCheckModel>().ToTable("inventory_checks");
         modelBuilder.Entity<InventoryAdjustmentRequestModel>().ToTable("inventory_adjustment_requests");
+        modelBuilder.Entity<InventoryCountModel>().ToTable("inventory_counts");
+        modelBuilder.Entity<InventoryCountLineModel>().ToTable("inventory_count_lines");
+        modelBuilder.Entity<ApprovalRequestModel>().ToTable("approval_requests");
         modelBuilder.Entity<SaleInvoiceModel>().ToTable("sale_invoices");
         modelBuilder.Entity<SaleInvoiceLineModel>().ToTable("sale_invoice_lines");
         modelBuilder.Entity<RentalSlipModel>().ToTable("rental_slips");
@@ -331,6 +341,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Reference<StockReceiptModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
         Reference<StockReceiptLineModel, StockReceiptModel, Guid>(modelBuilder, x => x.ReceiptId);
         Reference<StockReceiptLineModel, EditionModel, Guid>(modelBuilder, x => x.EditionId);
+        Reference<StockOutModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
+        Reference<StockOutModel, EmployeeModel, Guid?>(modelBuilder, x => x.ApprovedBy, false);
+        Reference<StockOutModel, EmployeeModel, Guid?>(modelBuilder, x => x.ConfirmedBy, false);
+        Reference<StockOutLineModel, StockOutModel, Guid>(modelBuilder, x => x.StockOutId);
+        Reference<StockOutLineModel, BookCopyModel, Guid>(modelBuilder, x => x.CopyId);
         Reference<BookCopyModel, EditionModel, Guid>(modelBuilder, x => x.EditionId);
         Reference<BookCopyModel, StockReceiptLineModel, Guid>(modelBuilder, x => x.ReceiptLineId);
         Reference<InventoryCheckModel, BookCopyModel, Guid>(modelBuilder, x => x.CopyId);
@@ -338,6 +353,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Reference<InventoryAdjustmentRequestModel, InventoryCheckModel, Guid>(modelBuilder, x => x.InventoryCheckId);
         Reference<InventoryAdjustmentRequestModel, EmployeeModel, Guid>(modelBuilder, x => x.RequestedBy);
         Reference<InventoryAdjustmentRequestModel, EmployeeModel, Guid?>(modelBuilder, x => x.ApprovedBy, false);
+        Reference<InventoryCountModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
+        Reference<InventoryCountModel, EmployeeModel, Guid?>(modelBuilder, x => x.ClosedBy, false);
+        Reference<InventoryCountModel, CategoryModel, Guid?>(modelBuilder, x => x.CategoryId, false);
+        Reference<InventoryCountModel, BookSeriesModel, Guid?>(modelBuilder, x => x.SeriesId, false);
+        Reference<InventoryCountLineModel, InventoryCountModel, Guid>(modelBuilder, x => x.CountId);
+        Reference<InventoryCountLineModel, BookCopyModel, Guid>(modelBuilder, x => x.CopyId);
+        Reference<InventoryCountLineModel, EmployeeModel, Guid?>(modelBuilder, x => x.ScannedBy, false);
+        Reference<ApprovalRequestModel, EmployeeModel, Guid>(modelBuilder, x => x.RequestedBy);
+        Reference<ApprovalRequestModel, EmployeeModel, Guid?>(modelBuilder, x => x.DecidedBy, false);
         Reference<SaleInvoiceModel, CustomerModel, Guid?>(modelBuilder, x => x.CustomerId, false);
         Reference<SaleInvoiceModel, CashSessionModel, Guid>(modelBuilder, x => x.CashSessionId);
         Reference<SaleInvoiceModel, EmployeeModel, Guid>(modelBuilder, x => x.CreatedBy);
@@ -457,6 +481,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<UploadIntentModel>().HasIndex(x => x.PublicImageId).IsUnique();
         modelBuilder.Entity<RentalLineImageModel>().HasIndex(x => x.PublicImageId).IsUnique();
         modelBuilder.Entity<StockReceiptImageModel>().HasIndex(x => x.PublicImageId).IsUnique();
+        modelBuilder.Entity<StockOutModel>().HasIndex(x => x.Code).IsUnique();
+        modelBuilder.Entity<StockOutLineModel>().HasIndex(x => new { x.StockOutId, x.CopyId }).IsUnique();
+        modelBuilder.Entity<InventoryCountModel>().HasIndex(x => x.CountCode).IsUnique();
+        modelBuilder.Entity<InventoryCountLineModel>().HasIndex(x => new { x.CountId, x.CopyId }).IsUnique();
+        modelBuilder.Entity<ApprovalRequestModel>().HasIndex(x => new { x.SourceEntityType, x.SourceEntityId });
+        modelBuilder.Entity<ApprovalRequestModel>().HasIndex(x => new { x.RequestType, x.Status });
     }
 
     private static void ConfigureEnumConversions(ModelBuilder modelBuilder)
@@ -478,6 +508,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         EnumAsString(modelBuilder.Entity<PayslipDisputeModel>(), x => x.Status);
         EnumAsString(modelBuilder.Entity<UploadIntentModel>(), x => x.OwnerType);
         EnumAsString(modelBuilder.Entity<UploadIntentModel>(), x => x.Status);
+        EnumAsString(modelBuilder.Entity<StockOutModel>(), x => x.TargetStatus);
+        EnumAsString(modelBuilder.Entity<StockOutModel>(), x => x.Status);
+        EnumAsString(modelBuilder.Entity<StockOutLineModel>(), x => x.ConditionGrade);
+        EnumAsString(modelBuilder.Entity<StockOutLineModel>(), x => x.PreviousStatus);
+        EnumAsString(modelBuilder.Entity<StockOutLineModel>(), x => x.TargetStatus);
+        EnumAsString(modelBuilder.Entity<InventoryCountModel>(), x => x.Status);
+        EnumAsString(modelBuilder.Entity<InventoryCountLineModel>(), x => x.PreviousStatus);
+        EnumAsString(modelBuilder.Entity<InventoryCountLineModel>(), x => x.ExpectedStatus);
+        EnumAsString(modelBuilder.Entity<InventoryCountLineModel>(), x => x.ObservedStatus);
+        EnumAsString(modelBuilder.Entity<InventoryCountLineModel>(), x => x.VarianceType);
+        EnumAsString(modelBuilder.Entity<ApprovalRequestModel>(), x => x.Status);
     }
 
     private static void Reference<TDependent, TPrincipal, TKey>(
