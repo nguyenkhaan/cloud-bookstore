@@ -49,20 +49,22 @@ test('catalog service exposes paged supplier helper alongside listSuppliers', ()
 
 test('SuppliersPage uses paged supplier query and renders real pagination controls', () => {
   const page = readSource('features', 'catalog', 'pages', 'SuppliersPage.tsx')
+  const tableCard = readSource('features', 'catalog', 'components', 'suppliers', 'SuppliersTableCard.tsx')
 
   assert.match(page, /useSuppliersPageQuery\(/)
   assert.match(page, /pageSize:\s*SUPPLIER_PAGE_SIZE/)
-  assert.match(page, /Trang trước/)
-  assert.match(page, /Trang sau/)
   assert.match(page, /setPage\(1\)/)
+  assert.match(tableCard, /Trang trước/)
+  assert.match(tableCard, /Trang sau/)
 })
 
 test('StockReceiptsPage reads supplierId query param to filter receipts and preselect supplier', () => {
   const page = readSource('features', 'catalog', 'pages', 'StockReceiptsPage.tsx')
+  const workflow = readSource('features', 'catalog', 'components', 'stock-receipts', 'useStockReceiptWorkflow.ts')
   const supplierCard = readSource('features', 'catalog', 'components', 'stock-receipts', 'StockReceiptSupplierCard.tsx')
 
   assert.match(page, /useSearchParams/)
   assert.match(page, /searchParams\.get\(['"]supplierId['"]\)/)
-  assert.match(page, /useStockReceiptsQuery\(\{[\s\S]*supplierId:/)
+  assert.match(workflow, /useStockReceiptsQuery\(\{[\s\S]*supplierId:/)
   assert.match(supplierCard, /Bỏ lọc/)
 })

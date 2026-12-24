@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { Button, ConfirmationDialog } from '@/components/common'
@@ -7,48 +6,16 @@ import {
   BarcodeLabelsPrintModal,
   type PrintableBarcodeLabelItem,
 } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
-import type { SelectOption } from '@/components/common'
-import { notify } from '@/components/common/Toast'
 import { useScreenAccess } from '@/hooks/useScreenAccess'
-import {
-  useActivateStockReceiptCopiesMutation,
-  useAllEditionsQuery,
-  useCancelStockReceiptMutation,
-  useCompleteStockReceiptMutation,
-  useCreateStockReceiptMutation,
-  useSeriesQuery,
-  useStockReceiptsQuery,
-  useSupplierDetailQuery,
-  useSuppliersQuery,
-  useTitlesQuery,
-  useUpdateStockReceiptMutation,
-} from '../catalog.hook'
-import { getStockReceipt } from '../catalog.service'
-import type { StockReceiptDetail } from '../catalog.type'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
-import {
-  BatchSeriesImportModal,
-  type BatchSeriesImportParams,
-} from '../components/stock-receipts/BatchSeriesImportModal'
+import { BatchSeriesImportModal } from '../components/stock-receipts/BatchSeriesImportModal'
 import { QuickSupplierModal } from '../components/stock-receipts/QuickSupplierModal'
 import { RecentStockReceiptsModal } from '../components/stock-receipts/RecentStockReceiptsModal'
 import { StockReceiptCatalogCard } from '../components/stock-receipts/StockReceiptCatalogCard'
 import { StockReceiptPricingCard } from '../components/stock-receipts/StockReceiptPricingCard'
 import { StockReceiptSummarySidebar } from '../components/stock-receipts/StockReceiptSummarySidebar'
 import { StockReceiptSupplierCard } from '../components/stock-receipts/StockReceiptSupplierCard'
-import {
-  buildLineFromEdition,
-  canEditReceiptDraft,
-  canEditReceiptPricing,
-  canPrintReceiptBarcodes,
-  computeDiscountPct,
-  mapReceiptDetailToDraftLines,
-  mergeReceiptLines,
-  resolveReceiptStage,
-  selectSeriesEditionsForRange,
-  type DraftReceiptLine,
-  type ReceiptStage,
-} from '../components/stock-receipts/stock-receipts.utils'
+import { useStockReceiptWorkflow } from '../components/stock-receipts/useStockReceiptWorkflow'
 
 export default function StockReceiptsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -56,439 +23,41 @@ export default function StockReceiptsPage() {
   const restockEditionId = searchParams.get('editionId')?.trim() || ''
   const restockQuantity = Math.max(1, Number.parseInt(searchParams.get('quantity') ?? '1', 10) || 1)
   const { canUpdate } = useScreenAccess('stockReceipts')
-  const lineSeqRef = useRef(1)
-  const prefilledRestockKeyRef = useRef('')
-
-  const suppliersQuery = useSuppliersQuery({ isActive: true })
-  const filteredSupplierQuery = useSupplierDetailQuery(supplierFilterId)
-  const seriesQuery = useSeriesQuery()
-  const titlesQuery = useTitlesQuery()
-  const editionsQuery = useAllEditionsQuery()
-
-  const createReceiptMutation = useCreateStockReceiptMutation()
-  const updateReceiptMutation = useUpdateStockReceiptMutation()
-  const completeReceiptMutation = useCompleteStockReceiptMutation()
-  const activateCopiesMutation = useActivateStockReceiptCopiesMutation()
-  const cancelReceiptMutation = useCancelStockReceiptMutation()
-
-  const [activeReceiptId, setActiveReceiptId] = useState<string | null>(null)
-  const [activeReceiptCode, setActiveReceiptCode] = useState<string>('PN-NHAP-MOI')
-  const [supplierId, setSupplierId] = useState('')
-  const [receiptNote, setReceiptNote] = useState('')
-  const [lines, setLines] = useState<DraftReceiptLine[]>([])
-  const [selectedEditionId, setSelectedEditionId] = useState('')
-  const [quickSearch, setQuickSearch] = useState('')
-  const [receiptStage, setReceiptStage] = useState<ReceiptStage>('DRAFT')
 
   const [isSeriesModalOpen, setIsSeriesModalOpen] = useState(false)
   const [isQuickSupplierOpen, setIsQuickSupplierOpen] = useState(false)
   const [isRecentReceiptsOpen, setIsRecentReceiptsOpen] = useState(
     () => Boolean(supplierFilterId && !restockEditionId),
   )
-  const [showAllSuppliersInModal, setShowAllSuppliersInModal] = useState(false)
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
 
-  const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
-  const titles = useMemo(() => titlesQuery.data ?? [], [titlesQuery.data])
-  const editions = useMemo(() => editionsQuery.data ?? [], [editionsQuery.data])
-
-  const effectiveSupplierId =
-    supplierId ||
-    (supplierFilterId && suppliers.some((s) => s.id === supplierFilterId) ? supplierFilterId : '') ||
-    (suppliers[0]?.id ?? '')
-
-  const selectedModalSupplierId = supplierId || supplierFilterId || effectiveSupplierId
-  const activeReceiptsSupplierId = showAllSuppliersInModal
-    ? undefined
-    : (selectedModalSupplierId || undefined)
-
-  const receiptsQuery = useStockReceiptsQuery({
-    supplierId: activeReceiptsSupplierId,
-    pageSize: 20,
-  })
-  const recentReceipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data])
-
-  const activeSupplierLabel = useMemo(() => {
-    if (!selectedModalSupplierId) return ''
-    const matched =
-      suppliers.find((s) => s.id === selectedModalSupplierId) ??
-      (filteredSupplierQuery.data?.id === selectedModalSupplierId ? filteredSupplierQuery.data : undefined)
-    return matched ? `${matched.code} - ${matched.name}` : 'Nhà cung cấp đang chọn'
-  }, [filteredSupplierQuery.data, selectedModalSupplierId, suppliers])
-
-  const effectiveSelectedEditionId = selectedEditionId || (editions[0]?.id ?? '')
-
-  const titlesById = useMemo(
-    () => new Map(titles.map((title) => [title.id, title])),
-    [titles],
-  )
-
-  useEffect(() => {
-    if (!restockEditionId || editions.length === 0 || titlesQuery.isLoading) return
-    const key = `${restockEditionId}:${restockQuantity}`
-    if (prefilledRestockKeyRef.current === key) return
-
-    const targetEdition = editions.find((ed) => ed.id === restockEditionId)
-    if (!targetEdition) return
-
-    prefilledRestockKeyRef.current = key
-    const built = buildLineFromEdition(
-      targetEdition,
-      titlesById.get(targetEdition.titleId),
-      `line-${lineSeqRef.current++}`,
-      restockQuantity,
-    )
-    setLines((prev) => mergeReceiptLines(prev, [built]))
-    setSelectedEditionId(restockEditionId)
-    if (supplierFilterId) setSupplierId(supplierFilterId)
-
-    const next = new URLSearchParams(searchParams)
-    next.delete('editionId')
-    next.delete('quantity')
-    setSearchParams(next, { replace: true })
-  }, [
-    editions,
+  const workflow = useStockReceiptWorkflow({
+    canUpdate,
     restockEditionId,
     restockQuantity,
     searchParams,
     setSearchParams,
     supplierFilterId,
-    titlesById,
-    titlesQuery.isLoading,
-  ])
-
-  const supplierOptions = useMemo<SelectOption<string>[]>(
-    () => suppliers.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` })),
-    [suppliers],
-  )
-
-  const editionOptions = useMemo<SelectOption<string>[]>(
-    () =>
-      editions.map((ed) => {
-        const title = titlesById.get(ed.titleId)
-        const titleLabel = title
-          ? `${title.name}${title.volumeLabel ? ` (${title.volumeLabel})` : ''}`
-          : 'Đầu sách'
-        const isbnPart = ed.isbn ? `ISBN ${ed.isbn}` : 'Chưa có ISBN'
-        const pubPart = [ed.publisher, ed.publishYear].filter(Boolean).join(' ')
-        return {
-          value: ed.id,
-          label: `${titleLabel} - ${isbnPart}${pubPart ? ` - ${pubPart}` : ''}`,
-        }
-      }),
-    [editions, titlesById],
-  )
-
-  const seriesOptions = useMemo<SelectOption<string>[]>(
-    () => (seriesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
-    [seriesQuery.data],
-  )
-
-  const totals = useMemo(
-    () => ({
-      totalCopies: lines.reduce((sum, line) => sum + line.quantity, 0),
-      totalTitles: lines.length,
-      totalAmount: lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0),
-    }),
-    [lines],
-  )
-
-  const canEditDraft = canEditReceiptDraft(receiptStage, canUpdate)
-  const canEditPricing = canEditReceiptPricing(receiptStage, canUpdate)
-  const canPrintBarcodes = canPrintReceiptBarcodes(receiptStage, lines)
-  const canCancelDraft = canUpdate && Boolean(activeReceiptId) && receiptStage === 'DRAFT'
-
-  const isBusy =
-    createReceiptMutation.isPending ||
-    updateReceiptMutation.isPending ||
-    completeReceiptMutation.isPending ||
-    activateCopiesMutation.isPending ||
-    cancelReceiptMutation.isPending
-
-  const handleClearSupplierFilter = () => {
-    const next = new URLSearchParams(searchParams)
-    next.delete('supplierId')
-    setSearchParams(next, { replace: true })
-  }
-
-  const handleToggleShowAllReceipts = (showAll: boolean) => {
-    setShowAllSuppliersInModal(showAll)
-    if (showAll && supplierFilterId) handleClearSupplierFilter()
-  }
-
-  const applyReceiptDetailToState = (detail: StockReceiptDetail) => {
-    setActiveReceiptId(detail.id)
-    setActiveReceiptCode(detail.code)
-    setSupplierId(detail.supplierId ?? '')
-    setReceiptNote(detail.note ?? '')
-    setReceiptStage(resolveReceiptStage(detail))
-    setLines(mapReceiptDetailToDraftLines(detail))
-  }
-
-  const handleLoadReceipt = async (receiptId: string) => {
-    try {
-      const detail = await getStockReceipt(receiptId)
-      applyReceiptDetailToState(detail)
-      setIsRecentReceiptsOpen(false)
-      notify.success(`Đã nạp phiếu nhập ${detail.code}.`)
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Không thể tải chi tiết phiếu nhập.')
-    }
-  }
-
-  const handleResetNewDraft = () => {
-    setActiveReceiptId(null)
-    setActiveReceiptCode('PN-NHAP-MOI')
-    setReceiptStage('DRAFT')
-    setReceiptNote('')
-    setLines([])
-    setQuickSearch('')
-    notify.success('Đã khởi tạo phiếu nhập mới.')
-  }
-
-  const handleUpdateLine = (id: string, patch: Partial<DraftReceiptLine>) => {
-    setLines((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item
-        const updated = { ...item, ...patch }
-        updated.discountPct = computeDiscountPct(updated.coverPrice, updated.unitCost)
-        return updated
-      }),
-    )
-  }
-
-  const addEditionToLines = (editionId: string, quantity = 1, customCost?: number) => {
-    const edition = editions.find((e) => e.id === editionId)
-    if (!edition) return
-    const built = buildLineFromEdition(
-      edition,
-      titlesById.get(edition.titleId),
-      `line-${lineSeqRef.current++}`,
-      quantity,
-      customCost,
-    )
-    const existed = lines.some((l) => l.editionId === editionId)
-    setLines((prev) => mergeReceiptLines(prev, [built]))
-    notify.success(
-      existed
-        ? `Đã cộng thêm ${quantity} cuốn cho "${built.titleName}".`
-        : `Đã thêm "${built.titleName}" vào phiếu nhập.`,
-    )
-  }
-
-  const handleAddSelectedEdition = () => {
-    if (!canEditDraft) return
-    if (!effectiveSelectedEditionId) {
-      notify.error('Vui lòng chọn một ấn bản để thêm vào phiếu.')
-      return
-    }
-    addEditionToLines(effectiveSelectedEditionId, 1)
-  }
-
-  const handleQuickAddTitle = (event: FormEvent) => {
-    event.preventDefault()
-    if (!canEditDraft) return
-
-    const term = quickSearch.trim().toLowerCase()
-    if (!term) {
-      handleAddSelectedEdition()
-      return
-    }
-
-    const normalizedTerm = term.replace(/-/g, '')
-    const matchedEdition = editions.find((ed) => {
-      const title = titlesById.get(ed.titleId)
-      const isbnMatch = ed.isbn?.toLowerCase().replace(/-/g, '').includes(normalizedTerm)
-      const titleMatch = title?.name.toLowerCase().includes(term)
-      return Boolean(isbnMatch || titleMatch)
-    })
-
-    if (!matchedEdition) {
-      notify.error(`Không tìm thấy ấn bản nào khớp với "${quickSearch}".`)
-      return
-    }
-
-    addEditionToLines(matchedEdition.id, 1)
-    setQuickSearch('')
-  }
-
-  const handleBatchSeriesImport = ({
-    seriesId,
-    fromVol,
-    toVol,
-    quantityEach,
-    unitCost,
-  }: BatchSeriesImportParams): boolean => {
-    if (!canEditDraft) return false
-    if (!seriesId) {
-      notify.error('Vui lòng chọn một bộ sách.')
-      return false
-    }
-
-    const targetEditions = selectSeriesEditionsForRange(seriesId, fromVol, toVol, titles, editions)
-    if (targetEditions.length === 0) {
-      notify.error(`Không tìm thấy ấn bản nào thuộc bộ sách đã chọn trong khoảng tập ${fromVol}–${toVol}.`)
-      return false
-    }
-
-    const incoming = targetEditions.map((edition) =>
-      buildLineFromEdition(
-        edition,
-        titlesById.get(edition.titleId),
-        `line-${lineSeqRef.current++}`,
-        quantityEach,
-        unitCost,
-      ),
-    )
-
-    setLines((prev) => mergeReceiptLines(prev, incoming))
-    notify.success(`Đã thêm ${incoming.length} ấn bản thuộc bộ sách vào phiếu nhập.`)
-    return true
-  }
-
-  const validateSellingPrices = (): boolean => {
-    for (const line of lines) {
-      if (line.sellingPrice <= 0) {
-        notify.error(`Vui lòng nhập Giá bán niêm yết hợp lệ cho "${line.titleName}".`)
-        return false
-      }
-    }
-    return true
-  }
-
-  const saveDraftInternalAsync = async (): Promise<StockReceiptDetail | null> => {
-    if (!effectiveSupplierId) {
-      notify.error('Vui lòng chọn nhà cung cấp.')
-      return null
-    }
-    if (lines.length === 0) {
-      notify.error('Phiếu nhập cần có ít nhất 1 dòng sách.')
-      return null
-    }
-
-    const payload = {
-      supplierId: effectiveSupplierId,
-      note: receiptNote.trim() || null,
-      lines: lines.map((line) => ({
-        editionId: line.editionId,
-        quantity: line.quantity,
-        unitCost: line.unitCost,
-        conditionGrade: 'A' as const,
-        availability: line.availability,
-      })),
-    }
-
-    if (activeReceiptId && receiptStage === 'DRAFT') {
-      return updateReceiptMutation.mutateAsync({ receiptId: activeReceiptId, request: payload })
-    }
-    return createReceiptMutation.mutateAsync(payload)
-  }
-
-  const handleSaveDraft = async () => {
-    if (!canEditDraft) return
-    try {
-      const saved = await saveDraftInternalAsync()
-      if (!saved) return
-      applyReceiptDetailToState(saved)
-      notify.success(`Đã lưu bản nháp phiếu nhập kho ${saved.code}.`)
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Không thể lưu bản nháp phiếu nhập.')
-    }
-  }
-
-  const handleConfirmGenerateBarcodes = async () => {
-    if (!canEditDraft) return
-    if (lines.length === 0) {
-      notify.error('Phiếu nhập cần có ít nhất 1 dòng sách trước khi sinh Barcode.')
-      return
-    }
-    if (!validateSellingPrices()) return
-
-    try {
-      const saved = await saveDraftInternalAsync()
-      if (!saved) return
-
-      const completed = await completeReceiptMutation.mutateAsync({
-        receiptId: saved.id,
-        request: {
-          activateImmediately: false,
-          note: receiptNote.trim() || null,
-          lines: lines.map((uiLine, idx) => ({
-            lineId: saved.lines[idx]?.id ?? uiLine.lineId,
-            editionId: uiLine.editionId,
-            sellingPrice: uiLine.sellingPrice,
-            rentalRate: uiLine.rentalRate,
-            availability: uiLine.availability,
-          })),
-        },
-      })
-
-      applyReceiptDetailToState(completed)
-      notify.success(
-        `Đã xác nhận phiếu ${completed.code} và sinh ${completed.generatedCopyCount} mã CopyBarcode độc bản!`,
-      )
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Không thể hoàn tất phiếu nhập kho.')
-    }
-  }
-
-  const handleActivateAvailable = async () => {
-    if (!canUpdate || !activeReceiptId || receiptStage !== 'BARCODE_READY') return
-    if (!validateSellingPrices()) return
-
-    try {
-      const activated = await activateCopiesMutation.mutateAsync({
-        receiptId: activeReceiptId,
-        request: {
-          lines: lines.map((line) => ({
-            lineId: line.lineId,
-            editionId: line.editionId,
-            sellingPrice: line.sellingPrice,
-            rentalRate: line.rentalRate,
-            availability: line.availability,
-          })),
-        },
-      })
-
-      applyReceiptDetailToState(activated)
-      notify.success(
-        `Đã chuyển toàn bộ ${activated.generatedCopyCount} bản sách của phiếu ${activated.code} sang trạng thái Khả dụng (AVAILABLE)!`,
-      )
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Không thể kích hoạt trạng thái Khả dụng.')
-    }
-  }
-
-  const handleCancelDraft = async () => {
-    if (!activeReceiptId || !canCancelDraft) return
-    try {
-      const cancelled = await cancelReceiptMutation.mutateAsync(activeReceiptId)
-      applyReceiptDetailToState(cancelled)
-      setIsCancelConfirmOpen(false)
-      notify.success(`Đã hủy phiếu nhập nháp ${cancelled.code}.`)
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : 'Không thể hủy phiếu nhập nháp.')
-    }
-  }
+  })
 
   return (
     <WarehouseWorkspace
       action={
         <div className="flex flex-wrap items-center gap-2">
-          {activeReceiptId && (
+          {workflow.activeReceiptId && (
             <Button
               icon={<Plus className="h-4 w-4" />}
-              onClick={handleResetNewDraft}
+              onClick={workflow.handleResetNewDraft}
               type="button"
               variant="ghost"
             >
               Tạo phiếu mới
             </Button>
           )}
-          {canCancelDraft && (
+          {workflow.canCancelDraft && (
             <Button
-              disabled={isBusy}
+              disabled={workflow.isBusy}
               onClick={() => setIsCancelConfirmOpen(true)}
               type="button"
               variant="ghost"
@@ -497,11 +66,11 @@ export default function StockReceiptsPage() {
             </Button>
           )}
           <Button
-            disabled={!canEditDraft || isBusy || lines.length === 0}
-            onClick={() => void handleSaveDraft()}
+            disabled={!workflow.canEditDraft || workflow.isBusy || workflow.lines.length === 0}
+            onClick={() => void workflow.handleSaveDraft()}
             variant="outline"
           >
-            {createReceiptMutation.isPending || updateReceiptMutation.isPending ? 'Đang lưu...' : 'Lưu bản nháp'}
+            {workflow.isSavingDraft ? 'Đang lưu...' : 'Lưu bản nháp'}
           </Button>
         </div>
       }
@@ -510,94 +79,93 @@ export default function StockReceiptsPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_310px] items-start">
         <div className="space-y-6">
           <StockReceiptSupplierCard
-            activeSupplierLabel={activeSupplierLabel}
-            canEditDraft={canEditDraft}
-            effectiveSupplierId={effectiveSupplierId}
-            onChangeNote={setReceiptNote}
-            onChangeSupplier={(val) => {
-              setSupplierId(val)
-              setShowAllSuppliersInModal(false)
-              if (supplierFilterId) handleClearSupplierFilter()
-            }}
-            onClearSupplierFilter={() => handleToggleShowAllReceipts(true)}
+            activeSupplierLabel={workflow.activeSupplierLabel}
+            canEditDraft={workflow.canEditDraft}
+            effectiveSupplierId={workflow.effectiveSupplierId}
+            onChangeNote={workflow.setReceiptNote}
+            onChangeSupplier={workflow.handleSelectSupplier}
+            onClearSupplierFilter={() => workflow.handleToggleShowAllReceipts(true)}
             onOpenQuickSupplier={() => setIsQuickSupplierOpen(true)}
             onOpenRecentReceipts={() => setIsRecentReceiptsOpen(true)}
-            receiptNote={receiptNote}
-            recentReceiptCount={recentReceipts.length}
+            receiptNote={workflow.receiptNote}
+            recentReceiptCount={workflow.recentReceipts.length}
             supplierFilterId={supplierFilterId}
-            supplierOptions={supplierOptions}
+            supplierOptions={workflow.supplierOptions}
           />
 
           <StockReceiptCatalogCard
-            canEditDraft={canEditDraft}
-            editionOptions={editionOptions}
-            effectiveSelectedEditionId={effectiveSelectedEditionId}
-            lines={lines}
-            onAddSelectedEdition={handleAddSelectedEdition}
-            onChangeQuickSearch={setQuickSearch}
-            onChangeSelectedEdition={setSelectedEditionId}
+            canEditDraft={workflow.canEditDraft}
+            editionOptions={workflow.editionOptions}
+            effectiveSelectedEditionId={workflow.effectiveSelectedEditionId}
+            lines={workflow.lines}
+            onAddSelectedEdition={workflow.handleAddSelectedEdition}
+            onChangeQuickSearch={workflow.setQuickSearch}
+            onChangeSelectedEdition={workflow.setSelectedEditionId}
             onOpenSeriesModal={() => setIsSeriesModalOpen(true)}
-            onQuickAddSubmit={handleQuickAddTitle}
-            onRemoveLine={(id) => setLines((prev) => prev.filter((line) => line.id !== id))}
-            onUpdateLine={handleUpdateLine}
-            quickSearch={quickSearch}
-            totalCopies={totals.totalCopies}
-            totalTitles={totals.totalTitles}
+            onQuickAddSubmit={workflow.handleQuickAddTitle}
+            onRemoveLine={workflow.handleRemoveLine}
+            onUpdateLine={workflow.handleUpdateLine}
+            quickSearch={workflow.quickSearch}
+            totalCopies={workflow.totals.totalCopies}
+            totalTitles={workflow.totals.totalTitles}
           />
 
           <StockReceiptPricingCard
-            activeReceiptCode={activeReceiptCode}
-            canEditDraft={canEditDraft}
-            canEditPricing={canEditPricing}
-            canPrintBarcodes={canPrintBarcodes}
+            activeReceiptCode={workflow.activeReceiptCode}
+            canEditDraft={workflow.canEditDraft}
+            canEditPricing={workflow.canEditPricing}
+            canPrintBarcodes={workflow.canPrintBarcodes}
             canUpdate={canUpdate}
-            isActivating={activateCopiesMutation.isPending}
-            isBusy={isBusy}
-            isCompleting={completeReceiptMutation.isPending}
-            lines={lines}
-            onActivateAvailable={() => void handleActivateAvailable()}
-            onConfirmGenerateBarcodes={() => void handleConfirmGenerateBarcodes()}
+            isActivating={workflow.isActivating}
+            isBusy={workflow.isBusy}
+            isCompleting={workflow.isCompleting}
+            lines={workflow.lines}
+            onActivateAvailable={() => void workflow.handleActivateAvailable()}
+            onConfirmGenerateBarcodes={() => void workflow.handleConfirmGenerateBarcodes()}
             onOpenPrintModal={() => setIsPrintModalOpen(true)}
-            onUpdateLine={handleUpdateLine}
-            receiptStage={receiptStage}
-            totalCopies={totals.totalCopies}
+            onUpdateLine={workflow.handleUpdateLine}
+            receiptStage={workflow.receiptStage}
+            totalCopies={workflow.totals.totalCopies}
           />
         </div>
 
         <StockReceiptSummarySidebar
-          activeReceiptCode={activeReceiptCode}
-          receiptStage={receiptStage}
-          totalAmount={totals.totalAmount}
-          totalCopies={totals.totalCopies}
-          totalTitles={totals.totalTitles}
+          activeReceiptCode={workflow.activeReceiptCode}
+          receiptStage={workflow.receiptStage}
+          totalAmount={workflow.totals.totalAmount}
+          totalCopies={workflow.totals.totalCopies}
+          totalTitles={workflow.totals.totalTitles}
         />
       </div>
 
       {isQuickSupplierOpen && (
         <QuickSupplierModal
           onClose={() => setIsQuickSupplierOpen(false)}
-          onCreated={(created) => setSupplierId(created.id)}
+          onCreated={(created) => workflow.setSupplierId(created.id)}
         />
       )}
 
       {isRecentReceiptsOpen && (
         <RecentStockReceiptsModal
-          activeReceiptId={activeReceiptId}
-          activeSupplierLabel={activeSupplierLabel}
-          isFilteringBySupplier={!showAllSuppliersInModal && Boolean(selectedModalSupplierId)}
-          isLoading={receiptsQuery.isLoading}
+          activeReceiptId={workflow.activeReceiptId}
+          activeSupplierLabel={workflow.activeSupplierLabel}
+          isFilteringBySupplier={workflow.isFilteringBySupplier}
+          isLoading={workflow.isLoadingReceipts}
           onClose={() => setIsRecentReceiptsOpen(false)}
-          onSelectReceipt={(receiptId) => void handleLoadReceipt(receiptId)}
-          onToggleShowAll={handleToggleShowAllReceipts}
-          receipts={recentReceipts}
+          onSelectReceipt={async (receiptId) => {
+            const loaded = await workflow.handleLoadReceipt(receiptId)
+            if (loaded) setIsRecentReceiptsOpen(false)
+          }}
+          onToggleShowAll={workflow.handleToggleShowAllReceipts}
+          receipts={workflow.recentReceipts}
         />
       )}
 
       {isSeriesModalOpen && (
         <BatchSeriesImportModal
           onClose={() => setIsSeriesModalOpen(false)}
-          onSubmit={handleBatchSeriesImport}
-          seriesOptions={seriesOptions}
+          onSubmit={workflow.handleBatchSeriesImport}
+          seriesOptions={workflow.seriesOptions}
         />
       )}
 
@@ -609,25 +177,28 @@ export default function StockReceiptsPage() {
                 Quay lại
               </Button>
               <Button
-                loading={cancelReceiptMutation.isPending}
-                onClick={() => void handleCancelDraft()}
+                loading={workflow.isCancelling}
+                onClick={async () => {
+                  const cancelled = await workflow.handleCancelDraft()
+                  if (cancelled) setIsCancelConfirmOpen(false)
+                }}
                 type="button"
                 variant="danger"
               >
-                {cancelReceiptMutation.isPending ? 'Đang hủy...' : 'Hủy phiếu nháp'}
+                {workflow.isCancelling ? 'Đang hủy...' : 'Hủy phiếu nháp'}
               </Button>
             </>
           }
-          message={`Bạn có chắc muốn hủy phiếu nhập nháp ${activeReceiptCode}? Phiếu đã hủy sẽ không thể chỉnh sửa hoặc sinh mã vạch.`}
+          message={`Bạn có chắc muốn hủy phiếu nhập nháp ${workflow.activeReceiptCode}? Phiếu đã hủy sẽ không thể chỉnh sửa hoặc sinh mã vạch.`}
           onClose={() => setIsCancelConfirmOpen(false)}
           title="Xác nhận hủy phiếu nhập nháp"
         />
       )}
 
-      {isPrintModalOpen && canPrintBarcodes && (
+      {isPrintModalOpen && workflow.canPrintBarcodes && (
         <BarcodeLabelsPrintModal
-          batchCode={activeReceiptCode}
-          items={lines.flatMap((line): PrintableBarcodeLabelItem[] =>
+          batchCode={workflow.activeReceiptCode}
+          items={workflow.lines.flatMap((line): PrintableBarcodeLabelItem[] =>
             line.barcodes.map((bc) => ({
               barcode: bc,
               titleName: line.titleName,
@@ -637,7 +208,7 @@ export default function StockReceiptsPage() {
             })),
           )}
           onClose={() => setIsPrintModalOpen(false)}
-          title={`In nhãn CopyBarcode đợt nhập kho (${totals.totalCopies} tem nhiệt)`}
+          title={`In nhãn CopyBarcode đợt nhập kho (${workflow.totals.totalCopies} tem nhiệt)`}
         />
       )}
     </WarehouseWorkspace>
