@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Button } from '@/components/common'
+import { usePermissions } from '@/hooks/usePermissions'
 import {
   useApprovalDetailQuery,
   useCancelApprovalMutation,
@@ -52,6 +53,7 @@ export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
   currentUserId,
   isAdmin,
 }) => {
+  const { can } = usePermissions()
   const { data: detail, isLoading, error } = useApprovalDetailQuery(requestId)
   const updateStatusMutation = useUpdateApprovalStatusMutation()
   const cancelMutation = useCancelApprovalMutation()
@@ -67,7 +69,11 @@ export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy,
   )
   const canAdminDecide = isAdmin && !isSelfRequest && (detail?.status === 'PENDING_APPROVAL' || detail?.status === 'APPROVED')
-  const canCreatorCancel = isSelfRequest && detail?.status === 'PENDING_APPROVAL'
+  const canCancelPermission = can('InventoryAdjustmentRequests.CancelRequest')
+  const canCancelRequest =
+    canCancelPermission &&
+    ((isSelfRequest && detail?.status === 'PENDING_APPROVAL') ||
+      (isAdmin && detail?.status === 'APPROVED'))
 
   const handleAdminDecision = async (status: InventoryAdjustmentStatus) => {
     if (!detail) return
@@ -229,7 +235,7 @@ export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
                   </div>
                 </section>
 
-                {isSelfRequest && isAdmin && detail.status === 'PENDING_APPROVAL' && (
+                {isSelfRequest && isAdmin && (detail.status === 'PENDING_APPROVAL' || detail.status === 'APPROVED') && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800 flex items-center gap-2">
                     <svg className="h-5 w-5 shrink-0 text-amber-600" fill="currentColor" viewBox="0 0 20 20">
                       <path clipRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" fillRule="evenodd" />
@@ -274,22 +280,28 @@ export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
                         Áp dụng cập nhật kho
                       </Button>
 
-                      <Button
-                        disabled={updateStatusMutation.isPending}
-                        onClick={() => void handleAdminDecision('REJECTED')}
-                        variant="danger"
-                      >
-                        Từ chối yêu cầu
-                      </Button>
+                      {detail.status === 'PENDING_APPROVAL' && (
+                        <Button
+                          disabled={updateStatusMutation.isPending}
+                          onClick={() => void handleAdminDecision('REJECTED')}
+                          variant="danger"
+                        >
+                          Từ chối yêu cầu
+                        </Button>
+                      )}
                     </div>
                   </section>
                 )}
 
-                {canCreatorCancel && (
+                {canCancelRequest && (
                   <section aria-label="Hủy yêu cầu" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                     {!isConfirmingCancel ? (
                       <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-600">Yêu cầu này do bạn tạo và đang chờ duyệt.</span>
+                        <span className="text-xs text-slate-600">
+                          {detail.status === 'APPROVED'
+                            ? 'Yêu cầu đã duyệt nhưng chưa áp dụng — Quản trị viên có thể hủy nếu cần.'
+                            : 'Yêu cầu này do bạn tạo và đang chờ duyệt.'}
+                        </span>
                         <Button
                           onClick={() => setIsConfirmingCancel(true)}
                           variant="outline"

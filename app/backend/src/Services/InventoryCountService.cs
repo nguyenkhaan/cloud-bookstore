@@ -23,6 +23,14 @@ public class InventoryCountService(
         BookCopyStatus.PENDING_RECEIPT
     ];
 
+    private static readonly HashSet<BookCopyStatus> ObservableStatuses =
+    [
+        BookCopyStatus.AVAILABLE,
+        BookCopyStatus.DAMAGED,
+        BookCopyStatus.LOST,
+        BookCopyStatus.DISCONTINUED
+    ];
+
     public async Task<PagedResult<InventoryCountSummaryResponse>> GetPagedAsync(
         InventoryCountQuery query,
         CancellationToken cancellationToken = default)
@@ -244,6 +252,12 @@ public class InventoryCountService(
             ?? throw new BadRequestException($"Bản sách '{barcode}' không thuộc phạm vi của phiên kiểm kê '{session.CountCode}'.");
 
         var observed = request.ObservedStatus ?? line.ExpectedStatus;
+        if (observed != line.ExpectedStatus && !ObservableStatuses.Contains(observed))
+        {
+            throw new BadRequestException(
+                $"Trạng thái quan sát '{observed}' không hợp lệ khi kiểm kê thực tế.");
+        }
+
         var wasScanned = line.IsScanned;
         line.IsScanned = true;
         line.ScannedAt = DateTime.UtcNow;
@@ -295,6 +309,18 @@ public class InventoryCountService(
         var varianceCount = 0;
         var createdAdjustments = 0;
         var createAdjustments = request?.CreateAdjustmentRequestsForVariances ?? true;
+        var adjustmentAudits = new List<CreateAuditLogEntry>();
+
+        var openAdjustmentCopyIds = createAdjustments && copyIds.Count > 0
+            ? (await (from r in dbContext.InventoryAdjustmentRequests.AsNoTracking()
+                      join c in dbContext.InventoryChecks.AsNoTracking() on r.InventoryCheckId equals c.Id
+                      where copyIds.Contains(c.CopyId) &&
+                            (r.Status == InventoryAdjustmentStatus.PENDING_APPROVAL ||
+                             r.Status == InventoryAdjustmentStatus.APPROVED)
+                      select c.CopyId)
+                .Distinct()
+                .ToListAsync(cancellationToken)).ToHashSet()
+            : new HashSet<Guid>();
 
         foreach (var line in lines)
         {
@@ -308,15 +334,18 @@ public class InventoryCountService(
             if (hasVariance)
             {
                 varianceCount++;
-                if (createAdjustments)
+                if (createAdjustments && !openAdjustmentCopyIds.Contains(line.CopyId))
                 {
+                    var requestedStatus = line.ObservedStatus ?? BookCopyStatus.LOST;
+                    var reason = line.Note ?? $"Chênh lệch kiểm kê ({line.VarianceType}) từ phiên {session.CountCode}";
+                    var rawCheckCode = $"{session.CountCode}-{createdAdjustments + 1:D2}";
                     var check = new InventoryCheckModel
                     {
                         Id = Guid.NewGuid(),
-                        CheckCode = $"{session.CountCode}-{createdAdjustments + 1:D2}"[..Math.Min(20, $"{session.CountCode}-{createdAdjustments + 1:D2}".Length)],
+                        CheckCode = rawCheckCode[..Math.Min(20, rawCheckCode.Length)],
                         CopyId = line.CopyId,
                         ExpectedStatus = line.ExpectedStatus,
-                        ObservedStatus = line.ObservedStatus,
+                        ObservedStatus = requestedStatus,
                         IsFound = line.IsScanned,
                         VarianceType = line.VarianceType,
                         Note = line.Note ?? $"Chênh lệch từ phiên kiểm kê {session.CountCode}",
@@ -327,15 +356,30 @@ public class InventoryCountService(
                     {
                         Id = Guid.NewGuid(),
                         InventoryCheckId = check.Id,
-                        RequestedStatus = line.ObservedStatus ?? BookCopyStatus.LOST,
-                        Reason = line.Note ?? $"Chênh lệch kiểm kê ({line.VarianceType}) từ phiên {session.CountCode}",
+                        RequestedStatus = requestedStatus,
+                        Reason = reason,
                         Status = InventoryAdjustmentStatus.PENDING_APPROVAL,
                         RequestedBy = actorId,
                         RequestedAt = now
                     };
                     dbContext.InventoryChecks.Add(check);
                     dbContext.InventoryAdjustmentRequests.Add(adj);
+                    openAdjustmentCopyIds.Add(line.CopyId);
+                    adjustmentAudits.Add(InventoryAdjustmentAuditHelper.BuildRequestAudit(
+                        InventoryAdjustmentAuditHelper.ActionCreate,
+                        adj.Id,
+                        null,
+                        adj,
+                        reason,
+                        effectiveAuditCtx));
                     createdAdjustments++;
+                }
+                else if (!createAdjustments &&
+                         copiesById.TryGetValue(line.CopyId, out var varianceCopy) &&
+                         varianceCopy.Status == BookCopyStatus.INVENTORY_LOCKED)
+                {
+                    // Release variance copies when no adjustment request will manage their lock lifecycle.
+                    varianceCopy.Status = line.PreviousStatus;
                 }
             }
             else if (copiesById.TryGetValue(line.CopyId, out var copy) && copy.Status == BookCopyStatus.INVENTORY_LOCKED)
@@ -355,6 +399,11 @@ public class InventoryCountService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var entry in adjustmentAudits)
+        {
+            await auditLogService.CreateAuditLogEntryAsync(entry, cancellationToken);
+        }
 
         await auditLogService.CreateAuditLogEntryAsync(
             new CreateAuditLogEntry(

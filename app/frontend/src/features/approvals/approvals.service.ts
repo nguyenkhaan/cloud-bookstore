@@ -300,7 +300,7 @@ export const approvalsService = {
     const raw = await requestData<ApiAdjustment>(() =>
       privateClient.patch<ApiAdjustment>(`/inventory-adjustment-requests/${id}/status`, {
         status: dto.status,
-        reason: dto.rejectionReason ?? dto.note,
+        reason: dto.reason ?? dto.rejectionReason ?? dto.note,
       })
     )
     return mapApiToDetail(raw)

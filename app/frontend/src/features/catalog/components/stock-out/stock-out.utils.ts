@@ -24,6 +24,7 @@ export type StockOutApprovalStage =
   | 'APPROVED'
   | 'COMPLETED'
   | 'REJECTED'
+  | 'CANCELLED'
 
 export type StockOutStatusBadgeMeta = {
   label: string
@@ -35,6 +36,9 @@ export const BLOCKED_STOCK_OUT_STATUSES = new Set([
   'SOLD',
   'DISPOSED',
   'INVENTORY_LOCKED',
+  'PENDING_RECEIPT',
+  'LOST',
+  'DISCONTINUED',
 ])
 
 export const STOCK_OUT_TYPE_OPTIONS: SelectOption<StockOutType>[] = [
@@ -58,7 +62,8 @@ export function formatDateTimeVi(iso?: string | null): string {
 export function resolveStockOutStage(status: StockReceiptStatus): StockOutApprovalStage {
   if (status === 'COMPLETED') return 'COMPLETED'
   if (status === 'APPROVED') return 'APPROVED'
-  if (status === 'REJECTED' || status === 'CANCELLED') return 'REJECTED'
+  if (status === 'REJECTED') return 'REJECTED'
+  if (status === 'CANCELLED') return 'CANCELLED'
   if (status === 'DRAFT') return 'DRAFT'
   return 'PENDING_APPROVAL'
 }

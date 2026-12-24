@@ -30,11 +30,12 @@ public class StockOutService(
         AuditLogContext auditContext,
         CancellationToken cancellationToken = default)
     {
-        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var actorId = await StockOutHelper.RequireActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
         var (normalizedType, typeLabel, targetStatus) = StockOutHelper.ResolveStockOutType(request.StockOutType);
         var reason = StockOutHelper.ValidateReason(request.Reason);
+        var evidenceFileName = StockOutHelper.ValidateOptionalText(request.EvidenceFileName, "Đường dẫn / tên tệp bằng chứng", 255);
         var resolvedCopies = await StockOutHelper.ValidateAndLoadCopiesAsync(dbContext, request.Lines, cancellationToken);
 
         var now = DateTime.UtcNow;
@@ -59,7 +60,7 @@ public class StockOutService(
             TargetStatus = targetStatus,
             Status = initialStatus,
             Reason = reason,
-            EvidenceFileName = string.IsNullOrWhiteSpace(request.EvidenceFileName) ? null : request.EvidenceFileName.Trim(),
+            EvidenceFileName = evidenceFileName,
             TotalCost = totalCost,
             CreatedBy = actorId,
             CreatedAt = now,
@@ -154,8 +155,10 @@ public class StockOutService(
             throw new ForbiddenException("Chỉ Quản trị viên (Admin) mới có quyền phê duyệt phiếu xuất kho.");
         }
 
-        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var actorId = await StockOutHelper.RequireActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
+
+        var decisionNote = StockOutHelper.ValidateOptionalText(note, "Ghi chú phê duyệt", 500);
 
         var slip = await dbContext.StockOuts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu xuất kho với ID '{id}'.");
@@ -169,7 +172,7 @@ public class StockOutService(
         slip.Status = ApprovalStatus.APPROVED;
         slip.ApprovedBy = actorId;
         slip.ApprovedAt = now;
-        slip.DecisionReason = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        slip.DecisionReason = decisionNote;
 
         var approval = await dbContext.ApprovalRequests
             .FirstOrDefaultAsync(a => a.SourceEntityType == StockOutHelper.SourceEntityType && a.SourceEntityId == id, cancellationToken);
@@ -214,7 +217,8 @@ public class StockOutService(
             throw new BadRequestException("Bắt buộc phải nhập lý do khi từ chối phiếu xuất kho.");
         }
 
-        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var trimmedReason = StockOutHelper.ValidateOptionalText(reason, "Lý do từ chối", 500)!;
+        var actorId = await StockOutHelper.RequireActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
         var slip = await dbContext.StockOuts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
@@ -230,7 +234,7 @@ public class StockOutService(
         slip.Status = ApprovalStatus.REJECTED;
         slip.ApprovedBy = actorId;
         slip.ApprovedAt = now;
-        slip.DecisionReason = reason.Trim();
+        slip.DecisionReason = trimmedReason;
 
         await UnlockCopiesAsync(id, cancellationToken);
 
@@ -267,8 +271,10 @@ public class StockOutService(
         AuditLogContext auditContext,
         CancellationToken cancellationToken = default)
     {
-        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var actorId = await StockOutHelper.RequireActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
+
+        var validatedCancelReason = StockOutHelper.ValidateOptionalText(reason, "Lý do hủy phiếu xuất", 500);
 
         var slip = await dbContext.StockOuts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu xuất kho với ID '{id}'.");
@@ -284,7 +290,7 @@ public class StockOutService(
         }
 
         var previousSlipStatus = slip.Status;
-        var trimmedReason = string.IsNullOrWhiteSpace(reason) ? "Hủy phiếu xuất kho" : reason.Trim();
+        var trimmedReason = validatedCancelReason ?? "Hủy phiếu xuất kho";
         slip.Status = ApprovalStatus.CANCELLED;
         slip.DecisionReason = trimmedReason;
 
@@ -322,7 +328,7 @@ public class StockOutService(
         AuditLogContext auditContext,
         CancellationToken cancellationToken = default)
     {
-        var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
+        var actorId = await StockOutHelper.RequireActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
         var slip = await dbContext.StockOuts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
@@ -352,6 +358,28 @@ public class StockOutService(
             .Where(c => copyIds.Contains(c.Id))
             .ToListAsync(cancellationToken);
 
+        if (copies.Count != lines.Count)
+        {
+            throw new ConflictException(
+                $"Một hoặc nhiều bản sách trong phiếu xuất '{slip.Code}' không còn tồn tại trong kho.");
+        }
+
+        // Validate every copy before mutating any row to prevent partial commits.
+        foreach (var copy in copies)
+        {
+            if (copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+            {
+                throw new ConflictException(
+                    $"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status} (yêu cầu INVENTORY_LOCKED) nên không thể xác nhận xuất kho.");
+            }
+
+            await BookCopyValidator.EnsureNoActiveReferenceAsync(dbContext, copy.Id, cancellationToken);
+        }
+
+        await using var transaction = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
         var now = DateTime.UtcNow;
         if (slip.Status == ApprovalStatus.PENDING_APPROVAL && isAdmin)
         {
@@ -359,15 +387,12 @@ public class StockOutService(
             slip.ApprovedAt = now;
         }
 
+        var linesByCopyId = lines.ToDictionary(l => l.CopyId);
+        var copyAudits = new List<CreateAuditLogEntry>(copies.Count);
+
         foreach (var copy in copies)
         {
-            if (copy.Status is BookCopyStatus.RENTED or BookCopyStatus.SOLD)
-            {
-                throw new ConflictException(
-                    $"Bản sách '{copy.CopyBarcode}' đang ở trạng thái {copy.Status} nên không thể xuất kho.");
-            }
-
-            var lineInfo = lines.FirstOrDefault(l => l.CopyId == copy.Id);
+            linesByCopyId.TryGetValue(copy.Id, out var lineInfo);
             var previousStatus = lineInfo?.PreviousStatus ?? copy.Status;
             copy.Status = slip.TargetStatus;
             if (!string.IsNullOrWhiteSpace(lineInfo?.LineReason))
@@ -375,16 +400,14 @@ public class StockOutService(
                 copy.ConditionNote = lineInfo.LineReason;
             }
 
-            await auditLogService.CreateAuditLogEntryAsync(
-                new CreateAuditLogEntry(
-                    StockOutHelper.ActionBookCopyStatusChange,
-                    StockOutHelper.BookCopyAuditEntityType,
-                    copy.Id,
-                    new { Status = previousStatus.ToString() },
-                    new { Status = slip.TargetStatus.ToString(), SlipCode = slip.Code },
-                    $"Xuất kho theo phiếu {slip.Code}: {slip.Reason}",
-                    effectiveAuditCtx),
-                cancellationToken);
+            copyAudits.Add(new CreateAuditLogEntry(
+                StockOutHelper.ActionBookCopyStatusChange,
+                StockOutHelper.BookCopyAuditEntityType,
+                copy.Id,
+                new { Status = previousStatus.ToString() },
+                new { Status = slip.TargetStatus.ToString(), SlipCode = slip.Code },
+                $"Xuất kho theo phiếu {slip.Code}: {slip.Reason}",
+                effectiveAuditCtx));
         }
 
         slip.Status = ApprovalStatus.COMPLETED;
@@ -393,14 +416,19 @@ public class StockOutService(
 
         var approval = await dbContext.ApprovalRequests
             .FirstOrDefaultAsync(a => a.SourceEntityType == StockOutHelper.SourceEntityType && a.SourceEntityId == id, cancellationToken);
-        if (approval is not null && approval.Status == ApprovalStatus.PENDING_APPROVAL)
+        if (approval is not null && approval.Status is ApprovalStatus.PENDING_APPROVAL or ApprovalStatus.APPROVED)
         {
-            approval.Status = ApprovalStatus.APPROVED;
-            approval.DecidedBy = actorId;
-            approval.DecidedAt = now;
+            approval.Status = ApprovalStatus.COMPLETED;
+            approval.DecidedBy ??= actorId;
+            approval.DecidedAt ??= now;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var entry in copyAudits)
+        {
+            await auditLogService.CreateAuditLogEntryAsync(entry, cancellationToken);
+        }
 
         await auditLogService.CreateAuditLogEntryAsync(
             new CreateAuditLogEntry(
@@ -418,6 +446,11 @@ public class StockOutService(
                 $"Đã xác nhận xuất kho {copies.Count} bản sách (chuyển sang {slip.TargetStatus})",
                 effectiveAuditCtx),
             cancellationToken);
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return await StockOutHelper.GetByIdAsync(dbContext, id, cancellationToken);
     }

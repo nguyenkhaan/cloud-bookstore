@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/common'
-import { formatVnd } from '@/features/approvals/approvals.presentation'
-import { availabilityLabel } from '../../catalog.presentation'
+import { availabilityLabel, formatVnd } from '../../catalog.presentation'
 import type { CopyAvailability, CopyStatus } from '../../catalog.type'
 import { CopyStatusBadge } from '../CatalogStatusBadge'
 import {

@@ -6,7 +6,8 @@ const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 
 test('stock-out screen can approve, reject and cancel slips directly', () => {
   const page = read('features/catalog/pages/StockOutPage.tsx')
-  for (const hook of ['useApproveStockOutMutation', 'useRejectStockOutMutation', 'useCancelStockOutMutation']) assert.match(page, new RegExp(hook))
+  const workflow = read('features/catalog/components/stock-out/useStockOutWorkflow.ts')
+  for (const hook of ['useApproveStockOutMutation', 'useRejectStockOutMutation', 'useCancelStockOutMutation']) assert.match(workflow, new RegExp(hook))
   assert.match(page, /onCancelStockOut=/)
   assert.match(page, /onRejectStockOut=/)
 })

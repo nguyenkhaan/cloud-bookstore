@@ -108,22 +108,57 @@ test('buildDiscrepancyRowsFromCopies maps selected copies to adjustment rows wit
   assert.equal(rows[1].copyBarcode, 'BC00000002')
   assert.equal(rows[1].varianceType, 'DAMAGED')
   assert.equal(rows[1].requestedStatus, 'DAMAGED')
+
+  // DAMAGED copy must not pre-fill DAMAGED -> DAMAGED, and SOLD/RENTED/DISPOSED copies are excluded
+  const edgeRows = utils.buildDiscrepancyRowsFromCopies([
+    {
+      id: 'c-dmg',
+      copyBarcode: 'BC00000003',
+      titleName: 'One Piece',
+      status: 'DAMAGED',
+      shelfCode: 'A1',
+      sellingPrice: 30000,
+      rentalRate: 2000,
+      availability: 'BOTH',
+      categoryName: 'Manga',
+      seriesName: 'One Piece',
+    },
+    {
+      id: 'c-sold',
+      copyBarcode: 'BC00000004',
+      titleName: 'Naruto',
+      status: 'SOLD',
+      shelfCode: null,
+      sellingPrice: 30000,
+      rentalRate: 2000,
+      availability: 'BOTH',
+      categoryName: 'Manga',
+      seriesName: 'Naruto',
+    },
+  ])
+  assert.equal(edgeRows.length, 1)
+  assert.equal(edgeRows[0].copyBarcode, 'BC00000003')
+  assert.equal(edgeRows[0].varianceType, 'UNEXPECTED_STATUS')
+  assert.equal(edgeRows[0].requestedStatus, 'AVAILABLE')
 })
 
 test('InventoryCheckPage unifies full warehouse inventory with barcode auto-select, auto-pagination, and no row delete icon', () => {
   const page = readSource('features', 'catalog', 'pages', 'InventoryCheckPage.tsx')
+  const hook = readSource('features', 'catalog', 'components', 'inventory-check', 'useInventoryCheckCatalog.ts')
+  const controls = readSource('features', 'catalog', 'components', 'inventory-check', 'InventoryCatalogControls.tsx')
   const table = readSource('features', 'catalog', 'components', 'inventory-check', 'InventoryCatalogTable.tsx')
   const modal = readSource('features', 'catalog', 'components', 'inventory-check', 'AdjustmentRequestsModal.tsx')
 
   assert.match(page, /const currentUserId = session\?\.user\?\.id/)
   assert.match(page, /const currentUserName = session\?\.user\?\.name/)
   assert.doesNotMatch(page, /Người kiểm:\s*\{currentUserId/)
+  assert.doesNotMatch(controls, /Người kiểm:\s*\{currentUserId/)
   assert.match(page, /canCreateRequest\s*\?\s*\(/)
   assert.doesNotMatch(page, /Trash2/)
   assert.doesNotMatch(table, /Trash2/)
-  assert.match(page, /useBookCopiesPageQuery/)
-  assert.match(page, /useCategoriesQuery/)
-  assert.match(page, /useSeriesQuery/)
+  assert.match(hook, /useBookCopiesPageQuery/)
+  assert.match(hook, /useCategoriesQuery/)
+  assert.match(hook, /useSeriesQuery/)
   assert.match(page, /InventoryCatalogTable/)
   assert.match(page, /AdjustmentRequestsModal/)
   assert.match(page, /BookCopyLifecycleDrawer/)

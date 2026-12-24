@@ -23,11 +23,11 @@ after(async () => {
   await server?.close()
 })
 
-test('resolveStockOutStage maps REJECTED, APPROVED, COMPLETED, and PENDING_APPROVAL accurately', () => {
+test('resolveStockOutStage maps REJECTED, CANCELLED, APPROVED, COMPLETED, and PENDING_APPROVAL accurately', () => {
   assert.equal(utils.resolveStockOutStage('COMPLETED'), 'COMPLETED')
   assert.equal(utils.resolveStockOutStage('APPROVED'), 'APPROVED')
   assert.equal(utils.resolveStockOutStage('REJECTED'), 'REJECTED')
-  assert.equal(utils.resolveStockOutStage('CANCELLED'), 'REJECTED')
+  assert.equal(utils.resolveStockOutStage('CANCELLED'), 'CANCELLED')
   assert.equal(utils.resolveStockOutStage('PENDING_APPROVAL'), 'PENDING_APPROVAL')
   assert.equal(utils.resolveStockOutStage('DRAFT'), 'DRAFT')
 })
@@ -61,18 +61,29 @@ test('isEvidenceImageUrl distinguishes real uploaded image URLs from plain filen
   assert.equal(utils.isEvidenceImageUrl(''), false)
 })
 
+test('isBlockedStockOutStatus blocks PENDING_RECEIPT, LOST, and DISCONTINUED to prevent double write-off', () => {
+  for (const blocked of ['RENTED', 'SOLD', 'DISPOSED', 'INVENTORY_LOCKED', 'PENDING_RECEIPT', 'LOST', 'DISCONTINUED']) {
+    assert.equal(utils.isBlockedStockOutStatus(blocked), true, `${blocked} must be blocked`)
+  }
+  assert.equal(utils.isBlockedStockOutStatus('AVAILABLE'), false)
+  assert.equal(utils.isBlockedStockOutStatus('DAMAGED'), false)
+})
+
 test('StockOutPage removes fake draft/mock data and wires backend barcode lookup, Cloudinary upload, and recent modal', () => {
   const page = readSource('features', 'catalog', 'pages', 'StockOutPage.tsx')
+  const workflow = readSource('features', 'catalog', 'components', 'stock-out', 'useStockOutWorkflow.ts')
   const sidebar = readSource('features', 'catalog', 'components', 'stock-out', 'StockOutApprovalSidebar.tsx')
 
   assert.doesNotMatch(page, /Lưu nháp/)
+  assert.doesNotMatch(workflow, /defaultLines/)
   assert.doesNotMatch(page, /defaultLines/)
   assert.doesNotMatch(page, /kệ B1/)
   assert.doesNotMatch(page, /hien-trang-ke-B1/)
+  assert.doesNotMatch(workflow, /URL\.createObjectURL/)
   assert.doesNotMatch(page, /URL\.createObjectURL/)
   assert.doesNotMatch(sidebar, /Ảnh hiện trạng kệ B1/)
-  assert.match(page, /getCopyByBarcode/)
-  assert.match(page, /uploadImage/)
+  assert.match(workflow, /getCopyByBarcode/)
+  assert.match(workflow, /uploadImage/)
   assert.match(page, /RecentStockOutsModal/)
   assert.match(page, /ConfirmationDialog/)
   assert.match(sidebar, /Đã từ chối/)

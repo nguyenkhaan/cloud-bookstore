@@ -1,4 +1,5 @@
 using backend.src.Data;
+using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
 using backend.src.Dto.StockOutDto;
 using backend.src.Exceptions;
@@ -25,8 +26,47 @@ public static class StockOutHelper
         BookCopyStatus.RENTED,
         BookCopyStatus.SOLD,
         BookCopyStatus.DISPOSED,
-        BookCopyStatus.INVENTORY_LOCKED
+        BookCopyStatus.INVENTORY_LOCKED,
+        BookCopyStatus.PENDING_RECEIPT,
+        BookCopyStatus.LOST,
+        BookCopyStatus.DISCONTINUED
     ];
+
+    public static async Task<Guid> RequireActorIdAsync(
+        AppDbContext dbContext,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken = default)
+    {
+        if (auditContext.ActorId is not { } actorId || actorId == Guid.Empty)
+        {
+            throw new UnauthorizedException("Không xác định được nhân viên thực hiện thao tác.");
+        }
+
+        var exists = await dbContext.Employees.AsNoTracking()
+            .AnyAsync(e => e.Id == actorId, cancellationToken);
+        if (!exists)
+        {
+            throw new UnauthorizedException("Tài khoản nhân viên thực hiện thao tác không tồn tại.");
+        }
+
+        return actorId;
+    }
+
+    public static string? ValidateOptionalText(string? rawValue, string fieldLabel, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return null;
+        }
+
+        var trimmed = rawValue.Trim();
+        if (trimmed.Length > maxLength)
+        {
+            throw new BadRequestException($"{fieldLabel} không được vượt quá {maxLength} ký tự.");
+        }
+
+        return trimmed;
+    }
 
     public static (string NormalizedType, string Label, BookCopyStatus TargetStatus) ResolveStockOutType(string? rawType)
     {
@@ -125,7 +165,7 @@ public static class StockOutHelper
                 ? titleName
                 : $"{titleName} - {volumeLabel}";
 
-            var lineReason = string.IsNullOrWhiteSpace(line.LineReason) ? null : line.LineReason.Trim();
+            var lineReason = ValidateOptionalText(line.LineReason, "Lý do chi tiết từng bản sách", 500);
             result.Add((copy, fullTitle, lineReason));
         }
 

@@ -59,10 +59,11 @@ test('EditionEditorDialog supports ISBN lookup, metadataSource tracking, and man
 
 test('StockReceiptsPage integrates inline ISBN lookup and registration modal', () => {
   const page = source('features', 'catalog', 'pages', 'StockReceiptsPage.tsx')
+  const workflow = source('features', 'catalog', 'components', 'stock-receipts', 'useStockReceiptWorkflow.ts')
   const catalogCard = source('features', 'catalog', 'components', 'stock-receipts', 'StockReceiptCatalogCard.tsx')
 
   assert.match(page, /IsbnEditionRegisterModal/)
-  assert.match(page, /isLikelyIsbn/)
+  assert.match(workflow, /isLikelyIsbn/)
   assert.match(catalogCard, /Tra cứu ISBN \/ Google Books/)
   assert.match(page, /canCreateTitle/)
   assert.match(page, /onEditionRegistered=/)

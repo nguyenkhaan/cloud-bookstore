@@ -73,9 +73,7 @@ public class SupplierService(
                 .Where(r =>
                     r.SupplierId != null &&
                     supplierIds.Contains(r.SupplierId.Value) &&
-                    r.SourceType == StockReceiptSourceType.SUPPLIER &&
-                    r.Status != ApprovalStatus.CANCELLED &&
-                    r.Status != ApprovalStatus.REJECTED)
+                    r.SourceType == StockReceiptSourceType.SUPPLIER)
                 .Select(r => new
                 {
                     SupplierId = r.SupplierId!.Value,
@@ -126,23 +124,30 @@ public class SupplierService(
         var activeCount = await dbContext.Suppliers.AsNoTracking().CountAsync(s => s.IsActive, cancellationToken);
         var inactiveCount = totalCount - activeCount;
 
-        var receiptRows = await dbContext.StockReceipts.AsNoTracking()
+        var grouped = await dbContext.StockReceipts.AsNoTracking()
             .Where(r => r.SourceType == StockReceiptSourceType.SUPPLIER &&
                         r.Status != ApprovalStatus.CANCELLED &&
                         r.Status != ApprovalStatus.REJECTED)
-            .Select(r => new { r.Status, r.TotalAmount })
+            .GroupBy(r => r.Status)
+            .Select(g => new
+            {
+                Status = g.Key,
+                Count = g.Count(),
+                Total = g.Sum(r => r.TotalAmount)
+            })
             .ToListAsync(cancellationToken);
 
-        var totalImportAmount = receiptRows
-            .Where(r => r.Status == ApprovalStatus.COMPLETED || r.Status == ApprovalStatus.APPROVED)
-            .Sum(r => r.TotalAmount);
+        var totalImportAmount = grouped
+            .Where(g => g.Status == ApprovalStatus.COMPLETED || g.Status == ApprovalStatus.APPROVED)
+            .Sum(g => g.Total);
 
-        var totalPendingAmount = receiptRows
-            .Where(r => r.Status == ApprovalStatus.DRAFT || r.Status == ApprovalStatus.PENDING_APPROVAL)
-            .Sum(r => r.TotalAmount);
+        var totalPendingAmount = grouped
+            .Where(g => g.Status == ApprovalStatus.DRAFT || g.Status == ApprovalStatus.PENDING_APPROVAL)
+            .Sum(g => g.Total);
 
-        var pendingReceiptCount = receiptRows
-            .Count(r => r.Status == ApprovalStatus.DRAFT || r.Status == ApprovalStatus.PENDING_APPROVAL);
+        var pendingReceiptCount = grouped
+            .Where(g => g.Status == ApprovalStatus.DRAFT || g.Status == ApprovalStatus.PENDING_APPROVAL)
+            .Sum(g => g.Count);
 
         return new SupplierStatsResponse(
             activeCount,
@@ -279,10 +284,6 @@ public class SupplierService(
         supplier.Phone = phone;
         supplier.Address = address;
         supplier.TaxCode = taxCode;
-        if (request.IsActive.HasValue)
-        {
-            supplier.IsActive = request.IsActive.Value;
-        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -379,9 +380,7 @@ public class SupplierService(
     {
         var receiptRows = await dbContext.StockReceipts.AsNoTracking()
             .Where(r => r.SupplierId == supplier.Id &&
-                        r.SourceType == StockReceiptSourceType.SUPPLIER &&
-                        r.Status != ApprovalStatus.CANCELLED &&
-                        r.Status != ApprovalStatus.REJECTED)
+                        r.SourceType == StockReceiptSourceType.SUPPLIER)
             .Select(r => new { r.Status, r.TotalAmount })
             .ToListAsync(cancellationToken);
 

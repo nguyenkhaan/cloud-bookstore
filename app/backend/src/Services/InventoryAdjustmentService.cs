@@ -159,10 +159,22 @@ public class InventoryAdjustmentService(
         request.Status = InventoryAdjustmentStatus.CANCELLED;
         request.RejectionReason = reason;
 
+        var audits = new List<CreateAuditLogEntry>
+        {
+            InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)
+        };
+        await InventoryAdjustmentWorkflowHelper.ReleaseInventoryLockIfNeededAsync(
+            dbContext,
+            request,
+            $"Mở khóa bản sách sau khi hủy đề nghị điều chỉnh: {reason}",
+            auditContext,
+            audits,
+            cancellationToken);
+
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(
             dbContext,
             auditLogService,
-            [InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)],
+            audits,
             cancellationToken);
 
         logger.LogInformation("Cancelled inventory adjustment request {RequestId} by {ActorId}", request.Id, actorId);

@@ -146,4 +146,43 @@ public class SupplierServiceTests
         await Assert.ThrowsAsync<ConflictException>(() =>
             service.DeleteSupplierAsync(supplier.Id, context));
     }
+
+    [Fact]
+    public async Task UpdateSupplierAsync_DoesNotMutateIsActive_AndReceiptCountReflectsCancelledReceipts()
+    {
+        await using var dbContext = CreateDbContext();
+        var service = new SupplierService(dbContext, new AuditLogService(dbContext));
+        var context = new AuditLogContext(Guid.NewGuid(), null);
+
+        var created = await service.CreateSupplierAsync(
+            new CreateSupplierRequest("NXB Văn Học", "02838221122", "Q1", "0100112233", IsActive: true),
+            context);
+
+        // Sending IsActive = false to PUT /api/suppliers/{id} must NOT toggle status (separate RBAC permission)
+        var updated = await service.UpdateSupplierAsync(
+            created.Id,
+            new UpdateSupplierRequest("NXB Văn Học Mới", "02838221122", "Q1", "0100112233", IsActive: false),
+            context);
+
+        Assert.Equal("NXB Văn Học Mới", updated.Name);
+        Assert.True(updated.IsActive);
+
+        // A supplier with only a CANCELLED receipt must still report ReceiptCount > 0 so UI hides Delete
+        dbContext.StockReceipts.Add(new StockReceiptModel
+        {
+            Id = Guid.NewGuid(),
+            Code = "PN-CANCEL-01",
+            SourceType = StockReceiptSourceType.SUPPLIER,
+            SupplierId = created.Id,
+            Status = ApprovalStatus.CANCELLED,
+            TotalAmount = 100_000,
+            CreatedBy = Guid.NewGuid()
+        });
+        await dbContext.SaveChangesAsync();
+
+        var detail = await service.GetSupplierByIdAsync(created.Id);
+        Assert.Equal(1, detail.ReceiptCount);
+        Assert.Equal(0L, detail.TotalImportAmount);
+        Assert.Equal(0L, detail.PendingAmount);
+    }
 }
