@@ -522,6 +522,7 @@ export default function PayrollPage() {
 
             <PayrollBreakdownDrawer
               breakdown={breakdownQuery.data}
+              canViewPayslip={!isDraft}
               isLoadingBreakdown={breakdownQuery.isLoading}
               onClose={() => setDrawerRow(null)}
               onOpenAdvanceVoucher={(_employeeId, line?: PayrollBreakdownLine) => {
