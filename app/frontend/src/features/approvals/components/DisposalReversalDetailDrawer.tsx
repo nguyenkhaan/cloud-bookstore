@@ -156,8 +156,25 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
 
                   {detail.details && (
                     <div className="pt-2 border-t border-slate-200/60">
-                      <span className="text-slate-400 block">Ghi chú bổ sung:</span>
-                      <p className="mt-0.5 text-slate-700">{detail.details}</p>
+                      <span className="text-slate-400 block">
+                        {/^https?:\/\//i.test(detail.details.trim()) ? 'Ảnh bằng chứng:' : 'Ghi chú bổ sung:'}
+                      </span>
+                      {/^https?:\/\//i.test(detail.details.trim()) ? (
+                        <a
+                          className="mt-1.5 inline-block overflow-hidden rounded-lg border border-slate-200 bg-white"
+                          href={detail.details.trim()}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          <img
+                            alt="Ảnh bằng chứng xuất kho"
+                            className="max-h-44 w-auto object-contain"
+                            src={detail.details.trim()}
+                          />
+                        </a>
+                      ) : (
+                        <p className="mt-0.5 text-slate-700">{detail.details}</p>
+                      )}
                     </div>
                   )}
                 </div>

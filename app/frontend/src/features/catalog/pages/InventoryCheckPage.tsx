@@ -26,12 +26,13 @@ export default function InventoryCheckPage() {
   const { can } = usePermissions()
   const canCreateRequest = can('InventoryAdjustmentRequests.CreateRequest')
   const canDecideRequest = can('InventoryAdjustmentRequests.UpdateRequestStatus')
+  const canReadStats = can('InventoryAdjustmentRequests.GetStats')
 
   const currentUserId = session?.user?.id
   const currentUserName = session?.user?.name ?? 'Thủ kho'
 
   const catalog = useInventoryCheckCatalog()
-  const { data: stats } = useApprovalsStatsQuery()
+  const { data: stats } = useApprovalsStatsQuery(canReadStats)
 
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)

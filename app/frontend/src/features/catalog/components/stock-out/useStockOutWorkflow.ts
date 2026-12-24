@@ -35,6 +35,9 @@ type UseStockOutWorkflowParams = {
   canCancelStockOut: boolean
   canConfirmPermission: boolean
   canCreateStockOut: boolean
+  canReadCopies: boolean
+  currentUserId?: string
+  isAdmin: boolean
 }
 
 export function useStockOutWorkflow({
@@ -42,10 +45,13 @@ export function useStockOutWorkflow({
   canCancelStockOut,
   canConfirmPermission,
   canCreateStockOut,
+  canReadCopies,
+  currentUserId,
+  isAdmin,
 }: UseStockOutWorkflowParams) {
   const seqRef = useRef(1)
 
-  const { data: allCopies = [] } = useAllBookCopiesQuery(true)
+  const { data: allCopies = [] } = useAllBookCopiesQuery(canReadCopies && canCreateStockOut)
   const [recentSlipsPage, setRecentSlipsPage] = useState(1)
   const stockOutsQuery = useStockOutsQuery({
     page: recentSlipsPage,
@@ -332,7 +338,10 @@ export function useStockOutWorkflow({
     approvalStage,
     businessReason,
     canApprove: canApproveStockOut && Boolean(activeSlip),
-    canCancel: canCancelStockOut && Boolean(activeSlip),
+    canCancel:
+      canCancelStockOut &&
+      Boolean(activeSlip) &&
+      (isAdmin || (Boolean(currentUserId) && activeSlip?.createdBy === currentUserId)),
     canConfirm,
     canEditDraft,
     canSubmit,
@@ -354,6 +363,7 @@ export function useStockOutWorkflow({
     isApproving: approveStockOutMutation.isPending,
     isCancelling: cancelStockOutMutation.isPending,
     isConfirming: confirmStockOutMutation.isPending,
+    isErrorSlips: stockOutsQuery.isError,
     isFetchingSlips: stockOutsQuery.isFetching,
     isLoadingSlips: stockOutsQuery.isLoading,
     isLookingUpBarcode,
@@ -361,6 +371,7 @@ export function useStockOutWorkflow({
     isSubmittingApproval: createStockOutMutation.isPending,
     isUploadingEvidence,
     lines,
+    refetchSlips: () => void stockOutsQuery.refetch(),
     recentSlips,
     recentSlipsPage,
     recentSlipsTotal,

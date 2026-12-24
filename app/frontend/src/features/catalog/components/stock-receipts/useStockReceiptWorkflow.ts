@@ -32,6 +32,7 @@ import {
   mapReceiptDetailToDraftLines,
   matchSavedLineIdForEdition,
   mergeReceiptLines,
+  parseVolumeNumber,
   preserveDraftPricing,
   resolveReceiptStage,
   selectSeriesEditionsForRange,
@@ -422,9 +423,22 @@ export function useStockReceiptWorkflow({
     }
 
     const seriesTitlesPage = await listTitlesPage({ seriesId, isActive: true, page: 1, pageSize: 100 }).catch(() => null)
-    const seriesTitles = seriesTitlesPage?.items ?? titles
+    if (!seriesTitlesPage) {
+      notify.error('Không thể tải danh sách đầu sách thuộc bộ sách đã chọn. Vui lòng thử lại.')
+      return false
+    }
+    const seriesTitles = seriesTitlesPage.items
+    const numberedTitles = seriesTitles
+      .map((t) => ({ title: t, vol: parseVolumeNumber(t.volumeLabel, t.name) }))
+    const hasNumbered = numberedTitles.some((item) => item.vol !== null)
+    const titlesToFetch = hasNumbered
+      ? numberedTitles
+          .filter((item) => item.vol !== null && item.vol >= fromVol && item.vol <= toVol)
+          .map((item) => item.title)
+      : seriesTitles
+
     const seriesEditionsResults = await Promise.all(
-      seriesTitles.map((t) => listEditionsPage({ titleId: t.id, isActive: true, page: 1, pageSize: 20 }).catch(() => null)),
+      titlesToFetch.map((t) => listEditionsPage({ titleId: t.id, isActive: true, page: 1, pageSize: 20 }).catch(() => null)),
     )
     const seriesEditions = seriesEditionsResults.flatMap((res) => res?.items ?? [])
     const targetEditions = selectSeriesEditionsForRange(seriesId, fromVol, toVol, seriesTitles, seriesEditions)

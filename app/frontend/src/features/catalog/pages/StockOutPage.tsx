@@ -24,7 +24,11 @@ export default function StockOutPage() {
   const canConfirmPermission = can('StockOut.ConfirmStockOut')
   const canApproveStockOut = can('StockOut.ApproveStockOut')
   const canCancelStockOut = can('StockOut.CancelStockOut')
+  const canReadCopies = can('BookCopies.GetBookCopies')
+  const canUploadEvidence = can('Uploads.CreateSignature')
   const actorName = session?.user?.name ?? 'Nhân viên kho'
+  const currentUserId = session?.user?.id
+  const isAdmin = session?.user?.role === 'ADMIN'
 
   const [isRecentSlipsOpen, setIsRecentSlipsOpen] = useState(false)
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
@@ -38,6 +42,9 @@ export default function StockOutPage() {
     canCancelStockOut,
     canConfirmPermission,
     canCreateStockOut,
+    canReadCopies,
+    currentUserId,
+    isAdmin,
   })
 
   return (
@@ -105,6 +112,7 @@ export default function StockOutPage() {
           canConfirm={workflow.canConfirm}
           canEditDraft={workflow.canEditDraft}
           canSubmit={workflow.canSubmit}
+          canUploadEvidence={canUploadEvidence}
           evidenceLabel={workflow.evidenceLabel}
           evidencePreviewUrl={workflow.evidencePreviewUrl}
           isApproving={workflow.isApproving}
@@ -127,8 +135,10 @@ export default function StockOutPage() {
       {isRecentSlipsOpen && (
         <RecentStockOutsModal
           activeSlipId={workflow.activeSlip?.id ?? null}
+          isError={workflow.isErrorSlips}
           isLoading={workflow.isLoadingSlips}
           onClose={() => setIsRecentSlipsOpen(false)}
+          onRetry={workflow.refetchSlips}
           onSelectSlip={(slip) => {
             workflow.applySlipDetail(slip)
             setIsRecentSlipsOpen(false)

@@ -23,11 +23,11 @@ after(async () => {
   await server?.close()
 })
 
-test('resolveStockOutStage maps REJECTED, APPROVED, COMPLETED, and PENDING_APPROVAL accurately', () => {
+test('resolveStockOutStage maps REJECTED, CANCELLED, APPROVED, COMPLETED, and PENDING_APPROVAL accurately', () => {
   assert.equal(utils.resolveStockOutStage('COMPLETED'), 'COMPLETED')
   assert.equal(utils.resolveStockOutStage('APPROVED'), 'APPROVED')
   assert.equal(utils.resolveStockOutStage('REJECTED'), 'REJECTED')
-  assert.equal(utils.resolveStockOutStage('CANCELLED'), 'REJECTED')
+  assert.equal(utils.resolveStockOutStage('CANCELLED'), 'CANCELLED')
   assert.equal(utils.resolveStockOutStage('PENDING_APPROVAL'), 'PENDING_APPROVAL')
   assert.equal(utils.resolveStockOutStage('DRAFT'), 'DRAFT')
 })

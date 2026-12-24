@@ -416,11 +416,11 @@ public class StockOutService(
 
         var approval = await dbContext.ApprovalRequests
             .FirstOrDefaultAsync(a => a.SourceEntityType == StockOutHelper.SourceEntityType && a.SourceEntityId == id, cancellationToken);
-        if (approval is not null && approval.Status == ApprovalStatus.PENDING_APPROVAL)
+        if (approval is not null && approval.Status is ApprovalStatus.PENDING_APPROVAL or ApprovalStatus.APPROVED)
         {
-            approval.Status = ApprovalStatus.APPROVED;
-            approval.DecidedBy = actorId;
-            approval.DecidedAt = now;
+            approval.Status = ApprovalStatus.COMPLETED;
+            approval.DecidedBy ??= actorId;
+            approval.DecidedAt ??= now;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

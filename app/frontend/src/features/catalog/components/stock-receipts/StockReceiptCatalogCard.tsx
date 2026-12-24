@@ -158,7 +158,7 @@ export function StockReceiptCatalogCard({
                       disabled={!canEditDraft}
                       min={1}
                       onChange={(e) =>
-                        onUpdateLine(line.id, { quantity: Math.max(1, Number(e.target.value) || 1) })
+                        onUpdateLine(line.id, { quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)) })
                       }
                       type="number"
                       value={line.quantity}
@@ -171,7 +171,7 @@ export function StockReceiptCatalogCard({
                       disabled={!canEditDraft}
                       min={0}
                       onChange={(e) =>
-                        onUpdateLine(line.id, { unitCost: Math.max(0, Number(e.target.value) || 0) })
+                        onUpdateLine(line.id, { unitCost: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
                       }
                       placeholder="Nhập giá vốn"
                       step={1000}

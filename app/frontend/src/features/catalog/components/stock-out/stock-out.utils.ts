@@ -24,6 +24,7 @@ export type StockOutApprovalStage =
   | 'APPROVED'
   | 'COMPLETED'
   | 'REJECTED'
+  | 'CANCELLED'
 
 export type StockOutStatusBadgeMeta = {
   label: string
@@ -61,7 +62,8 @@ export function formatDateTimeVi(iso?: string | null): string {
 export function resolveStockOutStage(status: StockReceiptStatus): StockOutApprovalStage {
   if (status === 'COMPLETED') return 'COMPLETED'
   if (status === 'APPROVED') return 'APPROVED'
-  if (status === 'REJECTED' || status === 'CANCELLED') return 'REJECTED'
+  if (status === 'REJECTED') return 'REJECTED'
+  if (status === 'CANCELLED') return 'CANCELLED'
   if (status === 'DRAFT') return 'DRAFT'
   return 'PENDING_APPROVAL'
 }

@@ -256,9 +256,22 @@ public class StockReceiptService(
                 $"Tất cả bản sách của phiếu nhập {receipt.Code} đã được kích hoạt hoặc không còn ở trạng thái chờ nhập kho.");
         }
 
+        var pricingOverrides = request?.Lines ?? [];
         var activatedCount = StockReceiptWorkflowHelper.ApplyActivationAndPricingToCopies(
             pendingCopies,
-            request?.Lines ?? []);
+            pricingOverrides);
+
+        // Keep StockReceiptLine.Availability in sync with overrides applied at activation time.
+        foreach (var line in lines)
+        {
+            var lineOverride = pricingOverrides.FirstOrDefault(p =>
+                (p.LineId.HasValue && p.LineId.Value == line.Id) ||
+                (!p.LineId.HasValue && p.EditionId.HasValue && p.EditionId.Value == line.EditionId));
+            if (lineOverride?.Availability is not null)
+            {
+                line.Availability = lineOverride.Availability.Value;
+            }
+        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

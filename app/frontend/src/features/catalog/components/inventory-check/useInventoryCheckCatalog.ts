@@ -57,7 +57,8 @@ export function useInventoryCheckCatalog() {
   const [seriesFilter, setSeriesFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<InventoryStatusFilter>('')
   const [availabilityFilter, setAvailabilityFilter] = useState<InventoryAvailabilityFilter>('')
-  const [page, setPage] = useState(1)
+  const [catalogPageNum, setCatalogPageNum] = useState(1)
+  const [selectedPageNum, setSelectedPageNum] = useState(1)
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
   const [selectedMap, setSelectedMap] = useState<Record<string, SelectedInventoryCopy>>({})
 
@@ -78,7 +79,7 @@ export function useInventoryCheckCatalog() {
   const copiesQuery = useBookCopiesPageQuery(
     {
       ...catalogFilterBase,
-      page,
+      page: catalogPageNum,
       pageSize: INVENTORY_PAGE_SIZE,
     },
     !showSelectedOnly,
@@ -125,7 +126,7 @@ export function useInventoryCheckCatalog() {
   const selectedModePaging = useMemo(() => {
     const totalCount = selectedCopies.length
     const totalPages = Math.max(1, Math.ceil(totalCount / INVENTORY_PAGE_SIZE))
-    const currentPage = Math.min(page, totalPages)
+    const currentPage = Math.min(selectedPageNum, totalPages)
     const start = (currentPage - 1) * INVENTORY_PAGE_SIZE
     return {
       items: selectedCopies.slice(start, start + INVENTORY_PAGE_SIZE),
@@ -133,7 +134,7 @@ export function useInventoryCheckCatalog() {
       totalPages,
       totalCount,
     }
-  }, [page, selectedCopies])
+  }, [selectedCopies, selectedPageNum])
   const visibleCopies = showSelectedOnly ? selectedModePaging.items : (catalogPage?.items ?? [])
   const visibleTotalCount = showSelectedOnly
     ? selectedModePaging.totalCount
@@ -143,7 +144,7 @@ export function useInventoryCheckCatalog() {
     : Math.max(1, catalogPage?.totalPages ?? 1)
   const visibleCurrentPage = showSelectedOnly
     ? selectedModePaging.currentPage
-    : Math.min(page, visibleTotalPages)
+    : Math.min(catalogPageNum, visibleTotalPages)
 
   const hasActiveFilters = Boolean(
     trimmedSearch || categoryFilter || seriesFilter || statusFilter || availabilityFilter,
@@ -158,16 +159,21 @@ export function useInventoryCheckCatalog() {
     setScanError('')
     try {
       const copy = await getCopyByBarcode(barcode)
-      const { alreadySelected, next } = upsertSelectedCopy(selectedMap, copy)
-      setSelectedMap(next)
+      let alreadySelected = false
+      let nextSelectedIds: string[] = []
+      setSelectedMap((prev) => {
+        const res = upsertSelectedCopy(prev, copy)
+        alreadySelected = res.alreadySelected
+        nextSelectedIds = Object.keys(res.next)
+        return res.next
+      })
       setLastScannedCopyId(copy.id)
       setScanInput('')
 
       if (showSelectedOnly) {
-        const nextValues = Object.values(next)
-        const idx = nextValues.findIndex((item) => item.id === copy.id)
+        const idx = nextSelectedIds.indexOf(copy.id)
         if (idx >= 0) {
-          setPage(calculatePageForIndex(idx, INVENTORY_PAGE_SIZE))
+          setSelectedPageNum(calculatePageForIndex(idx, INVENTORY_PAGE_SIZE))
         }
         notify.success(
           alreadySelected
@@ -187,17 +193,21 @@ export function useInventoryCheckCatalog() {
         return
       }
 
-      const pageInCurrentFilter = await locateCopyPageInCatalog(catalogFilterBase, copy.id)
-      if (pageInCurrentFilter !== null) {
-        setPage(pageInCurrentFilter)
-        notify.success(
-          `Đã tick chọn ${copy.copyBarcode} và tự chuyển tới trang ${pageInCurrentFilter}.`,
-        )
-        return
+      const isArchivedStatus = copy.status === 'SOLD' || copy.status === 'DISPOSED'
+      const archivedExcludedByDefaultFilter = isArchivedStatus && !statusFilter && !catalogFilterBase.copyBarcode
+
+      if (!archivedExcludedByDefaultFilter) {
+        const pageInCurrentFilter = await locateCopyPageInCatalog(catalogFilterBase, copy.id)
+        if (pageInCurrentFilter !== null) {
+          setCatalogPageNum(pageInCurrentFilter)
+          notify.success(
+            `Đã tick chọn ${copy.copyBarcode} và tự chuyển tới trang ${pageInCurrentFilter}.`,
+          )
+          return
+        }
       }
 
-      const archivedStatus: InventoryStatusFilter =
-        copy.status === 'SOLD' || copy.status === 'DISPOSED' ? copy.status : ''
+      const archivedStatus: InventoryStatusFilter = isArchivedStatus ? copy.status : ''
       const fallbackFilter: Omit<BookCopyListFilters, 'page' | 'pageSize'> = {
         status: archivedStatus || undefined,
       }
@@ -208,11 +218,11 @@ export function useInventoryCheckCatalog() {
       setSeriesFilter('')
       setAvailabilityFilter('')
       setStatusFilter(archivedStatus)
-      setPage(fallbackPage ?? 1)
+      setCatalogPageNum(fallbackPage ?? 1)
       notify.success(
-        `Đã tick chọn ${copy.copyBarcode} và tự điều chỉnh bộ lọc${
-          fallbackPage ? ` (trang ${fallbackPage})` : ''
-        } để hiển thị.`,
+        fallbackPage
+          ? `Đã tick chọn ${copy.copyBarcode} và tự điều chỉnh bộ lọc (trang ${fallbackPage}) để hiển thị.`
+          : `Đã tick chọn ${copy.copyBarcode}. Chuyển sang tab "Đã chọn" để xem trực tiếp.`,
       )
     } catch (cause) {
       setScanError(cause instanceof Error ? cause.message : 'Không tìm thấy bản sách với mã vạch này.')
@@ -227,7 +237,7 @@ export function useInventoryCheckCatalog() {
     setSeriesFilter('')
     setStatusFilter('')
     setAvailabilityFilter('')
-    setPage(1)
+    setCatalogPageNum(1)
   }
 
   const clearSelection = () => {
@@ -271,30 +281,36 @@ export function useInventoryCheckCatalog() {
     seriesOptions,
     setAvailabilityFilter: (val: InventoryAvailabilityFilter) => {
       setAvailabilityFilter(val)
-      setPage(1)
+      setCatalogPageNum(1)
     },
     setCategoryFilter: (val: string) => {
       setCategoryFilter(val)
-      setPage(1)
+      setCatalogPageNum(1)
     },
-    setPage,
+    setPage: (nextPage: number) => {
+      if (showSelectedOnly) {
+        setSelectedPageNum(nextPage)
+      } else {
+        setCatalogPageNum(nextPage)
+      }
+    },
     setScanInput,
     setSearchTerm: (val: string) => {
       setSearchTerm(val)
-      setPage(1)
+      setCatalogPageNum(1)
     },
     setSeriesFilter: (val: string) => {
       setSeriesFilter(val)
-      setPage(1)
+      setCatalogPageNum(1)
     },
     setSeriesSearch,
     setShowSelectedOnly: (next: boolean) => {
       setShowSelectedOnly(next)
-      setPage(1)
+      if (next) setSelectedPageNum(1)
     },
     setStatusFilter: (val: InventoryStatusFilter) => {
       setStatusFilter(val)
-      setPage(1)
+      setCatalogPageNum(1)
     },
     showSelectedOnly,
     statusFilter,

@@ -244,13 +244,11 @@ export default function StockReceiptsPage() {
         <BatchSeriesImportModal
           isSearchingSeries={workflow.isSearchingSeries}
           onChangeSeriesSearch={workflow.setSeriesSearch}
-          onClose={() => setIsSeriesModalOpen(false)}
-          onSubmit={(params) => {
-            void workflow.handleBatchSeriesImport(params).then((added) => {
-              if (added) setIsSeriesModalOpen(false)
-            })
-            return false
+          onClose={() => {
+            workflow.setSeriesSearch('')
+            setIsSeriesModalOpen(false)
           }}
+          onSubmit={workflow.handleBatchSeriesImport}
           seriesOptions={workflow.seriesOptions}
         />
       )}

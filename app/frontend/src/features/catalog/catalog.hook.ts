@@ -164,7 +164,7 @@ export function useCreateStockOutMutation() {
   return useMutation({
     mutationFn: (request: CreateStockOutRequest) => createStockOut(request),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['catalog', 'stock-outs'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
       queryClient.invalidateQueries({ queryKey: ['approvals'] })
     },
   })
@@ -269,6 +269,7 @@ export function useSuppliersPageQuery(filters: SupplierListFilters = {}) {
   return useQuery({
     queryKey: catalogQueryKeys.suppliersPage(filters),
     queryFn: () => listSuppliersPage(filters),
+    placeholderData: keepPreviousData,
   })
 }
 

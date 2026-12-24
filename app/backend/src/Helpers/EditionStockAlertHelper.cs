@@ -161,9 +161,13 @@ public static class EditionStockAlertHelper
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var q = query.Search.Trim().ToLowerInvariant();
+            var normalizedIsbnQuery = q.Replace("-", "").Replace(" ", "");
             filtered = filtered.Where(i =>
                 i.TitleName.ToLowerInvariant().Contains(q) ||
-                (i.Isbn != null && i.Isbn.ToLowerInvariant().Contains(q)) ||
+                (i.Isbn != null && (
+                    i.Isbn.ToLowerInvariant().Contains(q) ||
+                    (normalizedIsbnQuery.Length > 0 &&
+                     i.Isbn.ToLowerInvariant().Replace("-", "").Replace(" ", "").Contains(normalizedIsbnQuery)))) ||
                 (i.Publisher != null && i.Publisher.ToLowerInvariant().Contains(q)));
         }
 

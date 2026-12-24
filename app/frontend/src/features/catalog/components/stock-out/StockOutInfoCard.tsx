@@ -60,9 +60,17 @@ export function StockOutInfoCard({
           </span>
         </div>
         <div>
-          <span className="block text-[11px] font-medium text-slate-500">Người phê duyệt</span>
+          <span className="block text-[11px] font-medium text-slate-500">
+            {activeSlip?.status === 'REJECTED'
+              ? 'Người từ chối'
+              : activeSlip?.status === 'CANCELLED'
+                ? 'Trạng thái duyệt'
+                : 'Người phê duyệt'}
+          </span>
           <span className="mt-0.5 block font-semibold text-slate-800">
-            {activeSlip?.approvedByName ?? 'Chờ Quản trị viên duyệt'}
+            {activeSlip?.status === 'CANCELLED'
+              ? (activeSlip.approvedByName ?? 'Đã hủy (không duyệt)')
+              : (activeSlip?.approvedByName ?? 'Chờ Quản trị viên duyệt')}
           </span>
         </div>
       </div>

@@ -143,7 +143,7 @@ export function StockReceiptPricingCard({
                           disabled={!canEditPricing}
                           min={1000}
                           onChange={(e) =>
-                            onUpdateLine(line.id, { sellingPrice: Math.max(0, Number(e.target.value) || 0) })
+                            onUpdateLine(line.id, { sellingPrice: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
                           }
                           placeholder="Nhập giá bán"
                           step={1000}
@@ -158,7 +158,7 @@ export function StockReceiptPricingCard({
                           disabled={!canEditPricing || line.availability === 'SALE_ONLY'}
                           min={0}
                           onChange={(e) =>
-                            onUpdateLine(line.id, { rentalRate: Math.max(0, Number(e.target.value) || 0) })
+                            onUpdateLine(line.id, { rentalRate: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
                           }
                           placeholder={line.availability === 'SALE_ONLY' ? 'Không áp dụng' : 'Nhập giá thuê'}
                           step={500}

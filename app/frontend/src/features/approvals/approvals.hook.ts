@@ -113,6 +113,7 @@ export function useUpdateDisposalReversalStatusMutation() {
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.all })
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.disposalReversalDetail(variables.id) })
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] })
     },
   })
 }
