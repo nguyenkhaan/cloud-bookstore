@@ -2,6 +2,7 @@ using backend.src.Data;
 using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
+using backend.src.Dto.SaleDto;
 using backend.src.Exceptions;
 using backend.src.Helpers;
 using backend.src.Models;
@@ -274,20 +275,33 @@ public class DisposalReversalApprovalService(
         var actorId = auditContext.ActorId
             ?? throw new ForbiddenException("Không xác định được danh tính người lập yêu cầu.");
 
+        if (dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN")
+        {
+            if (dto.ReferenceId is not Guid invoiceId || invoiceId == Guid.Empty)
+            {
+                throw new BadRequestException("Cần chọn hóa đơn bán gốc để yêu cầu đảo hóa đơn.");
+            }
+
+            var svc = saleService ?? throw new InvalidOperationException("Dịch vụ SaleService chưa được cấu hình.");
+            var approval = await svc.RequestReversalAsync(
+                invoiceId,
+                new RequestSaleReversalRequest(dto.Reason, ParseRefundMethod(dto.Details)),
+                auditContext,
+                cancellationToken);
+            return await GetByIdAsync(approval.Id, cancellationToken);
+        }
+
         var entryId = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        var titleName = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN" ? "Hóa đơn bán lẻ" : "Xuất hủy sách tổn thất";
+        var titleName = "Xuất hủy sách tổn thất";
 
-        var sourceEntityType = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN"
-            ? (dto.ReferenceId.HasValue ? SaleService.SaleReversalSourceEntityType : "SaleInvoice")
-            : "DisposalReversal";
         var sourceEntityId = dto.ReferenceId ?? entryId;
 
         var req = new ApprovalRequestModel
         {
             Id = entryId,
             RequestType = dto.RequestType,
-            SourceEntityType = sourceEntityType,
+            SourceEntityType = "DisposalReversal",
             SourceEntityId = sourceEntityId,
             ReferenceCode = dto.ReferenceCode,
             TitleName = titleName,

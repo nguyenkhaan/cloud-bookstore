@@ -186,3 +186,9 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | --- | --- | --- | --- | --- |
 | `CONFIG-001-SALE-004-UI-DATA` | [Dùng chính sách thật trên hồ sơ/POS, bỏ fallback giả và dọn mã chết](../specs/UI-DATA-2026-12-22-no-fake-fallbacks.md) | Codex | IN_REVIEW | Quyền lợi thành viên, giảm giá bán và hạn mức thu mua lấy từ API; tem chỉ in barcode thật, giữ Grade theo dòng phiếu; cấu hình/báo cáo/dashboard không bịa dữ liệu, landing/404/sidebar bỏ placeholder. Backend 715 đạt, 16 test tích hợp bỏ qua; frontend 436/436 đạt, lint/build đạt. Chrome mock: đăng ký, landing, 404 tại 390/768/1440 và hồ sơ khách khi có/thiếu chính sách đạt. Chưa UAT dữ liệu thật. |
 | `AUTH-003-PDR-011` | Giữ đăng ký và xác minh email song song với Admin mời nhân viên | Codex | IN_REVIEW | [PDR-011](../decisions/PDR-011-employee-email-registration.md). Khôi phục 3 endpoint, 2 route và link đăng ký; OpenAPI sinh lại từ backend. AuthServiceTests 93 đạt, 1 test tích hợp bỏ qua; frontend test route/đăng ký đạt. Chờ UAT SMTP và miền email triển khai. |
+
+## PR #61 — sửa lỗi sau review
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `RBAC-002-SALE-008-PR61` | [Sửa người tạo yêu cầu phạt và dùng chung kiểm tra đảo hóa đơn](./PR61-approval-regressions.md) | Codex | DONE | Sửa hai lỗi tái hiện trên `b879dc3`; thêm 7 ca hồi quy và cập nhật fixture trả sách dùng Admin riêng. Backend: 729 đạt, 16 test tích hợp bỏ qua; build đạt (2 warning NU1900 do NuGet). Frontend: 440/441, test HR thiếu chuỗi UI và build TS6133 `pageSubtitle` có sẵn trên base `b265aaf`; lint 0 lỗi/1 warning HR. Không đổi frontend/contract/schema; `git diff --check` sạch. Yêu cầu phạt thiếu audit phải gửi lại trước khi duyệt. |

@@ -92,7 +92,8 @@ public class DamagePenaltyApprovalService(
             .Where(s => slipIds.Contains(s.Id))
             .ToDictionaryAsync(s => s.Id, cancellationToken);
 
-        var creatorIds = slips.Values.Select(s => s.CreatedBy).Distinct().ToList();
+        var requests = await GetLatestRequestsAsync(lineIds, cancellationToken);
+        var creatorIds = requests.Values.Where(a => a.ActorId.HasValue).Select(a => a.ActorId!.Value).Distinct().ToList();
         var allEmployeeIds = approverIds.Concat(creatorIds).Distinct().ToList();
 
         var customerIds = slips.Values.Select(s => s.CustomerId).Distinct().ToList();
@@ -133,8 +134,8 @@ public class DamagePenaltyApprovalService(
             CustomerModel? customer = null;
             if (slip != null) customers.TryGetValue(slip.CustomerId, out customer);
             copies.TryGetValue(l.CopyId, out var copy);
-            EmployeeModel? creator = null;
-            if (slip != null) employees.TryGetValue(slip.CreatedBy, out creator);
+            requests.TryGetValue(l.Id, out var request);
+            employees.TryGetValue(request?.ActorId ?? Guid.Empty, out var creator);
             employees.TryGetValue(l.DamageApprovedBy ?? Guid.Empty, out var approver);
             DateTime? approvedAt = l.DamageApprovedBy != null && approvedAtByLineId.TryGetValue(l.Id, out var dt) ? dt : null;
 
@@ -161,9 +162,9 @@ public class DamagePenaltyApprovalService(
                 l.ChargedDamagePenalty,
                 Math.Max(0, l.BookPriceSnapshot - l.ChargedDamagePenalty),
                 approvalStatus,
-                slip?.CreatedBy ?? Guid.Empty,
-                creator?.FullName ?? "Nhân viên",
-                slip?.CreatedAt ?? l.DueAt,
+                request?.ActorId ?? Guid.Empty,
+                creator?.FullName ?? "Không xác định",
+                request?.OccurredAt ?? slip?.CreatedAt ?? l.DueAt,
                 l.DamageApprovedBy,
                 approver?.FullName,
                 approvedAt,
@@ -203,10 +204,11 @@ public class DamagePenaltyApprovalService(
             .Join(dbContext.Titles, x => x.TitleId, t => t.Id, (x, t) => new { x.Copy.CopyBarcode, TitleName = t.Name })
             .FirstOrDefaultAsync(cancellationToken);
 
+        var request = (await GetLatestRequestsAsync([id], cancellationToken)).GetValueOrDefault(id);
         EmployeeModel? creator = null;
-        if (slip != null)
+        if (request?.ActorId is Guid requestedBy)
         {
-            creator = await dbContext.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == slip.CreatedBy, cancellationToken);
+            creator = await dbContext.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == requestedBy, cancellationToken);
         }
 
         EmployeeModel? approver = null;
@@ -275,9 +277,9 @@ public class DamagePenaltyApprovalService(
             line.ChargedDamagePenalty,
             Math.Max(0, line.BookPriceSnapshot - line.ChargedDamagePenalty),
             approvalStatus,
-            slip?.CreatedBy ?? Guid.Empty,
-            creator?.FullName ?? "Nhân viên",
-            slip?.CreatedAt ?? line.DueAt,
+            request?.ActorId ?? Guid.Empty,
+            creator?.FullName ?? "Không xác định",
+            request?.OccurredAt ?? slip?.CreatedAt ?? line.DueAt,
             line.DamageApprovedBy,
             approver?.FullName,
             approvedAt,
@@ -316,10 +318,12 @@ public class DamagePenaltyApprovalService(
             throw new ConflictException("Yêu cầu phê duyệt mức phạt hư hỏng này đã được xử lý trước đó.");
         }
 
-        var slip = await dbContext.RentalSlips
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == line.SlipId, cancellationToken);
-        if (slip != null && slip.CreatedBy == actorId)
+        var request = (await GetLatestRequestsAsync([id], cancellationToken)).GetValueOrDefault(id);
+        if (request?.ActorId is not Guid requestedBy)
+        {
+            throw new ConflictException("Không xác định được người gửi yêu cầu phạt. Vui lòng gửi lại yêu cầu trước khi phê duyệt.");
+        }
+        if (requestedBy == actorId)
         {
             throw new ForbiddenException("Người tạo yêu cầu không được tự phê duyệt mức phạt hư hỏng của chính mình.");
         }
@@ -424,6 +428,19 @@ public class DamagePenaltyApprovalService(
         ), cancellationToken);
 
         return await GetByIdAsync(line.Id, cancellationToken);
+    }
+
+    // shortcut: legacy rows without creation audits show rental time; resubmit before approval.
+    private async Task<Dictionary<Guid, AuditLogModel>> GetLatestRequestsAsync(
+        List<Guid> lineIds, CancellationToken cancellationToken)
+    {
+        var requests = await dbContext.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == AuditEntityType &&
+                        a.Action == "DAMAGE_PENALTY_APPROVAL_CREATE" && lineIds.Contains(a.EntityId))
+            .OrderByDescending(a => a.OccurredAt)
+            .ToListAsync(cancellationToken);
+
+        return requests.GroupBy(a => a.EntityId).ToDictionary(g => g.Key, g => g.First());
     }
 
     private string? ResolveImageUrl(string? publicImageId, UploadOwnerType ownerType)

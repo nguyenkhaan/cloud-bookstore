@@ -213,6 +213,9 @@ public sealed class ApprovalServiceTests
         var timeProvider = new TestTimeProvider(BaseTime);
         var damageService = new DamagePenaltyApprovalService(context, auditLogService, timeProvider);
 
+        await damageService.CreateAsync(new CreateDamagePenaltyApprovalRequestDto(
+            lineId, "Ngấm nước 10 trang bìa", 50, 50000, "Đề xuất mức phạt"), new AuditLogContext(cashierId, null));
+
         var list = await damageService.GetPagedAsync(new ApprovalQuery { Search = "Nguyễn Văn A" });
         Assert.Equal(1, list.TotalCount);
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, list.Items[0].Status);
@@ -268,9 +271,9 @@ public sealed class ApprovalServiceTests
         var service = new DisposalReversalApprovalService(context, auditLogService);
 
         var created = await service.CreateAsync(new CreateDisposalReversalApprovalRequestDto(
-            "HỦY_HÓA_ĐƠN_BÁN",
+            "XUẤT_HỦY_SÁCH",
             null,
-            "INV-20261119-0099",
+            "OUT-20261119-0099",
             120000,
             "Thu ngân quét nhầm mã",
             "Cần hoàn tiền khách và trả sách lại kệ khả dụng"
