@@ -113,8 +113,8 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
         type: 'attendance_explanation',
         applyDate: targetDate,
         shiftNo: explanationShiftNo,
-        correctCheckInAt: explanationCheckIn ? `${targetDate}T${explanationCheckIn}:00+07:00` : null,
-        correctCheckOutAt: explanationCheckOut ? `${targetDate}T${explanationCheckOut}:00+07:00` : null,
+        correctCheckInAt: explanationCheckIn ? `${explanationCheckIn}:00+07:00` : null,
+        correctCheckOutAt: explanationCheckOut ? `${explanationCheckOut}:00+07:00` : null,
         reason: trimmed,
       })
       setExplanationReason('')
@@ -219,19 +219,19 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs font-medium text-slate-700">
-                Giờ vào đúng
+                Ngày giờ vào đúng (giờ Việt Nam)
                 <input
                   className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  type="time"
+                  type="datetime-local"
                   value={explanationCheckIn}
                   onChange={(event) => setExplanationCheckIn(event.target.value)}
                 />
               </label>
               <label className="block text-xs font-medium text-slate-700">
-                Giờ ra đúng
+                Ngày giờ ra đúng (giờ Việt Nam)
                 <input
                   className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  type="time"
+                  type="datetime-local"
                   value={explanationCheckOut}
                   onChange={(event) => setExplanationCheckOut(event.target.value)}
                 />

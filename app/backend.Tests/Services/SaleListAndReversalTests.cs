@@ -45,6 +45,11 @@ public sealed class SaleListAndReversalTests
             Id = Guid.NewGuid(), Email = "admin@rev.test", FullName = "Admin Rev", Password = "hash",
             Phone = "0900000100", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE
         };
+        var approver = new EmployeeModel
+        {
+            Id = Guid.NewGuid(), Email = "approver@rev.test", FullName = "Approver Rev", Password = "hash",
+            Phone = "0900000200", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE
+        };
         var regularTier = new MembershipTierModel { Id = Guid.NewGuid(), Name = MembershipTierName.REGULAR, RankOrder = 1, MinSpend = 0, MaxBooks = 3, MaxRentalDays = 14, SaleDiscountPct = 0 };
         var silverTier = new MembershipTierModel { Id = Guid.NewGuid(), Name = MembershipTierName.SILVER, RankOrder = 2, MinSpend = 1_000_000, MaxBooks = 5, MaxRentalDays = 21, SaleDiscountPct = 5 };
         var customer = new CustomerModel { Id = Guid.NewGuid(), FullName = "Nguyễn Thanh Tâm", Phone = "0912345678", TierId = regularTier.Id, EligibleSpend = 950_000 };
@@ -59,7 +64,7 @@ public sealed class SaleListAndReversalTests
         var cashSession = new CashSessionModel { Id = Guid.NewGuid(), OpenedBy = admin.Id, OpeningBalance = 500_000, Status = CashSessionStatus.OPEN };
 
         db.Roles.Add(adminRole);
-        db.Employees.Add(admin);
+        db.Employees.AddRange(admin, approver);
         db.MembershipTiers.AddRange(regularTier, silverTier);
         db.Customers.Add(customer);
         db.Titles.Add(title);
@@ -111,11 +116,12 @@ public sealed class SaleListAndReversalTests
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, approvalReq.Status);
 
         // Admin approves via DisposalReversalApprovalService -> executes real reversal
+        var approverActor = new AuditLogContext(approver.Id, IPAddress.Loopback);
         var decided = await approvalService.UpdateStatusAsync(
             approvalReq.Id,
             new UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Duyệt đảo hóa đơn"),
             isAdmin: true,
-            actor);
+            approverActor);
         Assert.Equal(ApprovalStatus.APPROVED, decided.Status);
 
         // Verify: copy restored to AVAILABLE, line REVERSED, reversal OUT payment added, original IN payment intact, spend & tier rolled back
@@ -143,12 +149,17 @@ public sealed class SaleListAndReversalTests
             Id = Guid.NewGuid(), Email = "admin2@rev.test", FullName = "Admin Rev 2", Password = "hash",
             Phone = "0900000101", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE
         };
+        var approver = new EmployeeModel
+        {
+            Id = Guid.NewGuid(), Email = "approver2@rev.test", FullName = "Approver Rev 2", Password = "hash",
+            Phone = "0900000201", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE
+        };
         var title = new TitleModel { Id = Guid.NewGuid(), Name = "Naruto", IsActive = true };
         var edition = new EditionModel { Id = Guid.NewGuid(), TitleId = title.Id, CoverPrice = 50_000, IsActive = true };
         var cashSession = new CashSessionModel { Id = Guid.NewGuid(), OpenedBy = admin.Id, OpeningBalance = 500_000, Status = CashSessionStatus.OPEN };
 
         db.Roles.Add(adminRole);
-        db.Employees.Add(admin);
+        db.Employees.AddRange(admin, approver);
         db.Titles.Add(title);
         db.Editions.Add(edition);
         db.CashSessions.Add(cashSession);
@@ -177,11 +188,12 @@ public sealed class SaleListAndReversalTests
             actor);
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, req.Status);
 
+        var approverActor = new AuditLogContext(approver.Id, IPAddress.Loopback);
         var decided = await approvalService.UpdateStatusAsync(
             req.Id,
             new UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Duyệt đảo phiếu thu mua"),
             isAdmin: true,
-            actor);
+            approverActor);
         Assert.Equal(ApprovalStatus.APPROVED, decided.Status);
 
         Assert.Equal(ApprovalStatus.CANCELLED, (await db.StockReceipts.FindAsync(completed.Id))!.Status);
@@ -211,6 +223,7 @@ public sealed class SaleListAndReversalTests
 
         var adminRole = new RoleModel { Id = Guid.NewGuid(), RoleName = RoleName.ADMIN, IsActive = true };
         var admin = new EmployeeModel { Id = Guid.NewGuid(), FullName = "Admin Payment", Email = "adm3@test.local", Password = "hash", Phone = "0900000103", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE };
+        var approver = new EmployeeModel { Id = Guid.NewGuid(), FullName = "Approver Payment", Email = "apr3@test.local", Password = "hash", Phone = "0900000203", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE };
         var session = new CashSessionModel { Id = Guid.NewGuid(), OpenedBy = admin.Id, OpeningBalance = 500_000, Status = CashSessionStatus.OPEN, OpenedAt = now.UtcDateTime.AddHours(-1) };
         var payment = new PaymentModel
         {
@@ -229,7 +242,7 @@ public sealed class SaleListAndReversalTests
         };
 
         db.Roles.Add(adminRole);
-        db.Employees.Add(admin);
+        db.Employees.AddRange(admin, approver);
         db.CashSessions.Add(session);
         db.Payments.Add(payment);
         await db.SaveChangesAsync();
@@ -255,11 +268,12 @@ public sealed class SaleListAndReversalTests
         var req = await paymentService.RequestReversalAsync(payment.Id, new RequestPaymentReversalRequest("Thu nhầm số tiền"));
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, req.Status);
 
+        var approverActor = new AuditLogContext(approver.Id, IPAddress.Loopback);
         var decided = await approvalService.UpdateStatusAsync(
             req.Id,
             new UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Duyệt đảo thanh toán"),
             isAdmin: true,
-            actor);
+            approverActor);
         Assert.Equal(ApprovalStatus.APPROVED, decided.Status);
 
         var allPayments = await db.Payments.ToListAsync();

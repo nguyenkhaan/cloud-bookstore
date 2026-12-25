@@ -194,8 +194,18 @@ export function extractHrApiErrorMessage(
       return data?.title ?? 'Dữ liệu bị trùng hoặc xung đột trạng thái.'
     }
     if (data?.title) return data.title
+    return fallback
   }
   return error instanceof Error && error.message ? error.message : fallback
+}
+
+export function toHrApiError(error: unknown, fallback: string): Error {
+  const message = extractHrApiErrorMessage(error, fallback)
+  if (error instanceof Error) {
+    error.message = message
+    return error
+  }
+  return new Error(message)
 }
 
 export async function listHrEmployees(

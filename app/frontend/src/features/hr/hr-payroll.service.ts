@@ -1,5 +1,5 @@
 import { privateClient } from '@/api/client'
-import { extractHrApiErrorMessage } from './hr-employees.service'
+import { toHrApiError } from './hr-employees.service'
 import {
   PAYSLIP_DISPUTE_CATEGORY_LABELS,
   PAYSLIP_DISPUTE_STATUS_LABELS,
@@ -519,7 +519,7 @@ export async function listPayrollPeriods(): Promise<PayrollPeriodListItem[]> {
     const { data } = await privateClient.get<unknown[]>('/hr/payroll/periods')
     return Array.isArray(data) ? data.map(mapPayrollPeriodListItem) : []
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể tải danh sách kỳ lương.'))
+    throw toHrApiError(error, 'Không thể tải danh sách kỳ lương.')
   }
 }
 
@@ -536,7 +536,7 @@ export async function listPayrollPeriod(params: ListPayrollParams = {}): Promise
     })
     return mapPayrollPeriodDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể tải dữ liệu bảng lương.'))
+    throw toHrApiError(error, 'Không thể tải dữ liệu bảng lương.')
   }
 }
 
@@ -545,7 +545,7 @@ export async function initializePayrollFromAttendance(periodKey: string, _actorN
     const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/initialize`)
     return mapPayrollPeriodDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể khởi tạo bảng lương.'))
+    throw toHrApiError(error, 'Không thể khởi tạo bảng lương.')
   }
 }
 
@@ -557,7 +557,7 @@ export async function adjustDraftPayrollEmployee(input: ManualAdjustInput, _acto
     )
     return mapPayrollPeriodDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể lưu điều chỉnh.'))
+    throw toHrApiError(error, 'Không thể lưu điều chỉnh.')
   }
 }
 
@@ -566,7 +566,7 @@ export async function approveAndLockPayroll(periodKey: string, _actorName?: stri
     const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/approve`)
     return mapPayrollPeriodDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể duyệt bảng lương.'))
+    throw toHrApiError(error, 'Không thể duyệt bảng lương.')
   }
 }
 
@@ -575,7 +575,7 @@ export async function unlockPayrollPeriod(periodKey: string, reason: string, _ac
     const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/unlock`, { reason })
     return mapPayrollPeriodDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể mở khóa bảng lương.'))
+    throw toHrApiError(error, 'Không thể mở khóa bảng lương.')
   }
 }
 
@@ -593,7 +593,7 @@ export async function executeBatchPayout(input: BatchPayoutInput): Promise<Payro
     })
     return mapPayrollPeriodDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể xác nhận chi trả.'))
+    throw toHrApiError(error, 'Không thể xác nhận chi trả.')
   }
 }
 
@@ -602,7 +602,7 @@ export async function sendPayrollZaloPayslips(periodKey: string, employeeIds: st
     const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/send-zalo`, { employeeIds })
     return data
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể gửi phiếu lương qua Zalo.'))
+    throw toHrApiError(error, 'Không thể gửi phiếu lương qua Zalo.')
   }
 }
 
@@ -611,7 +611,7 @@ export async function listNextPeriodAdjustments(periodKey?: string): Promise<Nex
     const { data } = await privateClient.get<unknown[]>('/hr/payroll/adjustments', { params: { periodKey } })
     return Array.isArray(data) ? data.map(mapPayrollAdjustment) : []
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể tải danh sách điều chỉnh kỳ sau.'))
+    throw toHrApiError(error, 'Không thể tải danh sách điều chỉnh kỳ sau.')
   }
 }
 
@@ -632,7 +632,7 @@ export async function createNextPeriodAdjustment(input: CreateNextAdjustmentInpu
     })
     return mapPayrollAdjustment(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể lưu khoản điều chỉnh.'))
+    throw toHrApiError(error, 'Không thể lưu khoản điều chỉnh.')
   }
 }
 
@@ -641,7 +641,7 @@ export async function getPayrollBreakdown(periodKey: string, employeeId: string)
     const { data } = await privateClient.get<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/employees/${employeeId}/breakdown`)
     return mapPayrollBreakdown(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể tải chi tiết các khoản lương.'))
+    throw toHrApiError(error, 'Không thể tải chi tiết các khoản lương.')
   }
 }
 
@@ -652,7 +652,7 @@ export async function getMyPayslipDetail(periodKey?: string): Promise<PayslipDet
     })
     return mapPayslipDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể tải phiếu lương cá nhân.'))
+    throw toHrApiError(error, 'Không thể tải phiếu lương cá nhân.')
   }
 }
 
@@ -663,7 +663,7 @@ export async function getEmployeePayslipDetail(employeeId: string, periodKey?: s
     })
     return mapPayslipDetail(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể tải phiếu lương nhân viên.'))
+    throw toHrApiError(error, 'Không thể tải phiếu lương nhân viên.')
   }
 }
 
@@ -681,7 +681,7 @@ export async function createPayslipDispute(input: CreatePayslipDisputeInput): Pr
     })
     return mapPayslipDispute(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể gửi yêu cầu đối chiếu.'))
+    throw toHrApiError(error, 'Không thể gửi yêu cầu đối chiếu.')
   }
 }
 
@@ -690,7 +690,7 @@ export async function respondPayslipDispute(disputeId: string, input: Record<str
     const { data } = await privateClient.post<unknown>(`/hr/payslips/disputes/${disputeId}/respond`, input)
     return mapPayslipDispute(data)
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể gửi phản hồi đối chiếu.'))
+    throw toHrApiError(error, 'Không thể gửi phản hồi đối chiếu.')
   }
 }
 
@@ -701,6 +701,6 @@ export async function resendSinglePayslipZalo(entryId: string, _periodKey?: stri
       sentAt: data?.sentAt ? formatVietnamDateTime(data.sentAt) : undefined,
     }
   } catch (error) {
-    throw new Error(extractHrApiErrorMessage(error, 'Không thể gửi lại phiếu lương.'))
+    throw toHrApiError(error, 'Không thể gửi lại phiếu lương.')
   }
 }

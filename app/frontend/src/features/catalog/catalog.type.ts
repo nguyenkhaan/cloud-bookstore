@@ -106,6 +106,7 @@ export type BookTitle = {
   name: string
   volumeLabel: string | null
   author: string | null
+  originalPublishYear?: number | null
   description: string | null
   coverImageUrl: string | null
   isActive: boolean
@@ -185,6 +186,7 @@ export type CreateSeriesRequest = Pick<BookSeries, 'name' | 'description'> & {
 export type UpdateSeriesRequest = Pick<components['schemas']['UpdateBookSeriesRequest'], 'name' | 'description'>
 
 export type SaveTitleRequest = Pick<BookTitle, 'name' | 'seriesId' | 'volumeLabel' | 'author' | 'description'> & {
+  categoryId?: string | null
   originalPublishYear?: number | null
   imageUpload?: CloudinaryUploadResultRequest | null
 }

@@ -215,8 +215,12 @@ public class CustomerBuybackService(
             .OrderByDescending(s => s.OpenedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (request.PayoutMethod == PaymentMethod.CASH && openSession is not null)
+        if (request.PayoutMethod == PaymentMethod.CASH)
         {
+            if (openSession is null)
+            {
+                throw new ConflictException("Chưa có ca két nào đang mở. Vui lòng mở ca két trước khi chi tiền mặt thu mua.");
+            }
             openSession = await CashSessionBalanceHelper.LockAsync(dbContext, openSession.Id, cancellationToken);
             if (openSession?.Status != CashSessionStatus.OPEN) throw new ConflictException("Ca két không còn mở.");
             var balance = await CashSessionBalanceHelper.CalculateAsync(dbContext, openSession, cancellationToken);
@@ -225,11 +229,18 @@ public class CustomerBuybackService(
 
         var paymentCount = await dbContext.Payments.CountAsync(cancellationToken);
         var paymentNo = $"PAY-BUY-{(paymentCount + 1):D5}";
+        paymentNo = paymentNo[..Math.Min(20, paymentNo.Length)];
+        while (await dbContext.Payments.AsNoTracking().AnyAsync(p => p.PaymentNo == paymentNo, cancellationToken))
+        {
+            paymentCount++;
+            paymentNo = $"PAY-BUY-{(paymentCount + 1):D5}";
+            paymentNo = paymentNo[..Math.Min(20, paymentNo.Length)];
+        }
 
         var payment = new PaymentModel
         {
             Id = Guid.NewGuid(),
-            PaymentNo = paymentNo[..Math.Min(20, paymentNo.Length)],
+            PaymentNo = paymentNo,
             IdempotencyKey = $"buyback-{receipt.Id:N}",
             Direction = PaymentDirection.OUT,
             PaymentType = PaymentType.BUYBACK,
@@ -417,8 +428,9 @@ public class CustomerBuybackService(
             var openSession = await dbContext.CashSessions.AsNoTracking()
                 .Where(s => s.Status == CashSessionStatus.OPEN)
                 .OrderByDescending(s => s.OpenedAt)
-                .FirstOrDefaultAsync(cancellationToken);
-            cashSessionId = openSession?.Id;
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new ConflictException("Chưa có ca két nào đang mở. Vui lòng mở ca két trước khi hoàn tiền mặt đảo phiếu thu mua.");
+            cashSessionId = openSession.Id;
         }
 
         foreach (var copy in copies)
@@ -428,10 +440,17 @@ public class CustomerBuybackService(
 
         var paymentCount = await dbContext.Payments.CountAsync(cancellationToken);
         var paymentNo = $"PAY-BREV-{(paymentCount + 1):D5}";
+        paymentNo = paymentNo[..Math.Min(20, paymentNo.Length)];
+        while (await dbContext.Payments.AsNoTracking().AnyAsync(p => p.PaymentNo == paymentNo, cancellationToken))
+        {
+            paymentCount++;
+            paymentNo = $"PAY-BREV-{(paymentCount + 1):D5}";
+            paymentNo = paymentNo[..Math.Min(20, paymentNo.Length)];
+        }
         var reversalPayment = new PaymentModel
         {
             Id = Guid.NewGuid(),
-            PaymentNo = paymentNo[..Math.Min(20, paymentNo.Length)],
+            PaymentNo = paymentNo,
             IdempotencyKey = $"buyback-reversal-{receipt.Id:N}",
             Direction = PaymentDirection.IN,
             PaymentType = PaymentType.BUYBACK,

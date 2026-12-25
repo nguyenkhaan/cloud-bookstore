@@ -135,8 +135,13 @@ public static class InventoryAdjustmentValidator
 
         if (targetStatus == BookCopyStatus.AVAILABLE)
         {
-            var editionExists = await dbContext.Editions.AnyAsync(e => e.Id == copy.EditionId, cancellationToken);
-            BookCopyValidator.EnsureAvailableRequirements(copy, editionExists);
+            var edition = await dbContext.Editions.AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == copy.EditionId, cancellationToken);
+            if (edition != null && !edition.IsActive)
+            {
+                throw new BadRequestException("Không thể kích hoạt bản sách khi ấn bản đang ngừng sử dụng.");
+            }
+            BookCopyValidator.EnsureAvailableRequirements(copy, edition != null);
         }
     }
 

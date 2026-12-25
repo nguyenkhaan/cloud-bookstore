@@ -25,6 +25,7 @@ Nhân viên quầy (`CASHIER` hoặc `ADMIN`) lập hóa đơn bán tại quầy
 
 - Quyền được quản lý qua `[Permission("ADMIN,CASHIER")]` và ma trận RBAC động (`RolePermissionService`, module `Sales`).
 - Yêu cầu đảo hóa đơn đã `PAID` (`SALE-008`) được xử lý qua luồng duyệt Admin hiện có (`/api/approvals/disposal-reversal`); `GET /api/sales/{id}` cung cấp dữ liệu chứng từ gốc và cờ cửa sổ 24 giờ cho luồng này.
+  - Mọi đường tạo yêu cầu, kể cả `POST /api/approvals/disposal-reversal`, dùng cùng kiểm tra của Sales: hóa đơn gốc bắt buộc, yêu cầu trong 24 giờ kể từ `PaidAt`, không trùng yêu cầu đang chờ; mã và số tiền lấy từ hóa đơn gốc, không tin dữ liệu client.
 
 ## Preconditions
 - Nhân viên đã đăng nhập hợp lệ với role `ADMIN` hoặc `CASHIER` (hoặc được cấp quyền trên `Sales.*`).

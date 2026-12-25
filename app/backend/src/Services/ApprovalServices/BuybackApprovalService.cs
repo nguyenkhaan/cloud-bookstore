@@ -3,6 +3,7 @@ using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
 using backend.src.Exceptions;
+using backend.src.Infrastructure;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,8 @@ namespace backend.src.Services.ApprovalServices;
 public class BuybackApprovalService(
     AppDbContext dbContext,
     AuditLogService auditLogService,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ICloudinaryService? cloudinaryService = null)
 {
     public const string AuditEntityType = "BUYBACK_APPROVAL";
 
@@ -35,9 +37,16 @@ public class BuybackApprovalService(
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim().ToLower();
+            var matchingCustomerIds = await dbContext.Customers
+                .AsNoTracking()
+                .Where(c => c.FullName.ToLower().Contains(term) || c.Phone.ToLower().Contains(term))
+                .Select(c => c.Id)
+                .ToListAsync(cancellationToken);
+
             baseQuery = baseQuery.Where(r =>
                 r.Code.ToLower().Contains(term) ||
-                (r.Note != null && r.Note.ToLower().Contains(term)));
+                (r.Note != null && r.Note.ToLower().Contains(term)) ||
+                (r.SellerId.HasValue && matchingCustomerIds.Contains(r.SellerId.Value)));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
@@ -157,15 +166,21 @@ public class BuybackApprovalService(
                 ed?.Edition.CoverPrice ?? 0,
                 l.UnitCost,
                 l.Quantity,
-                ed?.Edition.PublicImageId
+                ResolveImageUrl(ed?.Edition.PublicImageId, UploadOwnerType.EDITION_IMAGE)
             );
         }).ToList();
 
-        var images = await dbContext.StockReceiptImages
+        var rawImages = await dbContext.StockReceiptImages
             .AsNoTracking()
             .Where(img => img.StockReceiptId == id)
             .Select(img => img.PublicImageId)
             .ToListAsync(cancellationToken);
+
+        var images = rawImages
+            .Select(img => ResolveImageUrl(img, UploadOwnerType.STOCK_RECEIPT_IMAGE))
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url!)
+            .ToList();
 
         var rawAudits = await auditLogService.SearchAsync(
             new AuditLogQuery(null, null, AuditEntityType, id, null, null, Limit: 20),
@@ -288,6 +303,32 @@ public class BuybackApprovalService(
             throw new BadRequestException("Phiếu thu mua phải có ít nhất 1 dòng sách.");
         }
 
+        foreach (var lineDto in dto.Lines)
+        {
+            if (lineDto.Quantity <= 0)
+            {
+                throw new BadRequestException("Số lượng sách thu mua phải lớn hơn 0.");
+            }
+            if (lineDto.ProposedPrice < 0)
+            {
+                throw new BadRequestException("Giá thu mua đề xuất không được âm.");
+            }
+        }
+
+        var editionIds = dto.Lines.Select(l => l.EditionId).Distinct().ToList();
+        var existingEditionIds = await dbContext.Editions
+            .AsNoTracking()
+            .Where(e => editionIds.Contains(e.Id))
+            .Select(e => e.Id)
+            .ToListAsync(cancellationToken);
+        var missingEditionId = editionIds.FirstOrDefault(id => !existingEditionIds.Contains(id));
+        if (missingEditionId != Guid.Empty)
+        {
+            throw new NotFoundException($"Không tìm thấy ấn bản với mã: {missingEditionId}");
+        }
+
+        var computedTotalAmount = dto.Lines.Sum(l => l.ProposedPrice * l.Quantity);
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var receiptCode = $"PUR-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
 
@@ -298,7 +339,7 @@ public class BuybackApprovalService(
             SourceType = StockReceiptSourceType.CUSTOMER_BUYBACK,
             SellerId = dto.CustomerId,
             Status = ApprovalStatus.PENDING_APPROVAL,
-            TotalAmount = dto.TotalAmount,
+            TotalAmount = computedTotalAmount,
             NeedsApproval = true,
             Note = dto.Reason,
             CreatedBy = actorId,
@@ -348,5 +389,18 @@ public class BuybackApprovalService(
         ), cancellationToken);
 
         return await GetByIdAsync(receipt.Id, cancellationToken);
+    }
+
+    private string? ResolveImageUrl(string? publicImageId, UploadOwnerType ownerType)
+    {
+        if (string.IsNullOrWhiteSpace(publicImageId)) return null;
+        if (publicImageId.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            publicImageId.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return publicImageId;
+        }
+        return cloudinaryService is null
+            ? publicImageId
+            : cloudinaryService.BuildImageUrlOrNull(publicImageId, ownerType);
     }
 }

@@ -67,7 +67,7 @@ public sealed class HrRequestService(AppDbContext dbContext, UploadIntentService
             throw new BadRequestException("Corrected check-in or check-out time is required.");
         var correctCheckInAt = NormalizeToUtc(request.CorrectCheckInAt);
         var correctCheckOutAt = NormalizeToUtc(request.CorrectCheckOutAt);
-        if (correctCheckInAt > correctCheckOutAt && correctCheckOutAt.HasValue)
+        if (correctCheckInAt.HasValue && correctCheckOutAt.HasValue && correctCheckInAt >= correctCheckOutAt)
             throw new BadRequestException("Check-out must be later than check-in.");
 
         string? proofPublicId = null;
@@ -142,13 +142,16 @@ public sealed class HrRequestService(AppDbContext dbContext, UploadIntentService
                 ?? throw new ConflictException("The work record for this attendance request no longer exists.");
             if (workRecord.PaymentStatus == WorkRecordPaymentStatus.PAID)
                 throw new ConflictException("Ca làm việc đã được thanh toán lương.");
-            if (NormalizeToUtc(request.CorrectCheckInAt) is { } correctCheckInAt) workRecord.CheckInAt = correctCheckInAt;
-            if (NormalizeToUtc(request.CorrectCheckOutAt) is { } correctCheckOutAt) workRecord.CheckOutAt = correctCheckOutAt;
-            if (workRecord.CheckInAt.HasValue && workRecord.CheckOutAt.HasValue)
+            var checkInAt = NormalizeToUtc(request.CorrectCheckInAt) ?? workRecord.CheckInAt;
+            var checkOutAt = NormalizeToUtc(request.CorrectCheckOutAt) ?? workRecord.CheckOutAt;
+            if (checkInAt.HasValue && checkOutAt.HasValue && checkOutAt <= checkInAt)
+                throw new BadRequestException("Giờ ra ca phải sau giờ vào ca.");
+
+            workRecord.CheckInAt = checkInAt;
+            workRecord.CheckOutAt = checkOutAt;
+            if (checkInAt.HasValue && checkOutAt.HasValue)
             {
-                if (workRecord.CheckOutAt.Value < workRecord.CheckInAt.Value)
-                    throw new BadRequestException("Giờ ra ca phải sau giờ vào ca.");
-                workRecord.WorkedMinutes = (int)(workRecord.CheckOutAt.Value - workRecord.CheckInAt.Value).TotalMinutes;
+                workRecord.WorkedMinutes = (int)(checkOutAt.Value - checkInAt.Value).TotalMinutes;
                 workRecord.OvertimeMinutes = PayrollHelper.GetOvertimeMinutes(workRecord.WorkedMinutes);
             }
             workRecord.AttendanceStatus = AttendanceStatus.PRESENT;

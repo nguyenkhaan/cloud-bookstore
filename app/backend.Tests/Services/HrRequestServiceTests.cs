@@ -338,6 +338,47 @@ public sealed class HrRequestServiceTests
             new AuditLogContext(admin.Id, null)));
     }
 
+    [Theory]
+    [InlineData(false, -1)]
+    [InlineData(false, 0)]
+    [InlineData(true, 120)]
+    [InlineData(false, 120)]
+    public async Task ReviewAsync_validates_merged_times_before_mutation_and_blocks_paid_shifts(bool paid, int minutes)
+    {
+        await using var db = CreateDbContext();
+        var roles = SeedRoles(db);
+        var requester = NewEmployee(roles[RoleName.CASHIER], "Requester", "requester@test.io", "NV-0001");
+        var admin = NewEmployee(roles[RoleName.ADMIN], "Admin", "admin@test.io", "NV-0002");
+        db.Employees.AddRange(requester, admin);
+        var checkIn = new DateTime(2026, 11, 20, 16, 0, 0, DateTimeKind.Utc);
+        var originalCheckOut = checkIn.AddHours(1);
+        var record = new EmployeeWorkRecordModel { EmployeeId = requester.Id, WorkDate = ApplyDate,
+            ShiftNo = 1, CheckInAt = checkIn, CheckOutAt = originalCheckOut, WorkedMinutes = 60,
+            PaymentStatus = paid ? WorkRecordPaymentStatus.PAID : WorkRecordPaymentStatus.UNPAID };
+        var request = NewRequest(requester.Id, HrRequestStatus.PENDING);
+        request.Type = HrRequestType.ATTENDANCE_EXPLANATION;
+        request.CorrectCheckOutAt = checkIn.AddMinutes(minutes);
+        db.EmployeeWorkRecords.Add(record);
+        db.HrRequests.Add(request);
+        await db.SaveChangesAsync();
+        var service = CreateService(db);
+        Task<HrRequestDto> Review() => service.ReviewAsync(admin.Id, request.Id,
+            new HrRequestReviewRequest(HrRequestStatus.APPROVED, "Đối chiếu camera"), new AuditLogContext(admin.Id, null));
+        if (paid) await Assert.ThrowsAsync<ConflictException>(Review);
+        else if (minutes <= 0) await Assert.ThrowsAsync<BadRequestException>(Review);
+        else
+        {
+            await Review();
+            Assert.Equal(120, record.WorkedMinutes);
+            Assert.Equal(checkIn.AddHours(2), record.CheckOutAt);
+            return;
+        }
+        Assert.Equal(originalCheckOut, record.CheckOutAt);
+        Assert.Equal(60, record.WorkedMinutes);
+        Assert.Equal(HrRequestStatus.PENDING, request.Status);
+        Assert.Empty(db.HrRequestHistories);
+    }
+
     private static AppDbContext CreateDbContext()
         => new(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))

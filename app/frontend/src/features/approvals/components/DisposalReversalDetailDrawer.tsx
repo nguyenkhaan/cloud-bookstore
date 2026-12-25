@@ -16,7 +16,12 @@ export interface DisposalReversalDetailDrawerProps {
   isAdmin: boolean
 }
 
-export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawerProps> = ({
+export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <DisposalReversalDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const DisposalReversalDetailDrawerContent: React.FC<DisposalReversalDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
@@ -27,8 +32,6 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
 
   const [adminReason, setAdminReason] = useState('')
   const [actionError, setActionError] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy

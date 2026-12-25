@@ -1,9 +1,7 @@
 import { useEffect, useId, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { Button } from '@/components/common/Button'
 import { formatVnd } from '../hr-payroll.utils'
-import { hrPaths } from '../hr.route'
 import type {
   PayrollBreakdownData,
   PayrollBreakdownLine,
@@ -16,7 +14,6 @@ export interface PayrollBreakdownDrawerProps {
   payrollCode: string
   breakdown?: PayrollBreakdownData
   isLoadingBreakdown?: boolean
-  canViewPayslip?: boolean
   onClose: () => void
   onOpenAdvanceVoucher?: (employeeId: string, line?: PayrollBreakdownLine) => void
 }
@@ -26,7 +23,6 @@ export function PayrollBreakdownDrawer({
   payrollCode,
   breakdown,
   isLoadingBreakdown = false,
-  canViewPayslip = false,
   onClose,
   onOpenAdvanceVoucher,
 }: PayrollBreakdownDrawerProps) {
@@ -34,7 +30,6 @@ export function PayrollBreakdownDrawer({
   return (
     <PayrollBreakdownDrawerBody
       breakdown={breakdown}
-      canViewPayslip={canViewPayslip}
       isLoadingBreakdown={isLoadingBreakdown}
       key={row.id}
       onClose={onClose}
@@ -50,7 +45,6 @@ function PayrollBreakdownDrawerBody({
   payrollCode,
   breakdown,
   isLoadingBreakdown,
-  canViewPayslip,
   onClose,
   onOpenAdvanceVoucher,
 }: {
@@ -58,7 +52,6 @@ function PayrollBreakdownDrawerBody({
   payrollCode: string
   breakdown?: PayrollBreakdownData
   isLoadingBreakdown: boolean
-  canViewPayslip: boolean
   onClose: () => void
   onOpenAdvanceVoucher?: (employeeId: string, line?: PayrollBreakdownLine) => void
 }) {
@@ -365,15 +358,7 @@ function PayrollBreakdownDrawerBody({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4">
-          {canViewPayslip && (
-            <Link
-              className="mr-auto inline-flex min-h-[44px] items-center rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-              to={hrPaths.payslipDetail(row.id)}
-            >
-              Xem phiếu lương &amp; đối chiếu
-            </Link>
-          )}
+        <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4">
           <Button
             className="min-h-[44px]"
             onClick={() => {

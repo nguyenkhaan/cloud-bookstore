@@ -4,6 +4,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { notify } from '@/components/common/Toast'
 import { MainLayout } from '@/components/layout'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { EditEmployeeModal } from '../components/EditEmployeeModal'
@@ -38,6 +39,7 @@ export default function EmployeeDetailPage() {
   const currentUser = session?.user
   const effectiveRoleCode = resolveHrRoleCode(currentUser)
   const isAdmin = isHrAdmin(effectiveRoleCode)
+  const { can } = usePermissions()
 
   const {
     data: employee,
@@ -109,7 +111,7 @@ export default function EmployeeDetailPage() {
     (employee?.status === 'locked' || isLoginLockedOut || (employee?.failedLoginAttempts ?? 0) > 0)
 
   const canResendSetupEmail =
-    isAdmin && Boolean(employee) && employee?.status === 'pending_activation'
+    isAdmin && can('Employees.ResendSetupEmail') && Boolean(employee) && employee?.status === 'pending_activation'
 
   return (
     <MainLayout

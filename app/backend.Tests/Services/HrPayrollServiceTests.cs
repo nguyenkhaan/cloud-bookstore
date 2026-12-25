@@ -362,6 +362,10 @@ public sealed class HrPayrollServiceTests
             admin.Id, "10/2026",
             new BatchPayoutRequest([cashier.Id], PaymentMethod.CASH, null, new DateOnly(2026, 11, 3), "Chi tiền mặt"), ctx));
         Assert.Equal("Không có ca két đang mở để chi lương tiền mặt.", ex.Message);
+        Assert.Empty(db.PayrollPayoutBatches);
+        Assert.Empty(db.Payments);
+        Assert.All(db.PayrollEntries, entry => Assert.Equal(WorkRecordPaymentStatus.UNPAID, entry.PayoutStatus));
+        Assert.All(db.EmployeeWorkRecords, record => Assert.Equal(WorkRecordPaymentStatus.UNPAID, record.PaymentStatus));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
 using backend.src.Exceptions;
+using backend.src.Infrastructure;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,8 @@ namespace backend.src.Services.ApprovalServices;
 public class DamagePenaltyApprovalService(
     AppDbContext dbContext,
     AuditLogService auditLogService,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ICloudinaryService? cloudinaryService = null)
 {
     public const string AuditEntityType = "DAMAGE_PENALTY_APPROVAL";
 
@@ -43,6 +45,35 @@ public class DamagePenaltyApprovalService(
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLower();
+            var matchingCustomerIds = await dbContext.Customers
+                .AsNoTracking()
+                .Where(c => c.FullName.ToLower().Contains(term) || c.Phone.ToLower().Contains(term))
+                .Select(c => c.Id)
+                .ToListAsync(cancellationToken);
+
+            var matchingSlipIds = await dbContext.RentalSlips
+                .AsNoTracking()
+                .Where(s => s.SlipNo.ToLower().Contains(term) || matchingCustomerIds.Contains(s.CustomerId))
+                .Select(s => s.Id)
+                .ToListAsync(cancellationToken);
+
+            var matchingCopyIds = await dbContext.BookCopies
+                .AsNoTracking()
+                .Join(dbContext.Editions.AsNoTracking(), c => c.EditionId, e => e.Id, (c, e) => new { c.Id, c.CopyBarcode, e.TitleId })
+                .Join(dbContext.Titles.AsNoTracking(), x => x.TitleId, t => t.Id, (x, t) => new { x.Id, x.CopyBarcode, TitleName = t.Name })
+                .Where(x => x.CopyBarcode.ToLower().Contains(term) || x.TitleName.ToLower().Contains(term))
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+            baseQuery = baseQuery.Where(r =>
+                matchingSlipIds.Contains(r.SlipId) ||
+                matchingCopyIds.Contains(r.CopyId) ||
+                (r.DamageNote != null && r.DamageNote.ToLower().Contains(term)));
+        }
+
         var totalCount = await baseQuery.CountAsync(cancellationToken);
 
         var lines = await baseQuery
@@ -51,6 +82,7 @@ public class DamagePenaltyApprovalService(
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
+        var lineIds = lines.Select(l => l.Id).ToList();
         var slipIds = lines.Select(l => l.SlipId).Distinct().ToList();
         var copyIds = lines.Select(l => l.CopyId).Distinct().ToList();
         var approverIds = lines.Where(l => l.DamageApprovedBy.HasValue).Select(l => l.DamageApprovedBy!.Value).Distinct().ToList();
@@ -59,6 +91,10 @@ public class DamagePenaltyApprovalService(
             .AsNoTracking()
             .Where(s => slipIds.Contains(s.Id))
             .ToDictionaryAsync(s => s.Id, cancellationToken);
+
+        var requests = await GetLatestRequestsAsync(lineIds, cancellationToken);
+        var creatorIds = requests.Values.Where(a => a.ActorId.HasValue).Select(a => a.ActorId!.Value).Distinct().ToList();
+        var allEmployeeIds = approverIds.Concat(creatorIds).Distinct().ToList();
 
         var customerIds = slips.Values.Select(s => s.CustomerId).Distinct().ToList();
         var customers = await dbContext.Customers
@@ -74,10 +110,23 @@ public class DamagePenaltyApprovalService(
             .Join(dbContext.Titles, x => x.TitleId, t => t.Id, (x, t) => new { x.Copy.Id, x.Copy.CopyBarcode, TitleName = t.Name })
             .ToDictionaryAsync(x => x.Id, cancellationToken);
 
-        var approvers = await dbContext.Employees
-            .AsNoTracking()
-            .Where(e => approverIds.Contains(e.Id))
-            .ToDictionaryAsync(e => e.Id, cancellationToken);
+        var employees = allEmployeeIds.Count == 0
+            ? new Dictionary<Guid, EmployeeModel>()
+            : await dbContext.Employees
+                .AsNoTracking()
+                .Where(e => allEmployeeIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, cancellationToken);
+
+        var approvedAtByLineId = lineIds.Count == 0
+            ? new Dictionary<Guid, DateTime>()
+            : await dbContext.AuditLogs
+                .AsNoTracking()
+                .Where(a => a.EntityType == AuditEntityType &&
+                            a.Action == "DAMAGE_PENALTY_APPROVED" &&
+                            lineIds.Contains(a.EntityId))
+                .GroupBy(a => a.EntityId)
+                .Select(g => new { EntityId = g.Key, ApprovedAt = g.Max(x => x.OccurredAt) })
+                .ToDictionaryAsync(x => x.EntityId, x => x.ApprovedAt, cancellationToken);
 
         var items = lines.Select(l =>
         {
@@ -85,7 +134,10 @@ public class DamagePenaltyApprovalService(
             CustomerModel? customer = null;
             if (slip != null) customers.TryGetValue(slip.CustomerId, out customer);
             copies.TryGetValue(l.CopyId, out var copy);
-            approvers.TryGetValue(l.DamageApprovedBy ?? Guid.Empty, out var approver);
+            requests.TryGetValue(l.Id, out var request);
+            employees.TryGetValue(request?.ActorId ?? Guid.Empty, out var creator);
+            employees.TryGetValue(l.DamageApprovedBy ?? Guid.Empty, out var approver);
+            DateTime? approvedAt = l.DamageApprovedBy != null && approvedAtByLineId.TryGetValue(l.Id, out var dt) ? dt : null;
 
             var approvalStatus = l.DamageApprovedBy != null ? ApprovalStatus.APPROVED
                 : (l.DamageApprovalReason != null ? ApprovalStatus.REJECTED : ApprovalStatus.PENDING_APPROVAL);
@@ -110,12 +162,12 @@ public class DamagePenaltyApprovalService(
                 l.ChargedDamagePenalty,
                 Math.Max(0, l.BookPriceSnapshot - l.ChargedDamagePenalty),
                 approvalStatus,
-                slip?.CreatedBy ?? Guid.Empty,
-                "Thu ngân",
-                l.DueAt,
+                request?.ActorId ?? Guid.Empty,
+                creator?.FullName ?? "Không xác định",
+                request?.OccurredAt ?? slip?.CreatedAt ?? l.DueAt,
                 l.DamageApprovedBy,
                 approver?.FullName,
-                l.DamageApprovedBy != null ? l.DueAt : null,
+                approvedAt,
                 l.DamageApprovalReason
             );
         }).ToList();
@@ -152,17 +204,30 @@ public class DamagePenaltyApprovalService(
             .Join(dbContext.Titles, x => x.TitleId, t => t.Id, (x, t) => new { x.Copy.CopyBarcode, TitleName = t.Name })
             .FirstOrDefaultAsync(cancellationToken);
 
+        var request = (await GetLatestRequestsAsync([id], cancellationToken)).GetValueOrDefault(id);
+        EmployeeModel? creator = null;
+        if (request?.ActorId is Guid requestedBy)
+        {
+            creator = await dbContext.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == requestedBy, cancellationToken);
+        }
+
         EmployeeModel? approver = null;
         if (line.DamageApprovedBy.HasValue)
         {
             approver = await dbContext.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == line.DamageApprovedBy.Value, cancellationToken);
         }
 
-        var images = await dbContext.RentalLineImages
+        var rawImages = await dbContext.RentalLineImages
             .AsNoTracking()
             .Where(img => img.RentalLineId == id)
             .Select(img => img.PublicImageId)
             .ToListAsync(cancellationToken);
+
+        var images = rawImages
+            .Select(img => ResolveImageUrl(img, UploadOwnerType.RENTAL_LINE_IMAGE))
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url!)
+            .ToList();
 
         var rawAudits = await auditLogService.SearchAsync(
             new AuditLogQuery(null, null, AuditEntityType, id, null, null, Limit: 20),
@@ -192,6 +257,10 @@ public class DamagePenaltyApprovalService(
             ? Math.Round((decimal)line.ChargedDamagePenalty / line.BookPriceSnapshot * 100, 1)
             : 0m;
 
+        var approvedAt = line.DamageApprovedBy != null
+            ? audits.FirstOrDefault(a => a.Action == "DAMAGE_PENALTY_APPROVED")?.OccurredAt
+            : null;
+
         return new DamagePenaltyApprovalDetailResponse(
             line.Id,
             line.SlipId,
@@ -208,12 +277,12 @@ public class DamagePenaltyApprovalService(
             line.ChargedDamagePenalty,
             Math.Max(0, line.BookPriceSnapshot - line.ChargedDamagePenalty),
             approvalStatus,
-            slip?.CreatedBy ?? Guid.Empty,
-            "Thu ngân",
-            line.DueAt,
+            request?.ActorId ?? Guid.Empty,
+            creator?.FullName ?? "Không xác định",
+            request?.OccurredAt ?? slip?.CreatedAt ?? line.DueAt,
             line.DamageApprovedBy,
             approver?.FullName,
-            line.DamageApprovedBy != null ? line.DueAt : null,
+            approvedAt,
             line.DamageApprovalReason,
             images,
             audits
@@ -238,6 +307,26 @@ public class DamagePenaltyApprovalService(
         var line = await dbContext.RentalLines
             .FirstOrDefaultAsync(l => l.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy bản ghi thuê sách: {id}");
+
+        if (!line.DamageNeedsApproval)
+        {
+            throw new ConflictException("Dòng thuê sách này không có yêu cầu phê duyệt phạt hư hỏng.");
+        }
+
+        if (line.DamageApprovedBy != null || line.DamageApprovalReason != null)
+        {
+            throw new ConflictException("Yêu cầu phê duyệt mức phạt hư hỏng này đã được xử lý trước đó.");
+        }
+
+        var request = (await GetLatestRequestsAsync([id], cancellationToken)).GetValueOrDefault(id);
+        if (request?.ActorId is not Guid requestedBy)
+        {
+            throw new ConflictException("Không xác định được người gửi yêu cầu phạt. Vui lòng gửi lại yêu cầu trước khi phê duyệt.");
+        }
+        if (requestedBy == actorId)
+        {
+            throw new ForbiddenException("Người tạo yêu cầu không được tự phê duyệt mức phạt hư hỏng của chính mình.");
+        }
 
         if (dto.Status != ApprovalStatus.APPROVED && dto.Status != ApprovalStatus.REJECTED)
         {
@@ -289,6 +378,21 @@ public class DamagePenaltyApprovalService(
             .FirstOrDefaultAsync(l => l.Id == dto.RentalLineId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy dòng thuê sách: {dto.RentalLineId}");
 
+        if (dto.PenaltyAmount < 0)
+        {
+            throw new BadRequestException("Mức phạt hư hỏng không được âm.");
+        }
+
+        if (line.BookPriceSnapshot > 0 && dto.PenaltyAmount > line.BookPriceSnapshot)
+        {
+            throw new BadRequestException("Mức phạt hư hỏng không được vượt quá giá trị bản sách.");
+        }
+
+        if (line.DamageNeedsApproval && line.DamageApprovedBy != null)
+        {
+            throw new ConflictException("Mức phạt hư hỏng của dòng thuê này đã được phê duyệt, không thể ghi đè.");
+        }
+
         line.DamageNeedsApproval = true;
         line.DamageNote = dto.DamageDescription;
         line.ChargedDamagePenalty = dto.PenaltyAmount;
@@ -324,5 +428,31 @@ public class DamagePenaltyApprovalService(
         ), cancellationToken);
 
         return await GetByIdAsync(line.Id, cancellationToken);
+    }
+
+    // shortcut: legacy rows without creation audits show rental time; resubmit before approval.
+    private async Task<Dictionary<Guid, AuditLogModel>> GetLatestRequestsAsync(
+        List<Guid> lineIds, CancellationToken cancellationToken)
+    {
+        var requests = await dbContext.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == AuditEntityType &&
+                        a.Action == "DAMAGE_PENALTY_APPROVAL_CREATE" && lineIds.Contains(a.EntityId))
+            .OrderByDescending(a => a.OccurredAt)
+            .ToListAsync(cancellationToken);
+
+        return requests.GroupBy(a => a.EntityId).ToDictionary(g => g.Key, g => g.First());
+    }
+
+    private string? ResolveImageUrl(string? publicImageId, UploadOwnerType ownerType)
+    {
+        if (string.IsNullOrWhiteSpace(publicImageId)) return null;
+        if (publicImageId.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            publicImageId.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return publicImageId;
+        }
+        return cloudinaryService is null
+            ? publicImageId
+            : cloudinaryService.BuildImageUrlOrNull(publicImageId, ownerType);
     }
 }
