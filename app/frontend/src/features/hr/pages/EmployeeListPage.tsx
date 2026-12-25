@@ -10,6 +10,7 @@ import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { AddEmployeeModal } from '../components/AddEmployeeModal'
+import { extractHrApiErrorMessage } from '../hr-employees.service'
 import { HR_EMPLOYEE_STATUS_LABELS } from '../hr-employees.constants'
 import { useHrEmployeesQuery } from '../hr-employees.hook'
 import type { BackendRoleName, HrEmployeeStatus } from '../hr-employees.type'
@@ -42,7 +43,7 @@ export default function EmployeeListPage() {
   const effectiveRoleCode = resolveHrRoleCode(currentUser)
   const isAdmin = isHrAdmin(effectiveRoleCode)
 
-  const { data, isLoading } = useHrEmployeesQuery({
+  const { data, isLoading, isError, error, refetch } = useHrEmployeesQuery({
     search,
     roleCode: roleFilter,
     status: statusFilter,
@@ -180,6 +181,30 @@ export default function EmployeeListPage() {
                   <tr>
                     <td className="py-12 text-center text-slate-500" colSpan={5}>
                       Đang tải danh sách nhân viên...
+                    </td>
+                  </tr>
+                ) : isError ? (
+                  <tr>
+                    <td className="py-10" colSpan={5}>
+                      <div className="mx-auto max-w-md rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center" role="alert">
+                        <p className="text-sm font-semibold text-rose-800">
+                          Không thể tải danh sách nhân viên
+                        </p>
+                        <p className="mt-1 text-xs text-rose-700">
+                          {extractHrApiErrorMessage(error, 'Đã xảy ra lỗi khi tải dữ liệu từ máy chủ.')}
+                        </p>
+                        <div className="mt-4">
+                          <Button
+                            className="min-h-[44px]"
+                            onClick={() => void refetch()}
+                            size="sm"
+                            type="button"
+                            variant="primary"
+                          >
+                            Thử lại
+                          </Button>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ) : employees.length === 0 ? (

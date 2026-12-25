@@ -152,9 +152,10 @@ export default function PayslipPage() {
                 </Card>
 
                 {isAdmin && routeEmployeeId ? (
-                  <PayslipAdminReconcilePanel payslip={payslip} />
+                  <PayslipAdminReconcilePanel key={payslip.entryId ?? payslip.periodKey} payslip={payslip} />
                 ) : (
                   <PayslipDisputePanel
+                    key={payslip.entryId ?? payslip.periodKey}
                     disputes={payslip.disputes}
                     employeeId={payslip.employeeId}
                     entryId={payslip.entryId ?? ''}

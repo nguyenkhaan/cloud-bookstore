@@ -198,3 +198,9 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | ID | Việc | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
 | `SHIFT-001-PAYROLL-003-HR-CHECKS` | [Dọn subtitle phiếu lương và sửa test lịch ca lỗi thời](./HR-existing-frontend-checks.md) | Codex | DONE | Xóa subtitle/role label/import chết; thay test câu mô tả bằng render với provider/hook thật, kiểm tra quyền/nút và employeeId của 3 role. Workspace: 438/438; cây dev sau PR #61: 441/441. Lint 0 lỗi/0 warning; build đạt, còn cảnh báo bundle >500 kB; `git diff --check` sạch. Không đổi UI/backend/contract. |
+
+## PR #60 — review và chọn phần sửa HR cần thiết
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `EMP-001-ATT-002-PAYROLL-001-PR60` | [Review, sửa và merge luồng HR/payroll](./PR60-hr-payroll-review.md) | Codex | DONE | Ghép PR `41c5d7d` với dev `7657391`; giữ test HR đã có, bỏ lối tắt phiếu lương mất kỳ. Sửa ca qua đêm, giữ Axios status, kiểm tra thời gian trước mutation và quyền resend email. Backend 736 pass/16 integration skip; build 0 warning/error. Frontend 443/443, lint sạch, build đạt (warning chunk >500 kB). Chromium API mô phỏng kiểm tra payload UTC+7, initialize trước approve, keyboard/390–768–1440px; chưa UAT dữ liệu thật/concurrency. `git diff --check` sạch. |

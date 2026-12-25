@@ -216,7 +216,6 @@ export function WeeklyRoster({ isAdminView }: WeeklyRosterProps) {
             ))}
           </div>
 
-          {canAssign}
           <Card className="overflow-hidden" padding="none">
             <div aria-label="Lịch phân ca tuần" className="overflow-x-auto">
               <div className="min-w-[960px]">

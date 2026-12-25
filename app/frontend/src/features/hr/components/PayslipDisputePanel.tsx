@@ -170,13 +170,15 @@ export function PayslipDisputePanel({
           <Button
             className="min-h-[44px] w-full"
             data-testid="hrm06-dispute-submit-btn"
-            disabled={createDisputeMutation.isPending}
+            disabled={createDisputeMutation.isPending || isUploading}
             type="submit"
             variant="primary"
           >
-            {createDisputeMutation.isPending
-              ? 'Đang gửi…'
-              : 'Gửi yêu cầu đối chiếu'}
+            {isUploading
+              ? 'Đang tải minh chứng…'
+              : createDisputeMutation.isPending
+                ? 'Đang gửi…'
+                : 'Gửi yêu cầu đối chiếu'}
           </Button>
         </form>
 

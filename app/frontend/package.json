@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "node --test --test-concurrency=1",
+    "test:hr-browser": "node tests/hr-pr60.browser.mjs",
     "test:renewal-browser": "node --test tests/pos-renewal-reset.browser.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
