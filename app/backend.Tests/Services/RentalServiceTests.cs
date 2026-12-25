@@ -678,12 +678,15 @@ public sealed class RentalServiceTests
                 SettlementMethod: PaymentMethod.BANK_TRANSFER),
                 ActorContext(actorId)));
 
-        // Admin approves
-        await approvalService.UpdateStatusAsync(
-            rentalLineId,
-            new backend.src.Dto.ApprovalDto.UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Duyệt mức 35k"),
-            isAdmin: true,
-            ActorContext(actorId));
+        // The requester cannot approve; a separate Admin must decide.
+        var decision = new backend.src.Dto.ApprovalDto.UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Duyệt mức 35k");
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            approvalService.UpdateStatusAsync(rentalLineId, decision, isAdmin: true, ActorContext(actorId)));
+        var adminRole = new RoleModel { RoleName = RoleName.ADMIN, IsActive = true };
+        var admin = new EmployeeModel { FullName = "Admin duyệt", Email = "admin@cloud.io", RoleId = adminRole.Id, Status = EmployeeStatus.ACTIVE };
+        db.AddRange(adminRole, admin);
+        await db.SaveChangesAsync();
+        await approvalService.UpdateStatusAsync(rentalLineId, decision, isAdmin: true, ActorContext(admin.Id));
 
         var quoteApproved = await service.QuoteReturnAsync(draft.Id, new ReturnQuoteRequest([
             new ReturnLineEvaluationRequest(copy.CopyBarcode, CopyCondition.DAMAGED, IsCustomDamage: true)

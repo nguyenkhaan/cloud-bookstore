@@ -15,7 +15,12 @@ export interface DamagePenaltyDetailDrawerProps {
   isAdmin: boolean
 }
 
-export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps> = ({
+export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <DamagePenaltyDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const DamagePenaltyDetailDrawerContent: React.FC<DamagePenaltyDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
@@ -26,8 +31,6 @@ export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps>
 
   const [adminReason, setAdminReason] = useState('')
   const [actionError, setActionError] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy

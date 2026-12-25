@@ -44,6 +44,9 @@ public class BookSeriesService(
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
 
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var rows = await (from s in baseQuery
                           orderby s.Name
                           select new
@@ -59,8 +62,8 @@ public class BookSeriesService(
                               ),
                               s.PublicImageId
                           })
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
         // Image URLs are resolved in memory, never inside the EF projection.
@@ -71,7 +74,7 @@ public class BookSeriesService(
             })
             .ToList();
 
-        return new PagedResult<BookSeriesResponse>(items, totalCount, query.Page, query.PageSize);
+        return new PagedResult<BookSeriesResponse>(items, totalCount, page, pageSize);
     }
 
     public async Task<BookSeriesDetailResponse> GetBookSeriesByIdAsync(
@@ -217,9 +220,15 @@ public class BookSeriesService(
 
         series.Name = trimmedName;
         series.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        var deactivating = series.IsActive && request.IsActive == false;
         if (request.IsActive.HasValue)
         {
             series.IsActive = request.IsActive.Value;
+        }
+
+        if (deactivating)
+        {
+            await DeactivateTitlesAndEditionsAsync(id, cancellationToken);
         }
 
         string? replacedImageId = null;
@@ -301,20 +310,40 @@ public class BookSeriesService(
 
         if (!request.IsActive)
         {
-            var activeTitles = await dbContext.Titles
-                .Where(t => t.SeriesId == id && t.IsActive)
-                .ToListAsync(cancellationToken);
-
-            foreach (var title in activeTitles)
-            {
-                title.IsActive = false;
-            }
+            await DeactivateTitlesAndEditionsAsync(id, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var titlesCount = await dbContext.Titles.CountAsync(t => t.SeriesId == id, cancellationToken);
         return ToResponse(series, titlesCount);
+    }
+
+    private async Task DeactivateTitlesAndEditionsAsync(Guid seriesId, CancellationToken cancellationToken)
+    {
+        var titles = await dbContext.Titles
+            .Where(t => t.SeriesId == seriesId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var title in titles)
+        {
+            if (title.IsActive)
+            {
+                title.IsActive = false;
+            }
+        }
+
+        var titleIds = titles.Select(t => t.Id).ToList();
+        if (titleIds.Count == 0) return;
+
+        var activeEditions = await dbContext.Editions
+            .Where(e => titleIds.Contains(e.TitleId) && e.IsActive)
+            .ToListAsync(cancellationToken);
+
+        foreach (var edition in activeEditions)
+        {
+            edition.IsActive = false;
+        }
     }
 
     public async Task DeleteBookSeriesAsync(

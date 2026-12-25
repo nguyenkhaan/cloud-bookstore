@@ -80,9 +80,11 @@ export function TitleEditorDialog({ onClose, onSave, series, title }: TitleEdito
     try {
       await onSave({
         author: author.trim() || null,
+        categoryId: title?.categoryId ?? null,
         imageUpload: imageUpload ?? null,
         description: description.trim() || null,
         name: name.trim(),
+        originalPublishYear: title?.originalPublishYear ?? null,
         seriesId: seriesId || null,
         volumeLabel: volumeLabel.trim() || null,
       })

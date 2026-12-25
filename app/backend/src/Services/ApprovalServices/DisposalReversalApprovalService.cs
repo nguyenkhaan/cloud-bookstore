@@ -2,6 +2,7 @@ using backend.src.Data;
 using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
+using backend.src.Dto.SaleDto;
 using backend.src.Exceptions;
 using backend.src.Helpers;
 using backend.src.Models;
@@ -37,10 +38,17 @@ public class DisposalReversalApprovalService(
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim().ToLower();
+            var matchingEmployeeIds = await dbContext.Employees
+                .AsNoTracking()
+                .Where(e => e.FullName.ToLower().Contains(term))
+                .Select(e => e.Id)
+                .ToListAsync(cancellationToken);
+
             baseQuery = baseQuery.Where(r =>
                 r.ReferenceCode.ToLower().Contains(term) ||
                 r.TitleName.ToLower().Contains(term) ||
-                r.Reason.ToLower().Contains(term));
+                r.Reason.ToLower().Contains(term) ||
+                matchingEmployeeIds.Contains(r.RequestedBy));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
@@ -132,7 +140,7 @@ public class DisposalReversalApprovalService(
             req.DecidedBy,
             req.DecidedBy.HasValue ? actors.GetValueOrDefault(req.DecidedBy.Value) : null,
             req.DecidedAt,
-            req.Status == ApprovalStatus.REJECTED ? req.DecisionReason : null,
+            req.DecisionReason,
             req.Details,
             auditItems
         );
@@ -156,6 +164,11 @@ public class DisposalReversalApprovalService(
         var req = await dbContext.ApprovalRequests
             .FirstOrDefaultAsync(r => r.Id == id || r.SourceEntityId == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy yêu cầu: {id}");
+
+        if (req.RequestedBy == actorId)
+        {
+            throw new ForbiddenException("Người lập yêu cầu không được tự phê duyệt yêu cầu của chính mình.");
+        }
 
         if (dto.Status != ApprovalStatus.APPROVED && dto.Status != ApprovalStatus.REJECTED)
         {
@@ -189,8 +202,12 @@ public class DisposalReversalApprovalService(
 
         if (dto.Status == ApprovalStatus.APPROVED)
         {
-            if (req.SourceEntityType == SaleService.SaleReversalSourceEntityType && saleService is not null)
+            if (req.SourceEntityType == SaleService.SaleReversalSourceEntityType)
             {
+                if (saleService is null)
+                {
+                    throw new InvalidOperationException("Không thể thực thi hủy hóa đơn bán vì dịch vụ SaleService chưa được cấu hình.");
+                }
                 var refundMethod = ParseRefundMethod(req.Details);
                 await saleService.ExecuteReversalAsync(
                     req.SourceEntityId,
@@ -200,8 +217,12 @@ public class DisposalReversalApprovalService(
                     auditContext,
                     cancellationToken);
             }
-            else if (req.SourceEntityType == CustomerBuybackService.BuybackReversalSourceEntityType && customerBuybackService is not null)
+            else if (req.SourceEntityType == CustomerBuybackService.BuybackReversalSourceEntityType)
             {
+                if (customerBuybackService is null)
+                {
+                    throw new InvalidOperationException("Không thể thực thi đảo phiếu thu mua vì dịch vụ CustomerBuybackService chưa được cấu hình.");
+                }
                 await customerBuybackService.ExecuteReversalAsync(
                     req.SourceEntityId,
                     actorId,
@@ -209,8 +230,12 @@ public class DisposalReversalApprovalService(
                     auditContext,
                     cancellationToken);
             }
-            else if (req.SourceEntityType == PaymentService.PaymentReversalSourceEntityType && paymentService is not null)
+            else if (req.SourceEntityType == PaymentService.PaymentReversalSourceEntityType)
             {
+                if (paymentService is null)
+                {
+                    throw new InvalidOperationException("Không thể thực thi đảo thanh toán vì dịch vụ PaymentService chưa được cấu hình.");
+                }
                 await paymentService.ExecuteReversalAsync(
                     req.SourceEntityId,
                     actorId,
@@ -250,16 +275,34 @@ public class DisposalReversalApprovalService(
         var actorId = auditContext.ActorId
             ?? throw new ForbiddenException("Không xác định được danh tính người lập yêu cầu.");
 
+        if (dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN")
+        {
+            if (dto.ReferenceId is not Guid invoiceId || invoiceId == Guid.Empty)
+            {
+                throw new BadRequestException("Cần chọn hóa đơn bán gốc để yêu cầu đảo hóa đơn.");
+            }
+
+            var svc = saleService ?? throw new InvalidOperationException("Dịch vụ SaleService chưa được cấu hình.");
+            var approval = await svc.RequestReversalAsync(
+                invoiceId,
+                new RequestSaleReversalRequest(dto.Reason, ParseRefundMethod(dto.Details)),
+                auditContext,
+                cancellationToken);
+            return await GetByIdAsync(approval.Id, cancellationToken);
+        }
+
         var entryId = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        var titleName = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN" ? "Hóa đơn bán lẻ" : "Xuất hủy sách tổn thất";
+        var titleName = "Xuất hủy sách tổn thất";
+
+        var sourceEntityId = dto.ReferenceId ?? entryId;
 
         var req = new ApprovalRequestModel
         {
             Id = entryId,
             RequestType = dto.RequestType,
-            SourceEntityType = dto.RequestType == "HỦY_HÓA_ĐƠN_BÁN" ? "SaleInvoice" : "DisposalReversal",
-            SourceEntityId = entryId,
+            SourceEntityType = "DisposalReversal",
+            SourceEntityId = sourceEntityId,
             ReferenceCode = dto.ReferenceCode,
             TitleName = titleName,
             Amount = dto.Amount,

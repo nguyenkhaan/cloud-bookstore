@@ -150,11 +150,14 @@ public class BookCopyService(
 
         var totalCount = await rows.CountAsync(cancellationToken);
 
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var pageRows = await rows
             .OrderBy(x => x.t.Name)
             .ThenBy(x => x.c.CopyBarcode)
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(x => new
             {
                 Response = new BookCopyResponse(
@@ -194,7 +197,7 @@ public class BookCopyService(
             })
             .ToList();
 
-        return new PagedResult<BookCopyResponse>(items, totalCount, query.Page, query.PageSize);
+        return new PagedResult<BookCopyResponse>(items, totalCount, page, pageSize);
     }
 
     public Task<BookCopyDetailResponse> GetBookCopyByIdAsync(
@@ -587,8 +590,13 @@ public class BookCopyService(
 
         if (target == BookCopyStatus.AVAILABLE)
         {
-            var editionExists = await dbContext.Editions.AnyAsync(e => e.Id == copy.EditionId, cancellationToken);
-            BookCopyValidator.EnsureAvailableRequirements(copy, editionExists);
+            var edition = await dbContext.Editions.AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == copy.EditionId, cancellationToken);
+            if (edition != null && !edition.IsActive)
+            {
+                throw new BadRequestException("Không thể kích hoạt bản sách khi ấn bản đang ngừng sử dụng.");
+            }
+            BookCopyValidator.EnsureAvailableRequirements(copy, edition != null);
         }
 
         var before = copy.ToAuditSnapshot();
