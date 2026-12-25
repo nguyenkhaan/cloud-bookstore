@@ -165,6 +165,11 @@ public class StockOutService(
             throw new ConflictException($"Phiếu xuất kho '{slip.Code}' đang ở trạng thái {slip.Status}, không thể phê duyệt.");
         }
 
+        if (slip.CreatedBy == actorId)
+        {
+            throw new ForbiddenException("Người lập phiếu xuất kho không được tự phê duyệt phiếu của chính mình.");
+        }
+
         var now = DateTime.UtcNow;
         slip.Status = ApprovalStatus.APPROVED;
         slip.ApprovedBy = actorId;

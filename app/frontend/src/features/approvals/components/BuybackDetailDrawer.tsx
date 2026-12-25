@@ -18,7 +18,12 @@ export interface BuybackDetailDrawerProps {
   isAdmin: boolean
 }
 
-export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
+export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <BuybackDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
@@ -32,8 +37,6 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
 
   const [adminReason, setAdminReason] = useState('')
   const [actionError, setActionError] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy

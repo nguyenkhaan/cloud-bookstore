@@ -2,6 +2,7 @@ using backend.src.Data;
 using backend.src.Dto.ApprovalDto;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Exceptions;
+using backend.src.Infrastructure;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using backend.src.Services;
@@ -30,6 +31,24 @@ public sealed class ApprovalServiceTests
     private sealed class TestTimeProvider(DateTime utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(utcNow);
+    }
+
+    private sealed class FakeCloudinaryService : ICloudinaryService
+    {
+        public CloudinaryUploadPolicy GetPolicy(UploadOwnerType ownerType)
+            => throw new NotSupportedException();
+
+        public backend.src.Dto.UploadDto.CloudinaryUploadSignature CreateUploadSignature(UploadOwnerType ownerType, Guid intentId)
+            => throw new NotSupportedException();
+
+        public bool VerifyUploadResponse(string publicImageId, long version, string responseSignature)
+            => throw new NotSupportedException();
+
+        public string BuildImageUrl(string publicImageId, UploadOwnerType ownerType)
+            => $"https://res.cloudinary.com/demo/image/upload/{ownerType}/{publicImageId}";
+
+        public Task DestroyAsync(string publicImageId, UploadOwnerType ownerType, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     [Fact]
@@ -120,12 +139,41 @@ public sealed class ApprovalServiceTests
         await using var context = CreateDbContext(dbName);
 
         var adminId = Guid.NewGuid();
+        var cashierId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var tierId = Guid.NewGuid();
         var slipId = Guid.NewGuid();
         var copyId = Guid.NewGuid();
         var lineId = Guid.NewGuid();
+        var titleId = Guid.NewGuid();
+        var editionId = Guid.NewGuid();
 
+        context.Employees.AddRange(
+            new EmployeeModel
+            {
+                Id = adminId,
+                FullName = "Admin Quản Lý",
+                Email = "admin@bookstore.io",
+                Status = EmployeeStatus.ACTIVE,
+                RoleId = Guid.NewGuid()
+            },
+            new EmployeeModel
+            {
+                Id = cashierId,
+                FullName = "Thu Ngân Minh",
+                Email = "cashier@bookstore.io",
+                Status = EmployeeStatus.ACTIVE,
+                RoleId = Guid.NewGuid()
+            });
+        context.Titles.Add(new TitleModel { Id = titleId, Name = "Doraemon Tập 1", IsActive = true });
+        context.Editions.Add(new EditionModel { Id = editionId, TitleId = titleId, CoverPrice = 100000, IsActive = true });
+        context.BookCopies.Add(new BookCopyModel
+        {
+            Id = copyId,
+            EditionId = editionId,
+            CopyBarcode = "BC-DMG-001",
+            Status = BookCopyStatus.AVAILABLE
+        });
         context.MembershipTiers.Add(new MembershipTierModel
         {
             Id = tierId,
@@ -146,7 +194,8 @@ public sealed class ApprovalServiceTests
             CustomerId = customerId,
             TierId = tierId,
             RentDate = DateOnly.FromDateTime(BaseTime),
-            CreatedBy = adminId
+            CreatedBy = cashierId,
+            CreatedAt = BaseTime
         });
         context.RentalLines.Add(new RentalLineModel
         {
@@ -164,15 +213,28 @@ public sealed class ApprovalServiceTests
         var timeProvider = new TestTimeProvider(BaseTime);
         var damageService = new DamagePenaltyApprovalService(context, auditLogService, timeProvider);
 
-        var list = await damageService.GetPagedAsync(new ApprovalQuery());
+        var list = await damageService.GetPagedAsync(new ApprovalQuery { Search = "Nguyễn Văn A" });
         Assert.Equal(1, list.TotalCount);
         Assert.Equal(ApprovalStatus.PENDING_APPROVAL, list.Items[0].Status);
+        Assert.Equal("Thu Ngân Minh", list.Items[0].RequestedByName);
+
+        var miss = await damageService.GetPagedAsync(new ApprovalQuery { Search = "KHONG-TON-TAI" });
+        Assert.Equal(0, miss.TotalCount);
 
         var approveDto = new UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Chấp thuận phạt 50%");
+
+        // Self-approval blocked
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            damageService.UpdateStatusAsync(lineId, approveDto, isAdmin: true, new AuditLogContext(cashierId, null)));
+
         var approved = await damageService.UpdateStatusAsync(lineId, approveDto, isAdmin: true, new AuditLogContext(adminId, null));
 
         Assert.Equal(ApprovalStatus.APPROVED, approved.Status);
         Assert.Equal(adminId, approved.ApprovedBy);
+
+        // Re-approving an already processed line is blocked
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            damageService.UpdateStatusAsync(lineId, approveDto, isAdmin: true, new AuditLogContext(adminId, null)));
     }
 
     [Fact]
@@ -278,5 +340,112 @@ public sealed class ApprovalServiceTests
         Assert.Equal(1, stats.DamagePenaltyPending);
         Assert.Equal(1, stats.InventoryAdjustmentPending);
         Assert.Equal(0, stats.DisposalReversalPending);
+    }
+
+    [Fact]
+    public async Task ApprovalsOverviewService_CountsCompletedBuybackAsApproved()
+    {
+        await using var context = CreateDbContext(NewDatabaseName());
+
+        context.StockReceipts.Add(new StockReceiptModel
+        {
+            Id = Guid.NewGuid(),
+            Code = "PUR-DONE-01",
+            SourceType = StockReceiptSourceType.CUSTOMER_BUYBACK,
+            NeedsApproval = true,
+            Status = ApprovalStatus.COMPLETED,
+            CreatedBy = Guid.NewGuid()
+        });
+        await context.SaveChangesAsync();
+
+        var overviewService = new ApprovalsOverviewService(context);
+        var stats = await overviewService.GetOverviewStatsAsync();
+
+        Assert.Equal(1, stats.TotalCount);
+        Assert.Equal(1, stats.ApprovedCount);
+        Assert.Equal(0, stats.PendingCount);
+        Assert.Equal(0, stats.RejectedCount);
+    }
+
+    [Fact]
+    public async Task BuybackApprovalService_ComputesTotalFromLines_AndResolvesImageUrls()
+    {
+        await using var context = CreateDbContext(NewDatabaseName());
+
+        var cashierId = Guid.NewGuid();
+        var titleId = Guid.NewGuid();
+        var editionId = Guid.NewGuid();
+
+        context.Employees.Add(new EmployeeModel
+        {
+            Id = cashierId,
+            FullName = "Cashier",
+            Email = "c@bookstore.io",
+            Status = EmployeeStatus.ACTIVE,
+            RoleId = Guid.NewGuid()
+        });
+        context.Titles.Add(new TitleModel { Id = titleId, Name = "One Piece", IsActive = true });
+        context.Editions.Add(new EditionModel
+        {
+            Id = editionId,
+            TitleId = titleId,
+            CoverPrice = 100000,
+            PublicImageId = "edition_public_id_1",
+            IsActive = true
+        });
+        await context.SaveChangesAsync();
+
+        var buybackService = new BuybackApprovalService(
+            context,
+            new AuditLogService(context),
+            new TestTimeProvider(BaseTime),
+            new FakeCloudinaryService());
+
+        // Client passes fake TotalAmount = 1, backend must compute 120_000 * 2 = 240_000
+        var created = await buybackService.CreateAsync(new CreateBuybackApprovalRequestDto(
+            CustomerId: null,
+            TotalAmount: 1,
+            Reason: "Test",
+            Lines: [new CreateBuybackLineDto(editionId, ConditionGrade.A, 120000, 150000, 2)],
+            ImageUrls: ["receipt_public_id_1"]
+        ), new AuditLogContext(cashierId, null));
+
+        Assert.Equal(240000, created.TotalAmount);
+        Assert.StartsWith("https://res.cloudinary.com/demo/image/upload/EDITION_IMAGE/edition_public_id_1", created.Lines[0].ImageUrl);
+        Assert.StartsWith("https://res.cloudinary.com/demo/image/upload/STOCK_RECEIPT_IMAGE/receipt_public_id_1", created.ImageUrls[0]);
+    }
+
+    [Fact]
+    public async Task DisposalReversalApprovalService_BlocksSelfApproval()
+    {
+        await using var context = CreateDbContext(NewDatabaseName());
+
+        var adminId = Guid.NewGuid();
+        context.Employees.Add(new EmployeeModel
+        {
+            Id = adminId,
+            FullName = "Admin",
+            Email = "admin@bookstore.io",
+            Status = EmployeeStatus.ACTIVE,
+            RoleId = Guid.NewGuid()
+        });
+        await context.SaveChangesAsync();
+
+        var service = new DisposalReversalApprovalService(context, new AuditLogService(context));
+        var created = await service.CreateAsync(new CreateDisposalReversalApprovalRequestDto(
+            "XUẤT_HỦY_SÁCH",
+            null,
+            "OUT-20261225-001",
+            50000,
+            "Hỏng nặng",
+            null
+        ), new AuditLogContext(adminId, null));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.UpdateStatusAsync(
+                created.Id,
+                new UpdateApprovalStatusRequestDto(ApprovalStatus.APPROVED, "Tự duyệt"),
+                isAdmin: true,
+                new AuditLogContext(adminId, null)));
     }
 }

@@ -23,7 +23,7 @@ public class ApprovalsOverviewService(AppDbContext dbContext)
             .AsNoTracking()
             .CountAsync(r => r.SourceType == StockReceiptSourceType.CUSTOMER_BUYBACK &&
                              r.NeedsApproval &&
-                             r.Status == ApprovalStatus.APPROVED, cancellationToken);
+                             (r.Status == ApprovalStatus.APPROVED || r.Status == ApprovalStatus.COMPLETED), cancellationToken);
 
         var buybackRejected = await dbContext.StockReceipts
             .AsNoTracking()

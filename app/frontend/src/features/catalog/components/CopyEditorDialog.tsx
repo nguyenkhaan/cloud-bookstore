@@ -40,7 +40,12 @@ export function CopyEditorDialog({ editionId, editionImageUrl, receiptLines = []
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
-  const locked = copy?.status === 'RENTED' || copy?.status === 'SOLD'
+  const locked =
+    copy?.status === 'RENTED' ||
+    copy?.status === 'SOLD' ||
+    copy?.status === 'DISPOSED' ||
+    copy?.status === 'LOST' ||
+    copy?.status === 'DISCONTINUED'
   const selectedReceiptLineId = receiptLineId || receiptLines[0]?.id || ''
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -48,7 +53,7 @@ export function CopyEditorDialog({ editionId, editionImageUrl, receiptLines = []
     if (!copy && !selectedReceiptLineId) { setError('Chọn dòng phiếu nhập còn số lượng.'); return }
     if (copy && !reason.trim()) { setError('Nhập lý do thay đổi.'); return }
     if (!locked && !(Number(sellingPrice) > 0 && Number.isSafeInteger(Number(sellingPrice)))) { setError('Giá bán thực tế phải lớn hơn 0 để định giá và tính tiền cọc.'); return }
-    if (!locked && availability !== 'SALE_ONLY' && !(Number(rentalRate) > 0)) { setError('Giá thuê phải lớn hơn 0.'); return }
+    if (!locked && availability !== 'SALE_ONLY' && !(Number(rentalRate) > 0 && Number.isSafeInteger(Number(rentalRate)))) { setError('Giá thuê phải là số nguyên lớn hơn 0.'); return }
     setError('')
     setIsSaving(true)
     try {

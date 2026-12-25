@@ -120,10 +120,15 @@ public static class EditionValidator
         Guid? excludeEditionId = null,
         CancellationToken cancellationToken = default)
     {
+        var normalizedIsbn = metadata.Isbn == null
+            ? null
+            : metadata.Isbn.Replace("-", "").Replace(" ", "").ToUpperInvariant();
+
         var duplicateExists = await dbContext.Editions.AnyAsync(
             e => (!excludeEditionId.HasValue || e.Id != excludeEditionId.Value) &&
                  e.TitleId == titleId &&
-                 e.Isbn == metadata.Isbn &&
+                 ((normalizedIsbn == null && e.Isbn == null) ||
+                  (normalizedIsbn != null && e.Isbn != null && e.Isbn.Replace("-", "").Replace(" ", "").ToUpper() == normalizedIsbn)) &&
                  e.EditionStatement == metadata.EditionStatement &&
                  e.PrintingStatement == metadata.PrintingStatement &&
                  e.Format == metadata.Format &&
