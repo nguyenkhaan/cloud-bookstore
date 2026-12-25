@@ -106,6 +106,7 @@ export type BookTitle = {
   name: string
   volumeLabel: string | null
   author: string | null
+  originalPublishYear?: number | null
   description: string | null
   coverImageUrl: string | null
   isActive: boolean
@@ -185,6 +186,7 @@ export type CreateSeriesRequest = Pick<BookSeries, 'name' | 'description'> & {
 export type UpdateSeriesRequest = Pick<components['schemas']['UpdateBookSeriesRequest'], 'name' | 'description'>
 
 export type SaveTitleRequest = Pick<BookTitle, 'name' | 'seriesId' | 'volumeLabel' | 'author' | 'description'> & {
+  categoryId?: string | null
   originalPublishYear?: number | null
   imageUpload?: CloudinaryUploadResultRequest | null
 }
@@ -556,7 +558,7 @@ export type StockOutListFilters = {
   pageSize?: number
 }
 
-export type InventoryCountStatus = 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
+export type InventoryCountStatus = components['schemas']['InventoryCountStatus']
 
 export type InventoryCountListFilters = {
   search?: string
@@ -565,63 +567,11 @@ export type InventoryCountListFilters = {
   pageSize?: number
 }
 
-export type CreateInventoryCountRequest = {
-  scopeLabel?: string | null
-  shelfCode?: string | null
-  categoryId?: string | null
-  seriesId?: string | null
-  copyIds?: string[] | null
-  copyBarcodes?: string[] | null
-  note?: string | null
-}
-
-export type ScanInventoryCountLineRequest = {
-  copyBarcode: string
+export type CreateInventoryCountRequest = components['schemas']['CreateInventoryCountRequest']
+export type ScanInventoryCountLineRequest = Omit<components['schemas']['ScanInventoryCountLineRequest'], 'observedStatus'> & {
   observedStatus?: 'AVAILABLE' | 'DAMAGED' | null
-  note?: string | null
 }
-
-export type CloseInventoryCountRequest = {
-  createAdjustmentRequestsForVariances?: boolean
-  note?: string | null
-}
-
-export type InventoryCountLineItem = {
-  id: string
-  copyId: string
-  copyBarcode: string
-  titleName: string
-  previousStatus: CopyStatus
-  expectedStatus: CopyStatus
-  isScanned: boolean
-  scannedAt?: string | null
-  scannedBy?: string | null
-  observedStatus?: CopyStatus | null
-  varianceType?: 'NONE' | 'MISSING' | 'DAMAGED' | 'UNEXPECTED_STATUS' | null
-  note?: string | null
-}
-
-export type InventoryCountSummary = {
-  id: string
-  countCode: string
-  scopeLabel: string
-  shelfCode?: string | null
-  categoryId?: string | null
-  seriesId?: string | null
-  status: InventoryCountStatus
-  expectedCount: number
-  scannedCount: number
-  varianceCount: number
-  note?: string | null
-  createdBy: string
-  createdByName: string
-  createdAt: string
-  closedBy?: string | null
-  closedByName?: string | null
-  closedAt?: string | null
-}
-
-export type InventoryCountDetail = InventoryCountSummary & {
-  createdAdjustmentRequestCount: number
-  lines: InventoryCountLineItem[]
-}
+export type CloseInventoryCountRequest = components['schemas']['CloseInventoryCountRequest']
+export type InventoryCountLineItem = components['schemas']['InventoryCountLineResponse']
+export type InventoryCountSummary = components['schemas']['InventoryCountSummaryResponse']
+export type InventoryCountDetail = components['schemas']['InventoryCountDetailResponse']

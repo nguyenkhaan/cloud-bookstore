@@ -4,6 +4,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { notify } from '@/components/common/Toast'
 import { MainLayout } from '@/components/layout'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { EditEmployeeModal } from '../components/EditEmployeeModal'
@@ -16,7 +17,7 @@ import {
   useUnlockEmployeeMutation,
 } from '../hr-employees.hook'
 import { formatHrRoleLabel, isHrAdmin, resolveHrRoleCode } from '../hr-role.util'
-import { formatEmployeeCreatedAt } from '../hr-employees.service'
+import { extractHrApiErrorMessage, formatEmployeeCreatedAt } from '../hr-employees.service'
 import { formatVnd } from '../hr-payroll.utils'
 import { hrPaths } from '../hr.route'
 
@@ -38,8 +39,15 @@ export default function EmployeeDetailPage() {
   const currentUser = session?.user
   const effectiveRoleCode = resolveHrRoleCode(currentUser)
   const isAdmin = isHrAdmin(effectiveRoleCode)
+  const { can } = usePermissions()
 
-  const { data: employee, isLoading } = useHrEmployeeDetailQuery(id)
+  const {
+    data: employee,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useHrEmployeeDetailQuery(id)
   const { data: shiftPage, isLoading: isShiftsLoading } = useHrEmployeeShiftsQuery(
     id,
     shiftPageNumber,
@@ -103,7 +111,7 @@ export default function EmployeeDetailPage() {
     (employee?.status === 'locked' || isLoginLockedOut || (employee?.failedLoginAttempts ?? 0) > 0)
 
   const canResendSetupEmail =
-    Boolean(employee) && employee?.status === 'pending_activation'
+    isAdmin && can('Employees.ResendSetupEmail') && Boolean(employee) && employee?.status === 'pending_activation'
 
   return (
     <MainLayout
@@ -174,6 +182,27 @@ export default function EmployeeDetailPage() {
             <p className="py-8 text-center text-xs text-slate-500">
               Đang tải hồ sơ nhân viên...
             </p>
+          </Card>
+        ) : isError ? (
+          <Card>
+            <div className="py-8 text-center" role="alert">
+              <p className="text-sm font-semibold text-rose-800">
+                Không thể tải hồ sơ nhân viên
+              </p>
+              <p className="mt-1 text-xs text-rose-700">
+                {extractHrApiErrorMessage(error, 'Đã xảy ra lỗi khi tải thông tin nhân viên.')}
+              </p>
+              <div className="mt-4">
+                <Button
+                  className="min-h-[44px]"
+                  onClick={() => void refetch()}
+                  type="button"
+                  variant="primary"
+                >
+                  Thử lại
+                </Button>
+              </div>
+            </div>
           </Card>
         ) : !employee ? (
           <Card>

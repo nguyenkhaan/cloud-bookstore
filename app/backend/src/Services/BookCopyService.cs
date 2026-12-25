@@ -150,11 +150,14 @@ public class BookCopyService(
 
         var totalCount = await rows.CountAsync(cancellationToken);
 
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var pageRows = await rows
             .OrderBy(x => x.t.Name)
             .ThenBy(x => x.c.CopyBarcode)
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(x => new
             {
                 Response = new BookCopyResponse(
@@ -194,7 +197,7 @@ public class BookCopyService(
             })
             .ToList();
 
-        return new PagedResult<BookCopyResponse>(items, totalCount, query.Page, query.PageSize);
+        return new PagedResult<BookCopyResponse>(items, totalCount, page, pageSize);
     }
 
     public Task<BookCopyDetailResponse> GetBookCopyByIdAsync(
@@ -509,7 +512,8 @@ public class BookCopyService(
         var data = BookCopyValidator.NormalizeAndValidate(
             request.ConditionNote, request.SellingPrice, request.RentalRate, request.ShelfCode);
 
-        var copy = await dbContext.BookCopies.FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var copy = (await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, [id], cancellationToken)).FirstOrDefault()
             ?? throw new NotFoundException($"Bản sách với ID '{id}' không tồn tại.");
 
         var beforeJson = JsonSerializer.Serialize(copy.ToAuditSnapshot());
@@ -564,6 +568,7 @@ public class BookCopyService(
         }
 
         await SaveWithAuditsAsync(audits, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         await cloudinaryService.TryDestroyAfterCommitAsync(replacedImageId, CopyImageOwner, logger);
         return await GetBookCopyByIdAsync(id, canViewCost: true, cancellationToken);
     }
@@ -579,7 +584,8 @@ public class BookCopyService(
             ?? throw new BadRequestException("Status không được để trống.");
         var reason = BookCopyValidator.RequireReason(request.Reason);
 
-        var copy = await dbContext.BookCopies.FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var copy = (await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, [id], cancellationToken)).FirstOrDefault()
             ?? throw new NotFoundException($"Bản sách với ID '{id}' không tồn tại.");
 
         if (copy.Status == BookCopyStatus.INVENTORY_LOCKED || target == BookCopyStatus.INVENTORY_LOCKED)
@@ -592,8 +598,13 @@ public class BookCopyService(
 
         if (target == BookCopyStatus.AVAILABLE)
         {
-            var editionExists = await dbContext.Editions.AnyAsync(e => e.Id == copy.EditionId, cancellationToken);
-            BookCopyValidator.EnsureAvailableRequirements(copy, editionExists);
+            var edition = await dbContext.Editions.AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == copy.EditionId, cancellationToken);
+            if (edition != null && !edition.IsActive)
+            {
+                throw new BadRequestException("Không thể kích hoạt bản sách khi ấn bản đang ngừng sử dụng.");
+            }
+            BookCopyValidator.EnsureAvailableRequirements(copy, edition != null);
         }
 
         var before = copy.ToAuditSnapshot();
@@ -601,6 +612,7 @@ public class BookCopyService(
         var after = copy.ToAuditSnapshot();
 
         await SaveWithAuditAsync(copy, ActionStatusChange, before, after, reason, auditContext, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return await GetBookCopyByIdAsync(id, canViewCost: true, cancellationToken);
     }
 
@@ -617,7 +629,8 @@ public class BookCopyService(
             throw new BadRequestException("Vị trí kệ không được vượt quá 30 ký tự.");
         }
 
-        var copy = await dbContext.BookCopies.FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var copy = (await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, [id], cancellationToken)).FirstOrDefault()
             ?? throw new NotFoundException($"Bản sách với ID '{id}' không tồn tại.");
 
         BookCopyValidator.EnsureEditable(copy);
@@ -628,6 +641,7 @@ public class BookCopyService(
         var after = new { copy.CopyBarcode, ShelfCode = trimmedShelf };
 
         await SaveWithAuditAsync(copy, ActionShelfUpdate, before, after, reason, auditContext, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return await GetBookCopyByIdAsync(id, canViewCost: true, cancellationToken);
     }
 
@@ -720,13 +734,14 @@ public class BookCopyService(
         IReadOnlyList<CreateAuditLogEntry> audits,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
         await dbContext.SaveChangesAsync(cancellationToken);
         foreach (var audit in audits)
         {
             await auditLogService.CreateAuditLogEntryAsync(audit, cancellationToken);
         }
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<BookCopyDetailResponse> UpdateBookCopyImageAsync(

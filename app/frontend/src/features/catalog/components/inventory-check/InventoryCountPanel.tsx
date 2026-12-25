@@ -64,6 +64,7 @@ function formatDateTime(iso?: string | null): string {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+    timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
     minute: '2-digit',
   })
@@ -71,6 +72,7 @@ function formatDateTime(iso?: string | null): string {
 
 export type InventoryCountPanelProps = {
   canReadCounts: boolean
+  canReadCountDetails: boolean
   canCreateCount: boolean
   canScanCount: boolean
   canCloseCount: boolean
@@ -86,6 +88,7 @@ export type InventoryCountPanelProps = {
 
 export function InventoryCountPanel({
   canReadCounts,
+  canReadCountDetails,
   canCreateCount,
   canScanCount,
   canCloseCount,
@@ -98,6 +101,7 @@ export function InventoryCountPanel({
   onClearSelectedCopies,
   onOpenRequestsModal,
 }: InventoryCountPanelProps) {
+  const [countsPage, setCountsPage] = useState(1)
   const [selectedCountId, setSelectedCountId] = useState<string | null>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
 
@@ -117,7 +121,7 @@ export function InventoryCountPanel({
   const [actionError, setActionError] = useState('')
   const [lineFilter, setLineFilter] = useState<LineFilter>('all')
 
-  const countsQuery = useInventoryCountsQuery({ page: 1, pageSize: 10 }, canReadCounts)
+  const countsQuery = useInventoryCountsQuery({ page: countsPage, pageSize: 10 }, canReadCounts)
   const sessions = useMemo(() => countsQuery.data?.items ?? [], [countsQuery.data?.items])
 
   const effectiveCountId = useMemo(() => {
@@ -126,7 +130,7 @@ export function InventoryCountPanel({
     return inProgress?.id ?? sessions[0]?.id ?? null
   }, [selectedCountId, sessions])
 
-  const detailQuery = useInventoryCountDetailQuery(canReadCounts ? effectiveCountId : null)
+  const detailQuery = useInventoryCountDetailQuery(canReadCounts && canReadCountDetails ? effectiveCountId : null)
   const activeDetail = detailQuery.data ?? null
 
   const createMutation = useCreateInventoryCountMutation()
@@ -148,6 +152,15 @@ export function InventoryCountPanel({
     }
   }, [activeDetail?.lines, lineFilter])
 
+  const selectCount = (countId: string | null) => {
+    setSelectedCountId(countId)
+    setScanBarcode('')
+    setObservedStatus('')
+    setScanError('')
+    setActionError('')
+    setLineFilter('all')
+  }
+
   if (!canReadCounts) {
     return null
   }
@@ -160,7 +173,8 @@ export function InventoryCountPanel({
         scopeLabel: `Kiểm kê ${selectedCopies.length} bản sách đã chọn`,
         copyBarcodes: selectedCopies.map((copy) => copy.copyBarcode),
       })
-      setSelectedCountId(created.id)
+      setCountsPage(1)
+      selectCount(created.id)
       setShowCreateForm(false)
       onClearSelectedCopies()
       notify.success(`Đã mở phiên ${created.countCode} và khóa ${created.expectedCount} bản sách.`)
@@ -195,7 +209,8 @@ export function InventoryCountPanel({
         copyBarcodes,
         note: createNote.trim() || undefined,
       })
-      setSelectedCountId(created.id)
+      setCountsPage(1)
+      selectCount(created.id)
       setShowCreateForm(false)
       setScopeLabel('')
       setShelfCode('')
@@ -336,7 +351,7 @@ export function InventoryCountPanel({
             icon={<RefreshCw aria-hidden="true" className={`h-4 w-4 ${countsQuery.isFetching ? 'animate-spin' : ''}`} />}
             onClick={() => {
               void countsQuery.refetch()
-              if (effectiveCountId) void detailQuery.refetch()
+              if (canReadCountDetails && effectiveCountId) void detailQuery.refetch()
             }}
             size="sm"
             type="button"
@@ -489,10 +504,7 @@ export function InventoryCountPanel({
                   }`}
                   key={session.id}
                   onClick={() => {
-                    setSelectedCountId(session.id)
-                    setScanError('')
-                    setActionError('')
-                    setLineFilter('all')
+                    selectCount(session.id)
                   }}
                   type="button"
                 >
@@ -511,6 +523,14 @@ export function InventoryCountPanel({
               )
             })}
           </div>
+
+          <nav aria-label="Phân trang phiên kiểm kê" className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span>Trang {countsPage}/{countsQuery.data?.totalPages || 1}</span>
+            <div className="flex gap-2">
+              <Button disabled={countsPage <= 1 || countsQuery.isFetching} onClick={() => { setCountsPage(countsPage - 1); selectCount(null) }} size="sm" type="button" variant="outline">Trang phiên trước</Button>
+              <Button disabled={!countsQuery.data?.hasNextPage || countsQuery.isFetching} onClick={() => { setCountsPage(countsPage + 1); selectCount(null) }} size="sm" type="button" variant="outline">Trang phiên sau</Button>
+            </div>
+          </nav>
 
           {detailQuery.isLoading ? (
             <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-xs text-slate-500">

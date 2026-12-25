@@ -440,7 +440,7 @@ export default function PayrollAdjustmentPage() {
                 </Button>
                 <Button
                   className="min-h-[44px]"
-                  disabled={createAdjustmentMutation.isPending}
+                  disabled={createAdjustmentMutation.isPending || isUploading}
                   onClick={() => void submitAdjustment('draft')}
                   type="button"
                   variant="secondary"
@@ -450,11 +450,11 @@ export default function PayrollAdjustmentPage() {
                 <Button
                   className="min-h-[44px]"
                   data-testid="hrm05j-approve-btn"
-                  disabled={createAdjustmentMutation.isPending}
+                  disabled={createAdjustmentMutation.isPending || isUploading}
                   type="submit"
                   variant="primary"
                 >
-                  Duyệt khoản điều chỉnh
+                  {isUploading ? 'Đang tải chứng từ…' : 'Duyệt khoản điều chỉnh'}
                 </Button>
               </div>
             </form>

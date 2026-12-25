@@ -1,4 +1,5 @@
 import { privateClient } from '@/api/client'
+import { toHrApiError } from './hr-employees.service'
 import {
   PAYSLIP_DISPUTE_CATEGORY_LABELS,
   PAYSLIP_DISPUTE_STATUS_LABELS,
@@ -514,104 +515,156 @@ export function mapPayrollBreakdown(raw: unknown): PayrollBreakdownData {
 }
 
 export async function listPayrollPeriods(): Promise<PayrollPeriodListItem[]> {
-  const { data } = await privateClient.get<unknown[]>('/hr/payroll/periods')
-  return Array.isArray(data) ? data.map(mapPayrollPeriodListItem) : []
+  try {
+    const { data } = await privateClient.get<unknown[]>('/hr/payroll/periods')
+    return Array.isArray(data) ? data.map(mapPayrollPeriodListItem) : []
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể tải danh sách kỳ lương.')
+  }
 }
 
 export async function listPayrollPeriod(params: ListPayrollParams = {}): Promise<PayrollPeriodSummary> {
-  const { data } = await privateClient.get<unknown>(`/hr/payroll/periods/${encodeURIComponent(params.periodKey ?? '')}`, {
-    params: {
-      page: 1,
-      pageSize: 200,
-      search: params.search || undefined,
-      status: params.statusFilter ? params.statusFilter.toUpperCase() : undefined,
-      payoutFilter: params.payoutFilter || undefined,
-    } satisfies QueryParams,
-  })
-  return mapPayrollPeriodDetail(data)
+  try {
+    const { data } = await privateClient.get<unknown>(`/hr/payroll/periods/${encodeURIComponent(params.periodKey ?? '')}`, {
+      params: {
+        page: 1,
+        pageSize: 200,
+        search: params.search || undefined,
+        status: params.statusFilter ? params.statusFilter.toUpperCase() : undefined,
+        payoutFilter: params.payoutFilter || undefined,
+      } satisfies QueryParams,
+    })
+    return mapPayrollPeriodDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể tải dữ liệu bảng lương.')
+  }
 }
 
 export async function initializePayrollFromAttendance(periodKey: string, _actorName?: string): Promise<PayrollPeriodSummary> {
-  const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/initialize`)
-  return mapPayrollPeriodDetail(data)
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/initialize`)
+    return mapPayrollPeriodDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể khởi tạo bảng lương.')
+  }
 }
 
 export async function adjustDraftPayrollEmployee(input: ManualAdjustInput, _actorName?: string): Promise<PayrollPeriodSummary> {
-  const { data } = await privateClient.patch<unknown>(
-    `/hr/payroll/periods/${encodeURIComponent(input.periodKey)}/employees/${input.employeeId}`,
-    { bonus: input.bonus, allowance: input.allowance, deduction: input.deduction, note: input.note },
-  )
-  return mapPayrollPeriodDetail(data)
+  try {
+    const { data } = await privateClient.patch<unknown>(
+      `/hr/payroll/periods/${encodeURIComponent(input.periodKey)}/employees/${input.employeeId}`,
+      { bonus: input.bonus, allowance: input.allowance, deduction: input.deduction, note: input.note },
+    )
+    return mapPayrollPeriodDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể lưu điều chỉnh.')
+  }
 }
 
 export async function approveAndLockPayroll(periodKey: string, _actorName?: string): Promise<PayrollPeriodSummary> {
-  const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/approve`)
-  return mapPayrollPeriodDetail(data)
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/approve`)
+    return mapPayrollPeriodDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể duyệt bảng lương.')
+  }
 }
 
 export async function unlockPayrollPeriod(periodKey: string, reason: string, _actorName?: string): Promise<PayrollPeriodSummary> {
-  const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/unlock`, { reason })
-  return mapPayrollPeriodDetail(data)
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/unlock`, { reason })
+    return mapPayrollPeriodDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể mở khóa bảng lương.')
+  }
 }
 
 export async function executeBatchPayout(input: BatchPayoutInput): Promise<PayrollPeriodSummary> {
   const transactionRef =
     input.method === 'cash' ? undefined : input.transactionRef.trim() || undefined
-  const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(input.periodKey)}/payouts`, {
-    employeeIds: input.employeeIds,
-    method: input.method.toUpperCase(),
-    transactionRef,
-    payoutDate: toIsoDateOnly(input.payoutDate),
-    note: input.note,
-    proofUpload: input.proofUpload ?? undefined,
-  })
-  return mapPayrollPeriodDetail(data)
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(input.periodKey)}/payouts`, {
+      employeeIds: input.employeeIds,
+      method: input.method.toUpperCase(),
+      transactionRef,
+      payoutDate: toIsoDateOnly(input.payoutDate),
+      note: input.note,
+      proofUpload: input.proofUpload ?? undefined,
+    })
+    return mapPayrollPeriodDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể xác nhận chi trả.')
+  }
 }
 
 export async function sendPayrollZaloPayslips(periodKey: string, employeeIds: string[], _actorName?: string): Promise<unknown> {
-  const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/send-zalo`, { employeeIds })
-  return data
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/send-zalo`, { employeeIds })
+    return data
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể gửi phiếu lương qua Zalo.')
+  }
 }
 
 export async function listNextPeriodAdjustments(periodKey?: string): Promise<NextPeriodAdjustmentRecord[]> {
-  const { data } = await privateClient.get<unknown[]>('/hr/payroll/adjustments', { params: { periodKey } })
-  return Array.isArray(data) ? data.map(mapPayrollAdjustment) : []
+  try {
+    const { data } = await privateClient.get<unknown[]>('/hr/payroll/adjustments', { params: { periodKey } })
+    return Array.isArray(data) ? data.map(mapPayrollAdjustment) : []
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể tải danh sách điều chỉnh kỳ sau.')
+  }
 }
 
 export async function createNextPeriodAdjustment(input: CreateNextAdjustmentInput): Promise<NextPeriodAdjustmentRecord> {
-  const { data } = await privateClient.post<unknown>('/hr/payroll/adjustments', {
-    employeeId: input.employeeId,
-    sourcePeriodKey: input.sourcePeriodKey || undefined,
-    sourceVoucherRef: input.sourceVoucherRef || undefined,
-    targetPeriodKey: input.targetPeriodKey,
-    category: input.category,
-    adjustmentType: input.adjustmentType.toUpperCase(),
-    amount: input.amount,
-    referenceCode: input.referenceCode || undefined,
-    reason: input.reason,
-    mode: input.mode.toUpperCase(),
-    proofUpload: input.proofUpload ?? undefined,
-  })
-  return mapPayrollAdjustment(data)
+  try {
+    const { data } = await privateClient.post<unknown>('/hr/payroll/adjustments', {
+      employeeId: input.employeeId,
+      sourcePeriodKey: input.sourcePeriodKey || undefined,
+      sourceVoucherRef: input.sourceVoucherRef || undefined,
+      targetPeriodKey: input.targetPeriodKey,
+      category: input.category,
+      adjustmentType: input.adjustmentType.toUpperCase(),
+      amount: input.amount,
+      referenceCode: input.referenceCode || undefined,
+      reason: input.reason,
+      mode: input.mode.toUpperCase(),
+      proofUpload: input.proofUpload ?? undefined,
+    })
+    return mapPayrollAdjustment(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể lưu khoản điều chỉnh.')
+  }
 }
 
 export async function getPayrollBreakdown(periodKey: string, employeeId: string): Promise<PayrollBreakdownData> {
-  const { data } = await privateClient.get<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/employees/${employeeId}/breakdown`)
-  return mapPayrollBreakdown(data)
+  try {
+    const { data } = await privateClient.get<unknown>(`/hr/payroll/periods/${encodeURIComponent(periodKey)}/employees/${employeeId}/breakdown`)
+    return mapPayrollBreakdown(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể tải chi tiết các khoản lương.')
+  }
 }
 
 export async function getMyPayslipDetail(periodKey?: string): Promise<PayslipDetailDto> {
-  const { data } = await privateClient.get<unknown>('/hr/payslips/me', {
-    params: { periodKey: periodKey || undefined },
-  })
-  return mapPayslipDetail(data)
+  try {
+    const { data } = await privateClient.get<unknown>('/hr/payslips/me', {
+      params: { periodKey: periodKey || undefined },
+    })
+    return mapPayslipDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể tải phiếu lương cá nhân.')
+  }
 }
 
 export async function getEmployeePayslipDetail(employeeId: string, periodKey?: string): Promise<PayslipDetailDto> {
-  const { data } = await privateClient.get<unknown>(`/hr/payslips/${employeeId}`, {
-    params: { periodKey: periodKey || undefined },
-  })
-  return mapPayslipDetail(data)
+  try {
+    const { data } = await privateClient.get<unknown>(`/hr/payslips/${employeeId}`, {
+      params: { periodKey: periodKey || undefined },
+    })
+    return mapPayslipDetail(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể tải phiếu lương nhân viên.')
+  }
 }
 
 export async function getPayslipDetail(employeeId: string, periodKey: string): Promise<PayslipDetailDto> {
@@ -620,22 +673,34 @@ export async function getPayslipDetail(employeeId: string, periodKey: string): P
 
 export async function createPayslipDispute(input: CreatePayslipDisputeInput): Promise<PayslipDisputeRecord> {
   const targetEntryId = input.entryId || input.employeeId
-  const { data } = await privateClient.post<unknown>(`/hr/payslips/${targetEntryId}/disputes`, {
-    category: input.category.toUpperCase(),
-    content: input.content,
-    proofUpload: input.proofUpload ?? undefined,
-  })
-  return mapPayslipDispute(data)
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payslips/${targetEntryId}/disputes`, {
+      category: input.category.toUpperCase(),
+      content: input.content,
+      proofUpload: input.proofUpload ?? undefined,
+    })
+    return mapPayslipDispute(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể gửi yêu cầu đối chiếu.')
+  }
 }
 
 export async function respondPayslipDispute(disputeId: string, input: Record<string, unknown>): Promise<PayslipDisputeRecord> {
-  const { data } = await privateClient.post<unknown>(`/hr/payslips/disputes/${disputeId}/respond`, input)
-  return mapPayslipDispute(data)
+  try {
+    const { data } = await privateClient.post<unknown>(`/hr/payslips/disputes/${disputeId}/respond`, input)
+    return mapPayslipDispute(data)
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể gửi phản hồi đối chiếu.')
+  }
 }
 
 export async function resendSinglePayslipZalo(entryId: string, _periodKey?: string): Promise<{ sentAt?: string }> {
-  const { data } = await privateClient.post<{ sentAt?: string | null }>(`/hr/payslips/${entryId}/resend-zalo`)
-  return {
-    sentAt: data?.sentAt ? formatVietnamDateTime(data.sentAt) : undefined,
+  try {
+    const { data } = await privateClient.post<{ sentAt?: string | null }>(`/hr/payslips/${entryId}/resend-zalo`)
+    return {
+      sentAt: data?.sentAt ? formatVietnamDateTime(data.sentAt) : undefined,
+    }
+  } catch (error) {
+    throw toHrApiError(error, 'Không thể gửi lại phiếu lương.')
   }
 }

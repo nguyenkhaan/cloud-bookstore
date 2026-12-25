@@ -8,6 +8,7 @@ import { SelectBox } from '@/components/common/SelectBox'
 import { notify } from '@/components/common/Toast'
 import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
+import { usePermissions } from '@/hooks/usePermissions'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { cn } from '@/lib/cn'
 import { ApprovalHistoryCard } from '../components/ApprovalHistoryCard'
@@ -54,10 +55,13 @@ export default function HrRequestsPage() {
   const currentUser = session?.user
   const effectiveRoleCode = resolveHrRoleCode(currentUser)
   const isAdmin = isHrAdmin(effectiveRoleCode)
+  const { can } = usePermissions()
+  const canCreateRequest = can('HrRequests.Create')
+  const canCancelRequest = can('HrRequests.Cancel')
 
   const cancelMutation = useCancelHrRequestMutation()
 
-  const { data, isLoading } = useHrRequestsSummaryQuery(
+  const { data, isLoading, isError, error, refetch } = useHrRequestsSummaryQuery(
     { search: mineSearch, monthKey: mineMonth, status: mineStatus },
     { search: approvalSearch, monthKey: approvalMonth, status: approvalStatus },
     isAdmin,
@@ -104,17 +108,19 @@ export default function HrRequestsPage() {
   return (
     <MainLayout
       actionButton={
-        <Button
-          className="min-h-[44px] px-4 font-semibold"
-          onClick={() => {
-            setActiveTab('mine')
-            setIsCreateOpen(true)
-          }}
-          type="button"
-          variant="primary"
-        >
-          Tạo yêu cầu
-        </Button>
+        canCreateRequest ? (
+          <Button
+            className="min-h-[44px] px-4 font-semibold"
+            onClick={() => {
+              setActiveTab('mine')
+              setIsCreateOpen(true)
+            }}
+            type="button"
+            variant="primary"
+          >
+            Tạo yêu cầu
+          </Button>
+        ) : undefined
       }
       breadcrumbs={[
         { label: 'Nhân sự & tiền lương', to: '/hr' },
@@ -242,6 +248,19 @@ export default function HrRequestsPage() {
                           Đang tải danh sách yêu cầu...
                         </td>
                       </tr>
+                    ) : isError ? (
+                      <tr>
+                        <td className="py-8 text-center" colSpan={5}>
+                          <div className="space-y-3" role="alert">
+                            <p className="text-xs font-medium text-rose-700">
+                              {error instanceof Error ? error.message : 'Không thể tải danh sách đơn xét duyệt.'}
+                            </p>
+                            <Button onClick={() => void refetch()} size="sm" type="button" variant="primary">
+                              Thử lại
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
                     ) : visibleMyRequests.length === 0 ? (
                       <tr>
                         <td className="py-10 text-center text-slate-500" colSpan={5}>
@@ -267,7 +286,7 @@ export default function HrRequestsPage() {
                             {HR_REQUEST_STATUS_LABELS[item.status]}
                           </td>
                           <td className="px-3 py-3.5 align-top">
-                            {item.status === 'pending' && item.isOwnedByCurrentUser ? (
+                            {canCancelRequest && item.status === 'pending' && item.isOwnedByCurrentUser ? (
                               <button
                                 className="min-h-[36px] cursor-pointer rounded-lg border border-rose-200 px-3 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
                                 data-testid="hrm04-cancel-request-btn"
@@ -396,7 +415,26 @@ export default function HrRequestsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {approvalQueue.length === 0 ? (
+                    {isLoading ? (
+                      <tr>
+                        <td className="py-10 text-center text-slate-500" colSpan={4}>
+                          Đang tải danh sách đơn cần duyệt...
+                        </td>
+                      </tr>
+                    ) : isError ? (
+                      <tr>
+                        <td className="py-8 text-center" colSpan={4}>
+                          <div className="space-y-3" role="alert">
+                            <p className="text-xs font-medium text-rose-700">
+                              {error instanceof Error ? error.message : 'Không thể tải danh sách đơn cần duyệt.'}
+                            </p>
+                            <Button onClick={() => void refetch()} size="sm" type="button" variant="primary">
+                              Thử lại
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : approvalQueue.length === 0 ? (
                       <tr>
                         <td className="py-10 text-center text-slate-500" colSpan={4}>
                           Không có đơn nào phù hợp bộ lọc.

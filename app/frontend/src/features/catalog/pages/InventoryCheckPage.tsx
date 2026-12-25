@@ -70,6 +70,7 @@ export default function InventoryCheckPage() {
   const canCreateRequest = can('InventoryAdjustmentRequests.CreateRequest')
   const canDecideRequest = can('InventoryAdjustmentRequests.UpdateRequestStatus')
   const canReadCounts = can('InventoryCounts.GetCounts')
+  const canReadCountDetails = can('InventoryCounts.GetCountById')
   const canCreateCount = can('InventoryCounts.CreateCount')
   const canScanCount = can('InventoryCounts.ScanCopy')
   const canCloseCount = can('InventoryCounts.CloseCount')
@@ -283,6 +284,7 @@ export default function InventoryCheckPage() {
           canCloseCount={canCloseCount}
           canCreateCount={canCreateCount}
           canReadCounts={canReadCounts}
+          canReadCountDetails={canReadCountDetails}
           canScanCount={canScanCount}
           categoryOptions={categoryOptions}
           onClearSelectedCopies={() => {

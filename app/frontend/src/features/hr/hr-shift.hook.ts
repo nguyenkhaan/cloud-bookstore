@@ -98,7 +98,7 @@ export function useShiftAssignment(queryKey: ReturnType<typeof useShifts>['query
 export function useRosterPublishStatus(weekStart: string, enabled = true) {
   const actor = useAuth().session?.user
   const { can } = usePermissions()
-  const allowed = enabled && Boolean(actor?.id && can('HrShifts.List'))
+  const allowed = enabled && Boolean(actor?.id && can('HrShifts.GetPublishStatus'))
   return useQuery({
     queryKey: ['hr', 'shifts', 'publish-status', weekStart] as const,
     queryFn: () => getRosterPublishStatus(weekStart),

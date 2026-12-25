@@ -131,7 +131,7 @@ export default function ApprovalsPage() {
       user={currentUser}
     >
       <div className="space-y-6">
-        {isOverviewError && canReadInventoryAdjustment && (
+        {isOverviewError && visibleTabs.length > 0 && (
           <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
             Không tải được số liệu tổng quan phê duyệt. <button type="button" className="underline" onClick={() => void refetchOverview()}>Thử lại</button>
           </div>

@@ -86,9 +86,12 @@ public class TitleService(
                                  t.PublicImageId
                              };
 
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var rows = await queryWithJoins
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
         // Image URLs are resolved in memory, never inside the EF projection.
@@ -99,7 +102,7 @@ public class TitleService(
             })
             .ToList();
 
-        return new PagedResult<TitleResponse>(items, totalCount, query.Page, query.PageSize);
+        return new PagedResult<TitleResponse>(items, totalCount, page, pageSize);
     }
 
     public async Task<TitleDetailResponse> GetTitleByIdAsync(
@@ -354,9 +357,22 @@ public class TitleService(
         title.OriginalPublishYear = request.OriginalPublishYear;
         title.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         title.CategoryId = request.CategoryId;
+        var deactivating = title.IsActive && request.IsActive == false;
         if (request.IsActive.HasValue)
         {
             title.IsActive = request.IsActive.Value;
+        }
+
+        if (deactivating)
+        {
+            var activeEditions = await dbContext.Editions
+                .Where(e => e.TitleId == id && e.IsActive)
+                .ToListAsync(cancellationToken);
+
+            foreach (var edition in activeEditions)
+            {
+                edition.IsActive = false;
+            }
         }
 
         string? replacedImageId = null;

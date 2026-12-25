@@ -128,9 +128,12 @@ public class EditionService(
                                  row.Edition.PublicImageId
                              };
 
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var rows = await queryWithJoins
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
         // Image URLs are resolved in memory, never inside the EF projection.
@@ -141,7 +144,7 @@ public class EditionService(
             })
             .ToList();
 
-        return new PagedResult<EditionResponse>(items, totalCount, query.Page, query.PageSize);
+        return new PagedResult<EditionResponse>(items, totalCount, page, pageSize);
     }
 
     public async Task<EditionDetailResponse> GetEditionByIdAsync(
@@ -307,9 +310,15 @@ public class EditionService(
         await EditionValidator.EnsureNoDuplicateAsync(
             dbContext, targetTitleId, meta, request.PublishYear, excludeEditionId: id, cancellationToken: cancellationToken);
 
-        var targetConfirmedBy = request.MetadataConfirmedBy ?? actorId ?? edition.MetadataConfirmedBy;
+        var shouldUpdateConfirmation = request.MetadataConfirmedBy.HasValue || edition.MetadataConfirmedBy == null;
+        var targetConfirmedBy = shouldUpdateConfirmation
+            ? (request.MetadataConfirmedBy ?? actorId)
+            : edition.MetadataConfirmedBy;
+        var existingConfirmedAt = shouldUpdateConfirmation && (request.MetadataConfirmedBy.HasValue || edition.MetadataConfirmedBy == null)
+            ? null
+            : edition.MetadataConfirmedAt;
         var (confirmedBy, confirmedByName, confirmedAt) = await EditionValidator.ResolveConfirmationAsync(
-            dbContext, targetConfirmedBy, existingConfirmedAt: (request.MetadataConfirmedBy == null && actorId == null) ? edition.MetadataConfirmedAt : DateTime.UtcNow, cancellationToken: cancellationToken);
+            dbContext, targetConfirmedBy, existingConfirmedAt: existingConfirmedAt, cancellationToken: cancellationToken);
 
         var beforeCoverPrice = edition.CoverPrice;
         var before = ToAuditSnapshot(edition);

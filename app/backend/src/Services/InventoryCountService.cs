@@ -7,6 +7,7 @@ using backend.src.Helpers;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace backend.src.Services;
 
@@ -162,13 +163,7 @@ public class InventoryCountService(
             throw new BadRequestException("Không tìm thấy bản sách nào thuộc phạm vi kiểm kê đã chọn.");
         }
 
-        var scopedCopies = isRelational
-            ? await dbContext.BookCopies.AsNoTracking()
-                .Where(c => scopedCopyIds.Contains(c.Id))
-                .ToListAsync(cancellationToken)
-            : await dbContext.BookCopies
-                .Where(c => scopedCopyIds.Contains(c.Id))
-                .ToListAsync(cancellationToken);
+        var scopedCopies = await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, scopedCopyIds, cancellationToken);
 
         if (normalizedBarcodes is { Length: > 0 } && scopedCopies.Count != normalizedBarcodes.Length)
         {
@@ -208,35 +203,9 @@ public class InventoryCountService(
 
         var previousStatuses = countableCopies.ToDictionary(c => c.Id, c => c.Status);
 
-        if (isRelational)
+        foreach (var copy in countableCopies)
         {
-            var lockedCount = 0;
-            foreach (var status in CountableStatuses)
-            {
-                var ids = countableCopies.Where(c => c.Status == status).Select(c => c.Id).ToArray();
-                if (ids.Length == 0) continue;
-                lockedCount += await dbContext.BookCopies
-                    .Where(c => ids.Contains(c.Id) && c.Status == status)
-                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, BookCopyStatus.INVENTORY_LOCKED), cancellationToken);
-            }
-
-            if (lockedCount != countableCopies.Count)
-            {
-                throw new ConflictException("Bản sách đã đổi trạng thái trong lúc mở kiểm kê. Vui lòng thử lại.");
-            }
-
-            if (await openAdjustmentsQuery.AnyAsync(cancellationToken))
-            {
-                throw new ConflictException("Một bản sách vừa nhận đề nghị điều chỉnh; không thể mở phiên kiểm kê.");
-            }
-        }
-        else
-        {
-            foreach (var copy in countableCopies)
-            {
-                // BR-INV-002: Lock every book copy in scope so POS sales/rentals cannot touch it while counting.
-                copy.Status = BookCopyStatus.INVENTORY_LOCKED;
-            }
+            copy.Status = BookCopyStatus.INVENTORY_LOCKED;
         }
 
         var now = DateTime.UtcNow;
@@ -282,7 +251,15 @@ public class InventoryCountService(
 
         dbContext.InventoryCounts.Add(session);
         dbContext.InventoryCountLines.AddRange(lines);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException("Mã phiên kiểm kê vừa được sử dụng. Vui lòng mở lại phiên.");
+        }
 
         await auditLogService.CreateAuditLogEntryAsync(
             new CreateAuditLogEntry(

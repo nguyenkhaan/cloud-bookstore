@@ -45,12 +45,15 @@ public class CategoryService(AppDbContext dbContext)
                                   c.IsActive
                               );
 
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var items = await queryWithParent
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        return new PagedResult<CategoryResponse>(items, totalCount, query.Page, query.PageSize);
+        return new PagedResult<CategoryResponse>(items, totalCount, page, pageSize);
     }
 
     public async Task<CategoryDetailResponse> GetCategoryByIdAsync(
@@ -173,6 +176,9 @@ public class CategoryService(AppDbContext dbContext)
             throw new BadRequestException("Tên thể loại không được vượt quá 100 ký tự.");
         }
 
+        var wasActive = category.IsActive;
+        var nextActive = request.IsActive ?? category.IsActive;
+
         string? parentName = null;
         if (request.ParentId.HasValue)
         {
@@ -186,6 +192,10 @@ public class CategoryService(AppDbContext dbContext)
             if (parent == null)
             {
                 throw new NotFoundException($"Thể loại cha với ID '{request.ParentId}' không tồn tại.");
+            }
+            if (nextActive && !parent.IsActive)
+            {
+                throw new BadRequestException("Không thể đặt thể loại đang hoạt động dưới thể loại cha đang ngừng sử dụng.");
             }
             parentName = parent.Name;
 
@@ -216,6 +226,11 @@ public class CategoryService(AppDbContext dbContext)
         if (request.IsActive.HasValue)
         {
             category.IsActive = request.IsActive.Value;
+        }
+
+        if (wasActive && !nextActive)
+        {
+            await DeactivateDescendantsAsync(id, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -257,14 +272,7 @@ public class CategoryService(AppDbContext dbContext)
 
         if (!request.IsActive)
         {
-            var directChildren = await dbContext.Categories
-                .Where(c => c.ParentId == id && c.IsActive)
-                .ToListAsync(cancellationToken);
-
-            foreach (var child in directChildren)
-            {
-                child.IsActive = false;
-            }
+            await DeactivateDescendantsAsync(id, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -276,6 +284,37 @@ public class CategoryService(AppDbContext dbContext)
             category.Name,
             category.IsActive
         );
+    }
+
+    private async Task DeactivateDescendantsAsync(Guid rootId, CancellationToken cancellationToken)
+    {
+        var allCategories = await dbContext.Categories
+            .Where(c => c.Id != rootId)
+            .ToListAsync(cancellationToken);
+
+        var childrenByParent = allCategories
+            .Where(c => c.ParentId.HasValue)
+            .GroupBy(c => c.ParentId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var queue = new Queue<Guid>();
+        var visited = new HashSet<Guid> { rootId };
+        queue.Enqueue(rootId);
+
+        while (queue.Count > 0)
+        {
+            var currentId = queue.Dequeue();
+            if (!childrenByParent.TryGetValue(currentId, out var children)) continue;
+            foreach (var child in children)
+            {
+                if (!visited.Add(child.Id)) continue;
+                if (child.IsActive)
+                {
+                    child.IsActive = false;
+                }
+                queue.Enqueue(child.Id);
+            }
+        }
     }
 
     public async Task DeleteCategoryAsync(Guid id, CancellationToken cancellationToken = default)

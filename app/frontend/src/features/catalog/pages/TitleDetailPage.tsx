@@ -80,7 +80,7 @@ export default function TitleDetailPage() {
           </div>
         )}
       </section>
-      {isTitleEditorOpen && canUpdateTitle && <TitleEditorDialog onClose={() => setIsTitleEditorOpen(false)} onSave={async (request) => { await updateTitle.mutateAsync({ titleId, request }) }} series={seriesQuery.data?.items ?? []} title={title} />}
+      {isTitleEditorOpen && canUpdateTitle && <TitleEditorDialog onClose={() => setIsTitleEditorOpen(false)} onSave={async (request) => { await updateTitle.mutateAsync({ titleId, request: { ...request, categoryId: request.categoryId ?? title.categoryId ?? null, originalPublishYear: request.originalPublishYear ?? title.originalPublishYear ?? null } }) }} series={seriesQuery.data?.items ?? []} title={title} />}
       {isEditionEditorOpen && canCreateEdition && <EditionEditorDialog onClose={() => setIsEditionEditorOpen(false)} onSave={async (request) => { await createEdition.mutateAsync(request as CreateEditionRequest) }} titleId={titleId} />}
     </CatalogWorkspace>
   )

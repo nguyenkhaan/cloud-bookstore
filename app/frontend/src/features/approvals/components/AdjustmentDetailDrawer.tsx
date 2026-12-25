@@ -46,7 +46,12 @@ function auditActionLabel(action: string): string {
   }
 }
 
-export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
+export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <AdjustmentDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const AdjustmentDetailDrawerContent: React.FC<AdjustmentDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
@@ -60,8 +65,6 @@ export const AdjustmentDetailDrawer: React.FC<AdjustmentDetailDrawerProps> = ({
   const [actionError, setActionError] = useState('')
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy,

@@ -337,6 +337,75 @@ public sealed class HrPayrollServiceTests
     }
 
     [Fact]
+    public async Task Cash_payout_without_open_cash_session_throws_conflict()
+    {
+        await using var db = CreateDbContext();
+        var roles = SeedRoles(db);
+        var admin = NewEmployee(roles[RoleName.ADMIN], "Admin", "admin@cloud.io", "NV-0001", hourlyRate: 40_000m);
+        var cashier = NewEmployee(roles[RoleName.CASHIER], "Cashier", "cashier@cloud.io", "NV-0002", hourlyRate: 30_000m);
+        db.Employees.AddRange(admin, cashier);
+        db.EmployeeWorkRecords.Add(new EmployeeWorkRecordModel
+        {
+            EmployeeId = cashier.Id,
+            WorkDate = new DateOnly(2026, 10, 12),
+            ShiftNo = 1,
+            WorkedMinutes = 300
+        });
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        var ctx = new AuditLogContext(admin.Id, null);
+        await service.InitializeAsync(admin.Id, "10/2026", ctx);
+        await service.ApproveAsync(admin.Id, "10/2026", ctx);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.PayoutAsync(
+            admin.Id, "10/2026",
+            new BatchPayoutRequest([cashier.Id], PaymentMethod.CASH, null, new DateOnly(2026, 11, 3), "Chi tiền mặt"), ctx));
+        Assert.Equal("Không có ca két đang mở để chi lương tiền mặt.", ex.Message);
+        Assert.Empty(db.PayrollPayoutBatches);
+        Assert.Empty(db.Payments);
+        Assert.All(db.PayrollEntries, entry => Assert.Equal(WorkRecordPaymentStatus.UNPAID, entry.PayoutStatus));
+        Assert.All(db.EmployeeWorkRecords, record => Assert.Equal(WorkRecordPaymentStatus.UNPAID, record.PaymentStatus));
+    }
+
+    [Fact]
+    public async Task ListPeriodsAsync_includes_uninitialized_months_with_work_records_or_adjustments()
+    {
+        await using var db = CreateDbContext();
+        var roles = SeedRoles(db);
+        var admin = NewEmployee(roles[RoleName.ADMIN], "Admin", "admin@cloud.io", "NV-0001");
+        var cashier = NewEmployee(roles[RoleName.CASHIER], "Cashier", "cashier@cloud.io", "NV-0002");
+        db.Employees.AddRange(admin, cashier);
+        db.EmployeeWorkRecords.Add(new EmployeeWorkRecordModel
+        {
+            EmployeeId = cashier.Id,
+            WorkDate = new DateOnly(2026, 8, 15),
+            ShiftNo = 1,
+            WorkedMinutes = 300
+        });
+        db.PayrollAdjustments.Add(new PayrollAdjustmentModel
+        {
+            AdjustmentCode = "ADJ-202609-0001",
+            EmployeeId = cashier.Id,
+            TargetPeriodKey = "09/2026",
+            Category = "Phụ cấp",
+            AdjustmentType = PayrollAdjustmentType.ADD_NEXT_PERIOD,
+            Amount = 50_000,
+            Reason = "Bù kỳ sau",
+            Status = PayrollAdjustmentStatus.APPROVED,
+            CreatedBy = admin.Id,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        var periods = await service.ListPeriodsAsync();
+
+        Assert.Contains(periods, p => p.PeriodKey == "08/2026" && !p.Exists && p.Status == PayrollPeriodStatus.DRAFT);
+        Assert.Contains(periods, p => p.PeriodKey == "09/2026" && !p.Exists && p.Status == PayrollPeriodStatus.DRAFT);
+    }
+
+    [Fact]
     public async Task SendZalo_writes_outbox_rows_for_valid_and_invalid_phones_and_blocks_draft()
     {
         await using var db = CreateDbContext();

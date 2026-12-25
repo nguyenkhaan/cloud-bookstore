@@ -70,6 +70,7 @@ Cho phép nhân sự kho (`INVENTORY_MANAGER`, `ADMIN`) lập yêu cầu điều
 2. Trong cùng transaction:
    - Kiểm tra ma trận chuyển trạng thái của `InventoryAdjustmentStatus`.
    - Nếu là `APPLIED`: kiểm tra lại điều kiện của `BookCopy` (`BookCopyValidator.EnsureStatusTransitionAllowed`, `EnsureNoActiveReferenceAsync`, và `EnsureAvailableRequirements` nếu đích là `AVAILABLE`). Cập nhật `BookCopy.Status` và ghi thêm Audit Log cho `BOOK_COPY` (`BOOK_COPY_STATUS_CHANGE`).
+   - Nếu là `REJECTED` hoặc `CANCELLED` đối với đề nghị sinh từ phiên kiểm kê đã đóng: giải phóng `INVENTORY_LOCKED` về `InventoryCheck.ExpectedStatus`, không áp dụng trạng thái được đề nghị. Giữ khóa nếu bản sách còn thuộc phiên kiểm kê `IN_PROGRESS` hoặc phiếu xuất kho hiệu lực; ghi `BOOK_COPY_STATUS_CHANGE` khi thực sự mở khóa.
    - Ghi Audit Log cho `INVENTORY_ADJUSTMENT_REQUEST` với đầy đủ `BeforeData`, `AfterData`, `ActorId`, `Reason`.
 3. Backend trả HTTP `200 OK`; Frontend làm mới danh sách, chi tiết và timeline Audit Log.
 
@@ -116,6 +117,7 @@ Cho phép nhân sự kho (`INVENTORY_MANAGER`, `ADMIN`) lập yêu cầu điều
    - Chuyển trạng thái tuân thủ đúng ma trận; không cho áp dụng lặp `APPLIED` -> `APPLIED` hay đổi trạng thái từ `REJECTED`/`CANCELLED`.
 4. **Audit Log & BookCopy Sync**:
    - Tạo và chuyển trạng thái đều ghi `AuditLog` trong cùng transaction; chỉ khi chuyển sang `APPLIED` thì `BookCopy.Status` mới cập nhật theo `RequestedStatus` kèm audit log tương ứng cho `BookCopy`.
+   - Từ chối/hủy đề nghị kiểm kê đã đóng chỉ khôi phục trạng thái trước khóa, không được mở khóa của phiên kiểm kê hoặc phiếu xuất kho còn hiệu lực.
 5. **Retention**:
    - Chặn xóa bản ghi còn hiệu lực hoặc chưa quá thời hạn retention (mặc định 365 ngày); chỉ cho phép xóa/dọn bởi `ADMIN` khi ở trạng thái kết thúc và đã quá hạn retention, vẫn bảo toàn `audit_logs`.
 6. **Frontend & Contract**:
@@ -124,6 +126,7 @@ Cho phép nhân sự kho (`INVENTORY_MANAGER`, `ADMIN`) lập yêu cầu điều
 
 ## Non-functional Requirements
 - Mọi thao tác ghi sử dụng transaction để đồng bộ `inventory_checks`, `inventory_adjustment_requests`, `book_copies` và `audit_logs`.
+- Trên PostgreSQL, giữ khóa dòng `BookCopy` từ trước kiểm tra điều kiện đến commit khi mở phiên kiểm kê, tạo/áp dụng đề nghị điều chỉnh, lập phiếu xuất kho hoặc sửa bản sách thủ công; quyết định cùng một đề nghị phải tuần tự hóa trên dòng request. Không ghi đè trạng thái đọc trước transaction để giữ khóa.
 - Danh sách lọc và phân trang xử lý trên server (`PagedResult<T>`).
 - Giao diện tuân thủ `app/frontend/AGENTS.md` (responsive 390px/768px/1440px, bàn phím, contrast >= 4.5:1, không mất dữ liệu form khi lỗi API).
 

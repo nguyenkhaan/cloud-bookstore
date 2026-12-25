@@ -53,6 +53,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
   const { can } = usePermissions()
   const canCheckIn = can('HrShifts.CheckIn')
   const canCheckOut = can('HrShifts.CheckOut')
+  const canCreateRequest = can('HrRequests.Create')
   const [month, setMonth] = useState(() => getTodayVietnamIsoDate().slice(0, 7))
   const [status, setStatus] = useState<AttendanceStatus | 'all'>('all')
   const [employeeId, setEmployeeId] = useState('all')
@@ -60,6 +61,8 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
   const [isExplanationOpen, setIsExplanationOpen] = useState(false)
   const [explanationDate, setExplanationDate] = useState(() => getTodayVietnamIsoDate())
   const [explanationShiftNo, setExplanationShiftNo] = useState(1)
+  const [explanationCheckIn, setExplanationCheckIn] = useState('')
+  const [explanationCheckOut, setExplanationCheckOut] = useState('')
   const [explanationReason, setExplanationReason] = useState('')
   const [unlockReason, setUnlockReason] = useState('')
   const createRequestMutation = useCreateHrRequestMutation()
@@ -96,14 +99,27 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
       notify.error('Vui lòng nhập lý do giải trình.')
       return
     }
+    if (!explanationCheckIn && !explanationCheckOut) {
+      notify.error('Vui lòng nhập giờ vào đúng hoặc giờ ra đúng.')
+      return
+    }
+    if (explanationCheckIn && explanationCheckOut && explanationCheckOut <= explanationCheckIn) {
+      notify.error('Giờ ra đúng phải sau giờ vào đúng.')
+      return
+    }
+    const targetDate = explanationDate || record?.workDate || today
     try {
       await createRequestMutation.mutateAsync({
         type: 'attendance_explanation',
-        applyDate: explanationDate || record?.workDate || today,
+        applyDate: targetDate,
         shiftNo: explanationShiftNo,
+        correctCheckInAt: explanationCheckIn ? `${explanationCheckIn}:00+07:00` : null,
+        correctCheckOutAt: explanationCheckOut ? `${explanationCheckOut}:00+07:00` : null,
         reason: trimmed,
       })
       setExplanationReason('')
+      setExplanationCheckIn('')
+      setExplanationCheckOut('')
       setIsExplanationOpen(false)
       notify.success('Đã gửi đơn giải trình chấm công tới Quản trị viên.')
     } catch (error) {
@@ -111,13 +127,14 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
     }
   }
 
+  const periodExists = Boolean(payrollPeriodQuery.data?.exists)
   const periodStatus = payrollPeriodQuery.data?.status
-  const isPeriodLocked = periodStatus === 'approved_unpaid' || periodStatus === 'partially_paid' || periodStatus === 'settled'
-  const canUnlockPeriod = periodStatus === 'approved_unpaid'
+  const isPeriodLocked = periodExists && (periodStatus === 'approved_unpaid' || periodStatus === 'partially_paid' || periodStatus === 'settled')
+  const canUnlockPeriod = periodExists && periodStatus === 'approved_unpaid'
 
   const handleLockAttendancePeriod = async () => {
     try {
-      if (!payrollPeriodQuery.data) {
+      if (!periodExists || periodStatus === 'draft') {
         await initPayrollMutation.mutateAsync({ periodKey: month })
       }
       await approvePayrollMutation.mutateAsync({ periodKey: month })
@@ -173,8 +190,10 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
             ? `Đã ra ca lúc ${formatVietnamTime(punch.data.checkOutAt)} · ${punch.data.workedMinutes} phút làm việc · ${punch.data.overtimeMinutes} phút tăng ca.`
             : `Đã vào ca lúc ${formatVietnamTime(punch.data.checkInAt)}.`}
         </p>}
-        <button className="mt-4 text-xs font-semibold text-indigo-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={() => setIsExplanationOpen((value) => !value)} type="button">Giải trình vắng mặt hoặc thiếu chấm công</button>
-        {isExplanationOpen && (
+        {canCreateRequest && (
+          <button className="mt-4 text-xs font-semibold text-indigo-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" onClick={() => setIsExplanationOpen((value) => !value)} type="button">Giải trình vắng mặt hoặc thiếu chấm công</button>
+        )}
+        {canCreateRequest && isExplanationOpen && (
           <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs font-medium text-slate-700">
@@ -198,6 +217,26 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
                 ]}
               />
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Ngày giờ vào đúng (giờ Việt Nam)
+                <input
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  type="datetime-local"
+                  value={explanationCheckIn}
+                  onChange={(event) => setExplanationCheckIn(event.target.value)}
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                Ngày giờ ra đúng (giờ Việt Nam)
+                <input
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  type="datetime-local"
+                  value={explanationCheckOut}
+                  onChange={(event) => setExplanationCheckOut(event.target.value)}
+                />
+              </label>
+            </div>
             <label className="block text-xs font-medium text-slate-700">
               Lý do giải trình
               <textarea
@@ -213,7 +252,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
                 size="sm"
                 type="button"
                 variant="primary"
-                disabled={!explanationReason.trim() || createRequestMutation.isPending}
+                disabled={!explanationReason.trim() || (!explanationCheckIn && !explanationCheckOut) || createRequestMutation.isPending}
                 loading={createRequestMutation.isPending}
                 onClick={() => void handleSubmitExplanation()}
               >
@@ -339,7 +378,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
           <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
             {isPeriodLocked ? (
               <p>Kỳ công & lương tháng <strong>{month}</strong> hiện đang ở trạng thái <strong>đã chốt ({periodStatus === 'settled' ? 'đã chi trả hoàn tất' : periodStatus === 'partially_paid' ? 'đang chi trả' : 'đã duyệt'})</strong>.</p>
-            ) : payrollPeriodQuery.data ? (
+            ) : periodExists ? (
               <p>Kỳ tháng <strong>{month}</strong> đang ở trạng thái Nháp. Bấm nút bên dưới để chốt và khóa chỉnh sửa ca chấm công.</p>
             ) : (
               <p>Tháng <strong>{month}</strong> chưa khởi tạo kỳ lương. Bấm nút bên dưới để tổng hợp công và chốt khóa kỳ.</p>

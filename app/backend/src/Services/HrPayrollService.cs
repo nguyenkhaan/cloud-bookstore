@@ -42,14 +42,44 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
                 total?.Count ?? 0, total?.Total ?? 0, total?.Paid ?? 0);
         }).ToList();
 
-        var today = VietnamTimeHelper.TodayVietnam(DateTime.UtcNow);
-        var currentKey = PayrollHelper.BuildPeriodKey(today.Year, today.Month);
-        if (items.All(item => item.PeriodKey != currentKey))
+        var existingKeys = items.Select(item => item.PeriodKey).ToHashSet(StringComparer.Ordinal);
+        void AddMissingPeriod(int year, int month)
         {
-            items.Insert(0, new PayrollPeriodListItemDto(currentKey, PayrollHelper.BuildPayrollCode(today.Year, today.Month),
-                PayrollHelper.BuildRangeLabel(today.Year, today.Month), PayrollPeriodStatus.DRAFT, false, 0, 0, 0));
-            items = items.OrderByDescending(item => item.PeriodKey[3..]).ThenByDescending(item => item.PeriodKey[..2]).ToList();
+            var key = PayrollHelper.BuildPeriodKey(year, month);
+            if (!existingKeys.Add(key)) return;
+            items.Add(new PayrollPeriodListItemDto(key, PayrollHelper.BuildPayrollCode(year, month),
+                PayrollHelper.BuildRangeLabel(year, month), PayrollPeriodStatus.DRAFT, false, 0, 0, 0));
         }
+
+        var today = VietnamTimeHelper.TodayVietnam(DateTime.UtcNow);
+        AddMissingPeriod(today.Year, today.Month);
+
+        var workRecordMonths = await dbContext.EmployeeWorkRecords.AsNoTracking()
+            .Select(record => new { record.WorkDate.Year, record.WorkDate.Month })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var wm in workRecordMonths)
+            AddMissingPeriod(wm.Year, wm.Month);
+
+        var adjustmentTargetKeys = await dbContext.PayrollAdjustments.AsNoTracking()
+            .Select(adjustment => adjustment.TargetPeriodKey)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var targetKey in adjustmentTargetKeys)
+        {
+            if (string.IsNullOrWhiteSpace(targetKey)) continue;
+            try
+            {
+                var (year, month, _) = PayrollHelper.ParsePeriodKey(targetKey);
+                AddMissingPeriod(year, month);
+            }
+            catch (BadRequestException)
+            {
+                // Ignore malformed historical target keys when building period options.
+            }
+        }
+
+        items = items.OrderByDescending(item => item.PeriodKey[3..]).ThenByDescending(item => item.PeriodKey[..2]).ToList();
 
         return items;
     }
@@ -370,17 +400,21 @@ public sealed class HrPayrollService(AppDbContext dbContext, UploadIntentService
         if (request.ProofUpload is not null)
             proofPublicId = await uploadIntentService.ConsumeAsync(actorId, UploadOwnerType.PAYROLL_PAYOUT_PROOF, request.ProofUpload, cancellationToken);
 
-        var cashSessionId = request.Method == PaymentMethod.CASH
-            ? await dbContext.CashSessions.AsNoTracking().Where(session => session.Status == CashSessionStatus.OPEN)
-                .Select(session => (Guid?)session.Id).FirstOrDefaultAsync(cancellationToken)
-            : null;
-
-        if (cashSessionId.HasValue)
+        var totalCashOutflow = selected.Sum(entry => Math.Max(0, entry.NetPay));
+        Guid? cashSessionId = null;
+        if (request.Method == PaymentMethod.CASH && totalCashOutflow > 0)
         {
+            cashSessionId = await dbContext.CashSessions.AsNoTracking()
+                .Where(session => session.Status == CashSessionStatus.OPEN)
+                .OrderByDescending(session => session.OpenedAt)
+                .Select(session => (Guid?)session.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new ConflictException("Không có ca két đang mở để chi lương tiền mặt.");
+
             var cashSession = await CashSessionBalanceHelper.LockAsync(dbContext, cashSessionId.Value, cancellationToken);
             if (cashSession?.Status != CashSessionStatus.OPEN) throw new ConflictException("Ca két không còn mở.");
             var balance = await CashSessionBalanceHelper.CalculateAsync(dbContext, cashSession, cancellationToken);
-            CashSessionBalanceHelper.EnsureSufficientBalance(balance.TheoreticalBalance, selected.Sum(entry => Math.Max(0, entry.NetPay)));
+            CashSessionBalanceHelper.EnsureSufficientBalance(balance.TheoreticalBalance, totalCashOutflow);
         }
 
         var batch = new PayrollPayoutBatchModel

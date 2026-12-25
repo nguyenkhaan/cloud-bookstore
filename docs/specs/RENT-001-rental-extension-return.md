@@ -36,6 +36,7 @@ Hệ thống áp dụng RBAC động theo thao tác (`RolePermissionService`, mo
 
 - **Bước cần `ADMIN` duyệt**:
   - Mức phạt hư hỏng ngoài khung cấu hình (`SCR-SYS-01`): tạo yêu cầu qua `POST /api/approvals/damage-penalty` và chỉ `ADMIN` phê duyệt/từ chối qua `PATCH /api/approvals/damage-penalty/{id}/status` (`DamagePenaltyApprovalService`).
+    - Người đề xuất/thời điểm đề xuất lấy từ audit tạo yêu cầu mới nhất, không lấy người lập phiếu thuê; Admin không tự duyệt yêu cầu do mình gửi (`RBAC-002`). Nếu thiếu audit xác định người đề xuất, trả `409` và yêu cầu gửi lại trước khi duyệt.
   - Khôi phục bản sách từ trạng thái `DAMAGED` hoặc `LOST` về `AVAILABLE`: chỉ `ADMIN` theo `BookCopyValidator`.
 
 ## Preconditions

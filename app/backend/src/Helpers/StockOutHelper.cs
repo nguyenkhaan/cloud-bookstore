@@ -86,9 +86,9 @@ public static class StockOutHelper
             normalizedBarcodes.Add(code);
         }
 
-        var trackedCopies = await dbContext.BookCopies
-            .Where(c => normalizedBarcodes.Contains(c.CopyBarcode))
-            .ToListAsync(cancellationToken);
+        var copyIds = await dbContext.BookCopies.AsNoTracking()
+            .Where(c => normalizedBarcodes.Contains(c.CopyBarcode)).Select(c => c.Id).ToListAsync(cancellationToken);
+        var trackedCopies = await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, copyIds, cancellationToken);
 
         var editionIds = trackedCopies.Select(c => c.EditionId).Distinct().ToList();
         var titleByEditionId = editionIds.Count == 0
@@ -117,6 +117,7 @@ public static class StockOutHelper
             }
 
             await BookCopyValidator.EnsureNoActiveReferenceAsync(dbContext, copy.Id, cancellationToken);
+            await InventoryAdjustmentWorkflowHelper.EnsureNoOpenRequestForCopyAsync(dbContext, copy.Id, copy.CopyBarcode, cancellationToken);
 
             var (titleName, volumeLabel) = titleByEditionId.TryGetValue(copy.EditionId, out var info)
                 ? info

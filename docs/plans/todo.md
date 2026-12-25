@@ -186,3 +186,27 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | --- | --- | --- | --- | --- |
 | `CONFIG-001-SALE-004-UI-DATA` | [Dùng chính sách thật trên hồ sơ/POS, bỏ fallback giả và dọn mã chết](../specs/UI-DATA-2026-12-22-no-fake-fallbacks.md) | Codex | IN_REVIEW | Quyền lợi thành viên, giảm giá bán và hạn mức thu mua lấy từ API; tem chỉ in barcode thật, giữ Grade theo dòng phiếu; cấu hình/báo cáo/dashboard không bịa dữ liệu, landing/404/sidebar bỏ placeholder. Backend 715 đạt, 16 test tích hợp bỏ qua; frontend 436/436 đạt, lint/build đạt. Chrome mock: đăng ký, landing, 404 tại 390/768/1440 và hồ sơ khách khi có/thiếu chính sách đạt. Chưa UAT dữ liệu thật. |
 | `AUTH-003-PDR-011` | Giữ đăng ký và xác minh email song song với Admin mời nhân viên | Codex | IN_REVIEW | [PDR-011](../decisions/PDR-011-employee-email-registration.md). Khôi phục 3 endpoint, 2 route và link đăng ký; OpenAPI sinh lại từ backend. AuthServiceTests 93 đạt, 1 test tích hợp bỏ qua; frontend test route/đăng ký đạt. Chờ UAT SMTP và miền email triển khai. |
+
+## PR #61 — sửa lỗi sau review
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `RBAC-002-SALE-008-PR61` | [Sửa người tạo yêu cầu phạt và dùng chung kiểm tra đảo hóa đơn](./PR61-approval-regressions.md) | Codex | DONE | Sửa hai lỗi tái hiện trên `b879dc3`; thêm 7 ca hồi quy và cập nhật fixture trả sách dùng Admin riêng. Backend: 729 đạt, 16 test tích hợp bỏ qua; build đạt (2 warning NU1900 do NuGet). Frontend: 440/441, test HR thiếu chuỗi UI và build TS6133 `pageSubtitle` có sẵn trên base `b265aaf`; lint 0 lỗi/1 warning HR. Không đổi frontend/contract/schema; `git diff --check` sạch. Yêu cầu phạt thiếu audit phải gửi lại trước khi duyệt. |
+
+## HR — sửa lỗi kiểm tra frontend
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `SHIFT-001-PAYROLL-003-HR-CHECKS` | [Dọn subtitle phiếu lương và sửa test lịch ca lỗi thời](./HR-existing-frontend-checks.md) | Codex | DONE | Xóa subtitle/role label/import chết; thay test câu mô tả bằng render với provider/hook thật, kiểm tra quyền/nút và employeeId của 3 role. Workspace: 438/438; cây dev sau PR #61: 441/441. Lint 0 lỗi/0 warning; build đạt, còn cảnh báo bundle >500 kB; `git diff --check` sạch. Không đổi UI/backend/contract. |
+
+## PR #60 — review và chọn phần sửa HR cần thiết
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `EMP-001-ATT-002-PAYROLL-001-PR60` | [Review, sửa và merge luồng HR/payroll](./PR60-hr-payroll-review.md) | Codex | DONE | Ghép PR `41c5d7d` với dev `7657391`; giữ test HR đã có, bỏ lối tắt phiếu lương mất kỳ. Sửa ca qua đêm, giữ Axios status, kiểm tra thời gian trước mutation và quyền resend email. Backend 736 pass/16 integration skip; build 0 warning/error. Frontend 443/443, lint sạch, build đạt (warning chunk >500 kB). Chromium API mô phỏng kiểm tra payload UTC+7, initialize trước approve, keyboard/390–768–1440px; chưa UAT dữ liệu thật/concurrency. `git diff --check` sạch. |
+
+## PR #59 — kiểm kê và khóa tồn kho
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `INV-004-005-PR59` | [Review và merge kiểm kê/khóa bản sách](./PR59-inventory-review.md) | Codex | DONE | Ghép PR `495cde04` với dev `08a75d4`, giữ các sửa HR/guard terminal đã merge. PostgreSQL 17 tái hiện rồi sửa 3 race; 9/9 inventory integration pass, xung đột mã phiên trả 409 và rollback. Backend 748 pass/16 integration ngoài phạm vi skip; build 0 warning/error. Frontend 446/446, lint sạch, build đạt (warning chunk >500 kB có sẵn). Contract regenerate; Chromium API mô phỏng kiểm tra trang 2/phiên cũ, create/scan trùng/close/cancel, quyền list/detail, keyboard và 390–768–1440px. `git diff --check` sạch; chưa UAT dữ liệu thật. |

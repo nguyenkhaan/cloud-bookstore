@@ -430,13 +430,15 @@ function PayrollBatchPayoutModalForm({
             <Button
               className="min-h-[44px]"
               data-testid="hrm05-payout-confirm-btn"
-              disabled={payoutMutation.isPending}
+              disabled={payoutMutation.isPending || isUploading}
               type="submit"
               variant="primary"
             >
-              {payoutMutation.isPending
-                ? 'Đang ghi nhận…'
-                : `Xác nhận chi ${formatVnd(totalAmount)}`}
+              {isUploading
+                ? 'Đang tải chứng từ…'
+                : payoutMutation.isPending
+                  ? 'Đang ghi nhận…'
+                  : `Xác nhận chi ${formatVnd(totalAmount)}`}
             </Button>
           </div>
         </form>

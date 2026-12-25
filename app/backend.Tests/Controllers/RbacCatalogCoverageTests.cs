@@ -73,6 +73,10 @@ public sealed class RbacCatalogCoverageTests
     [InlineData("AuditLog.Search", false, true, true)]
     [InlineData("Editions.GetStockAlerts", false, true, true)]
     [InlineData("Editions.UpdateEditionThresholds", false, true, true)]
+    [InlineData("BookSeries.UpdateBookSeriesImage", false, true, true)]
+    [InlineData("BookSeries.DeleteBookSeriesImage", false, true, true)]
+    [InlineData("BookTitles.UpdateTitleImage", false, true, true)]
+    [InlineData("BookTitles.DeleteTitleImage", false, true, true)]
     public void Newly_catalogued_actions_default_to_the_product_screen_baseline(
         string code, bool cashier, bool warehouse, bool admin)
     {
