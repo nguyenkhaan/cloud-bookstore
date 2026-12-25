@@ -157,8 +157,7 @@ public static class InventoryAdjustmentWorkflowHelper
                     .FirstOrDefaultAsync(c => c.Id == request.InventoryCheckId, cancellationToken)
                     ?? throw new NotFoundException($"Bản ghi kiểm kê '{request.InventoryCheckId}' không tồn tại.");
 
-                var copy = await dbContext.BookCopies
-                    .FirstOrDefaultAsync(c => c.Id == check.CopyId, cancellationToken)
+                var copy = (await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, [check.CopyId], cancellationToken)).FirstOrDefault()
                     ?? throw new NotFoundException($"Bản sách với ID '{check.CopyId}' không tồn tại.");
 
                 await InventoryAdjustmentValidator.EnsureCopyEligibleForStatusAsync(

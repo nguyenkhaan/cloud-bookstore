@@ -4,14 +4,17 @@ import type { BreadcrumbItem } from '@/components/common/Breadcrumb'
 import {
   activateStockReceiptCopies,
   approveStockOut,
+  cancelInventoryCount,
   cancelStockOut,
   cancelStockReceipt,
+  closeInventoryCount,
   completeStockReceipt,
   confirmStockOut,
   createCategory,
   createCopy,
   createCopyLabel,
   createEdition,
+  createInventoryCount,
   createSeries,
   createStockOut,
   createStockReceipt,
@@ -34,6 +37,7 @@ import {
   getCopyHistory,
   getEdition,
   getEditionStockAlerts,
+  getInventoryCount,
   getSeries,
   getStockOut,
   getStockReceipt,
@@ -47,6 +51,7 @@ import {
   listAvailableReceiptLines,
   listEditions,
   listEditionsPage,
+  listInventoryCounts,
   listSeries,
   listSeriesPage,
   listStockOuts,
@@ -60,6 +65,7 @@ import {
   replaceEditionImage,
   replaceSeriesImage,
   replaceTitleImage,
+  scanInventoryCountCopy,
   updateCategory,
   updateCategoryStatus,
   updateCopy,
@@ -81,17 +87,21 @@ import type {
   ActivateStockReceiptCopiesRequest,
   BookCopyListFilters,
   BookEdition,
+  CloseInventoryCountRequest,
   CompleteStockReceiptRequest,
   CreateCategoryRequest,
   CreateCopyRequest,
   CreateEditionRequest,
+  CreateInventoryCountRequest,
   CreateSeriesRequest,
   CreateStockOutRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
   EditionListFilters,
   EditionStockAlertFilters,
+  InventoryCountListFilters,
   SaveTitleRequest,
+  ScanInventoryCountLineRequest,
   SeriesListFilters,
   StockOutListFilters,
   StockReceiptListFilters,
@@ -133,6 +143,8 @@ export const catalogQueryKeys = {
   stockReceiptDetail: (receiptId: string) => ['catalog', 'stock-receipts', 'detail', receiptId] as const,
   stockOuts: (filters: StockOutListFilters = {}) => ['catalog', 'stock-outs', filters] as const,
   stockOutDetail: (stockOutId: string) => ['catalog', 'stock-outs', 'detail', stockOutId] as const,
+  inventoryCounts: (filters: InventoryCountListFilters = {}) => ['catalog', 'inventory-counts', filters] as const,
+  inventoryCountDetail: (countId: string) => ['catalog', 'inventory-counts', 'detail', countId] as const,
   stockAlerts: (filters: EditionStockAlertFilters = {}) => ['catalog', 'editions', 'stock-alerts', filters] as const,
   allEditions: () => ['catalog', 'editions', 'all'] as const,
   title: (titleId: string) => ['catalog', 'titles', titleId] as const,
@@ -213,6 +225,72 @@ export function useCancelStockOutMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['catalog'] })
       queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useInventoryCountsQuery(filters: InventoryCountListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.inventoryCounts(filters),
+    queryFn: () => listInventoryCounts(filters),
+    enabled,
+  })
+}
+
+export function useInventoryCountDetailQuery(countId: string | null) {
+  return useQuery({
+    queryKey: catalogQueryKeys.inventoryCountDetail(countId ?? ''),
+    queryFn: () => getInventoryCount(countId!),
+    enabled: Boolean(countId),
+  })
+}
+
+export function useCreateInventoryCountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (request: CreateInventoryCountRequest) => createInventoryCount(request),
+    onSuccess: (created) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(created.id), created)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
+    },
+  })
+}
+
+export function useScanInventoryCountCopyMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ countId, request }: { countId: string; request: ScanInventoryCountLineRequest }) =>
+      scanInventoryCountCopy(countId, request),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(updated.id), updated)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+    },
+  })
+}
+
+export function useCloseInventoryCountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ countId, request }: { countId: string; request?: CloseInventoryCountRequest }) =>
+      closeInventoryCount(countId, request),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(updated.id), updated)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useCancelInventoryCountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (countId: string) => cancelInventoryCount(countId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(updated.id), updated)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
     },
   })
 }

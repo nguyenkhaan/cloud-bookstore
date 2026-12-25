@@ -22,6 +22,7 @@ import { BookCopyLifecycleDrawer } from '../components/BookCopyLifecycleDrawer'
 import { WarehouseWorkspace } from '../components/WarehouseWorkspace'
 import { AdjustmentRequestsModal } from '../components/inventory-check/AdjustmentRequestsModal'
 import { InventoryCatalogTable } from '../components/inventory-check/InventoryCatalogTable'
+import { InventoryCountPanel } from '../components/inventory-check/InventoryCountPanel'
 import {
   INVENTORY_AVAILABILITY_OPTIONS,
   INVENTORY_LOOKUP_BATCH_SIZE,
@@ -68,6 +69,12 @@ export default function InventoryCheckPage() {
   const { can } = usePermissions()
   const canCreateRequest = can('InventoryAdjustmentRequests.CreateRequest')
   const canDecideRequest = can('InventoryAdjustmentRequests.UpdateRequestStatus')
+  const canReadCounts = can('InventoryCounts.GetCounts')
+  const canReadCountDetails = can('InventoryCounts.GetCountById')
+  const canCreateCount = can('InventoryCounts.CreateCount')
+  const canScanCount = can('InventoryCounts.ScanCopy')
+  const canCloseCount = can('InventoryCounts.CloseCount')
+  const canCancelCount = can('InventoryCounts.CancelCount')
 
   const [scanInput, setScanInput] = useState('')
   const [scanning, setScanning] = useState(false)
@@ -272,6 +279,25 @@ export default function InventoryCheckPage() {
       title="Kiểm kê"
     >
       <div className="space-y-6">
+        <InventoryCountPanel
+          canCancelCount={canCancelCount}
+          canCloseCount={canCloseCount}
+          canCreateCount={canCreateCount}
+          canReadCounts={canReadCounts}
+          canReadCountDetails={canReadCountDetails}
+          canScanCount={canScanCount}
+          categoryOptions={categoryOptions}
+          onClearSelectedCopies={() => {
+            setSelectedMap({})
+            setLastScannedCopyId(null)
+          }}
+          onOpenRequestsModal={() => setIsRequestsModalOpen(true)}
+          onSeriesSearchChange={setSeriesSearch}
+          selectedCopies={selectedCopies}
+          seriesFetching={seriesQuery.isFetching}
+          seriesOptions={seriesOptions}
+        />
+
         <section
           aria-label="Danh mục kiểm kê toàn bộ kho sách"
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-5"

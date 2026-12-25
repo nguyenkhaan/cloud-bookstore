@@ -1,5 +1,6 @@
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
+using backend.src.Dto.BookCopyDto;
 using backend.src.Dto.Common;
 using backend.src.Dto.InventoryAdjustmentDto;
 using backend.src.Exceptions;
@@ -56,7 +57,17 @@ public class InventoryAdjustmentService(
         var checkNote = InventoryAdjustmentValidator.OptionalText(dto.CheckNote, "Ghi chú kiểm kê");
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
         var (existingCheck, copy) = await InventoryAdjustmentWorkflowHelper.ResolveTargetAsync(dbContext, dto, cancellationToken);
+        if (dbContext.Database.IsRelational())
+        {
+            await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, [copy.Id], cancellationToken);
+            await dbContext.Entry(copy).ReloadAsync(cancellationToken);
+        }
+        if (copy.Status == BookCopyStatus.INVENTORY_LOCKED)
+        {
+            throw new ConflictException("Bản sách đang khóa kiểm kê hoặc xuất kho; không thể tạo đề nghị điều chỉnh thủ công.");
+        }
         await InventoryAdjustmentValidator.EnsureCopyEligibleForStatusAsync(dbContext, copy, requestedStatus, cancellationToken);
         await InventoryAdjustmentWorkflowHelper.EnsureNoOpenRequestForCopyAsync(dbContext, copy.Id, copy.CopyBarcode, cancellationToken);
 
@@ -89,6 +100,8 @@ public class InventoryAdjustmentService(
             throw new ConflictException("Mã kiểm kê hoặc yêu cầu điều chỉnh bị trùng lặp. Vui lòng thử lại.");
         }
 
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+
         logger.LogInformation(
             "Created inventory adjustment request {RequestId} for copy {CopyBarcode} -> {RequestedStatus}",
             request.Id, copy.CopyBarcode, requestedStatus);
@@ -112,9 +125,8 @@ public class InventoryAdjustmentService(
             return await CancelAsync(id, new CancelInventoryAdjustmentRequestDto(dto.Reason), isAdmin, auditContext, cancellationToken);
         }
 
-        var request = await dbContext.InventoryAdjustmentRequests
-            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken)
-            ?? throw new NotFoundException($"Yêu cầu điều chỉnh kho với ID '{id}' không tồn tại.");
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var request = await GetRequestForUpdateAsync(id, cancellationToken);
 
         InventoryAdjustmentValidator.EnsureAdminCanProcess(request, isAdmin, actorId);
         InventoryAdjustmentValidator.EnsureStatusTransitionAllowed(request.Status, target);
@@ -131,7 +143,15 @@ public class InventoryAdjustmentService(
             auditContext,
             cancellationToken);
 
+        if (target == InventoryAdjustmentStatus.REJECTED)
+        {
+            var unlockAudit = await RestoreLockedCopyIfApplicableAsync(request.InventoryCheckId, auditContext, cancellationToken);
+            if (unlockAudit is not null) audits.Add(unlockAudit);
+        }
+
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(dbContext, auditLogService, audits, cancellationToken);
+
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
 
         logger.LogInformation(
             "Updated inventory adjustment request {RequestId} -> {Status} by {ActorId}",
@@ -148,9 +168,8 @@ public class InventoryAdjustmentService(
         CancellationToken cancellationToken = default)
     {
         var actorId = InventoryAdjustmentValidator.RequireActorId(auditContext);
-        var request = await dbContext.InventoryAdjustmentRequests
-            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken)
-            ?? throw new NotFoundException($"Yêu cầu điều chỉnh kho với ID '{id}' không tồn tại.");
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
+        var request = await GetRequestForUpdateAsync(id, cancellationToken);
 
         InventoryAdjustmentValidator.EnsureCanCancel(request, isAdmin, actorId);
 
@@ -159,14 +178,84 @@ public class InventoryAdjustmentService(
         request.Status = InventoryAdjustmentStatus.CANCELLED;
         request.RejectionReason = reason;
 
+        var audits = new List<CreateAuditLogEntry>
+        {
+            InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)
+        };
+        var unlockAudit = await RestoreLockedCopyIfApplicableAsync(request.InventoryCheckId, auditContext, cancellationToken);
+        if (unlockAudit is not null) audits.Add(unlockAudit);
+
         await InventoryAdjustmentAuditHelper.SaveWithAuditsAsync(
             dbContext,
             auditLogService,
-            [InventoryAdjustmentAuditHelper.BuildRequestAudit(ActionCancel, request.Id, before, request, reason, auditContext)],
+            audits,
             cancellationToken);
+
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
 
         logger.LogInformation("Cancelled inventory adjustment request {RequestId} by {ActorId}", request.Id, actorId);
         return await GetByIdAsync(request.Id, cancellationToken);
+    }
+
+    private async Task<InventoryAdjustmentRequestModel> GetRequestForUpdateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var request = dbContext.Database.IsRelational()
+            ? await dbContext.InventoryAdjustmentRequests
+                .FromSqlInterpolated($"SELECT * FROM inventory_adjustment_requests WHERE \"Id\" = {id} FOR UPDATE")
+                .FirstOrDefaultAsync(cancellationToken)
+            : await dbContext.InventoryAdjustmentRequests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+        return request ?? throw new NotFoundException($"Yêu cầu điều chỉnh kho với ID '{id}' không tồn tại.");
+    }
+
+    private async Task<CreateAuditLogEntry?> RestoreLockedCopyIfApplicableAsync(
+        Guid checkId,
+        AuditLogContext auditContext,
+        CancellationToken cancellationToken)
+    {
+        var check = await dbContext.InventoryChecks
+            .FirstOrDefaultAsync(x => x.Id == checkId, cancellationToken);
+        if (check is null || check.ExpectedStatus == BookCopyStatus.INVENTORY_LOCKED)
+        {
+            return null;
+        }
+
+        var copy = (await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, [check.CopyId], cancellationToken)).FirstOrDefault();
+        if (copy is null || copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+        {
+            return null;
+        }
+
+        var hasActiveCount = await (
+            from line in dbContext.InventoryCountLines.AsNoTracking()
+            join count in dbContext.InventoryCounts.AsNoTracking() on line.CountId equals count.Id
+            where line.CopyId == copy.Id && count.Status == InventoryCountStatus.IN_PROGRESS
+            select line.Id).AnyAsync(cancellationToken);
+        if (hasActiveCount)
+        {
+            return null;
+        }
+
+        var hasActiveStockOut = await (
+            from line in dbContext.StockOutLines.AsNoTracking()
+            join slip in dbContext.StockOuts.AsNoTracking() on line.StockOutId equals slip.Id
+            where line.CopyId == copy.Id &&
+                  (slip.Status == ApprovalStatus.DRAFT ||
+                   slip.Status == ApprovalStatus.PENDING_APPROVAL ||
+                   slip.Status == ApprovalStatus.APPROVED)
+            select line.Id).AnyAsync(cancellationToken);
+        if (hasActiveStockOut)
+        {
+            return null;
+        }
+
+        var before = copy.ToAuditSnapshot();
+        copy.Status = check.ExpectedStatus;
+        return InventoryAdjustmentAuditHelper.BuildCopyStatusAudit(
+            copy,
+            before,
+            check.CheckCode,
+            "Đề nghị bị từ chối hoặc hủy; giải phóng khóa kiểm kê.",
+            auditContext);
     }
 
     public async Task DeleteByRetentionAsync(

@@ -557,3 +557,21 @@ export type StockOutListFilters = {
   page?: number
   pageSize?: number
 }
+
+export type InventoryCountStatus = components['schemas']['InventoryCountStatus']
+
+export type InventoryCountListFilters = {
+  search?: string
+  status?: InventoryCountStatus | ''
+  page?: number
+  pageSize?: number
+}
+
+export type CreateInventoryCountRequest = components['schemas']['CreateInventoryCountRequest']
+export type ScanInventoryCountLineRequest = Omit<components['schemas']['ScanInventoryCountLineRequest'], 'observedStatus'> & {
+  observedStatus?: 'AVAILABLE' | 'DAMAGED' | null
+}
+export type CloseInventoryCountRequest = components['schemas']['CloseInventoryCountRequest']
+export type InventoryCountLineItem = components['schemas']['InventoryCountLineResponse']
+export type InventoryCountSummary = components['schemas']['InventoryCountSummaryResponse']
+export type InventoryCountDetail = components['schemas']['InventoryCountDetailResponse']

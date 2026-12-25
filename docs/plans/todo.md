@@ -204,3 +204,9 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | ID | Việc | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
 | `EMP-001-ATT-002-PAYROLL-001-PR60` | [Review, sửa và merge luồng HR/payroll](./PR60-hr-payroll-review.md) | Codex | DONE | Ghép PR `41c5d7d` với dev `7657391`; giữ test HR đã có, bỏ lối tắt phiếu lương mất kỳ. Sửa ca qua đêm, giữ Axios status, kiểm tra thời gian trước mutation và quyền resend email. Backend 736 pass/16 integration skip; build 0 warning/error. Frontend 443/443, lint sạch, build đạt (warning chunk >500 kB). Chromium API mô phỏng kiểm tra payload UTC+7, initialize trước approve, keyboard/390–768–1440px; chưa UAT dữ liệu thật/concurrency. `git diff --check` sạch. |
+
+## PR #59 — kiểm kê và khóa tồn kho
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `INV-004-005-PR59` | [Review và merge kiểm kê/khóa bản sách](./PR59-inventory-review.md) | Codex | DONE | Ghép PR `495cde04` với dev `08a75d4`, giữ các sửa HR/guard terminal đã merge. PostgreSQL 17 tái hiện rồi sửa 3 race; 9/9 inventory integration pass, xung đột mã phiên trả 409 và rollback. Backend 748 pass/16 integration ngoài phạm vi skip; build 0 warning/error. Frontend 446/446, lint sạch, build đạt (warning chunk >500 kB có sẵn). Contract regenerate; Chromium API mô phỏng kiểm tra trang 2/phiên cũ, create/scan trùng/close/cancel, quyền list/detail, keyboard và 390–768–1440px. `git diff --check` sạch; chưa UAT dữ liệu thật. |

@@ -11,6 +11,7 @@ const readSource = (...parts) => readFileSync(path.join(frontendRoot, 'src', ...
 let server
 let utils
 let catalogService
+let privateClient
 
 before(async () => {
   server = await createServer({
@@ -19,6 +20,7 @@ before(async () => {
   })
   utils = await server.ssrLoadModule('/src/features/catalog/components/inventory-check/inventory-check.utils.ts')
   catalogService = await server.ssrLoadModule('/src/features/catalog/catalog.service.ts')
+  ;({ privateClient } = await server.ssrLoadModule('/src/api/client.ts'))
 })
 
 after(async () => {
@@ -27,6 +29,36 @@ after(async () => {
 
 test('catalog service exposes listBookCopiesPage for paginated warehouse inventory', () => {
   assert.equal(typeof catalogService.listBookCopiesPage, 'function')
+})
+
+test('inventory count service preserves pagination and sends CopyBarcodes at the API boundary', async (t) => {
+  const payload = { scopeLabel: 'Kệ A', copyBarcodes: ['BC00000001', 'BC00000002'] }
+  t.mock.method(privateClient, 'get', async (url, config) => {
+    assert.equal(url, '/inventory-counts')
+    assert.deepEqual(config.params, { Page: 2, PageSize: 10 })
+    return { data: { items: [{ id: 'older-active-count' }], page: 2, pageSize: 10, totalCount: 11, totalPages: 2, hasPreviousPage: true, hasNextPage: false } }
+  })
+  t.mock.method(privateClient, 'post', async (url, body) => {
+    assert.equal(url, '/inventory-counts')
+    assert.deepEqual(body, payload)
+    return { data: { id: 'created-count' } }
+  })
+  const page = await catalogService.listInventoryCounts({ page: 2, pageSize: 10 })
+  assert.equal(page.items[0].id, 'older-active-count')
+  assert.equal(page.hasPreviousPage, true)
+  assert.equal(page.hasNextPage, false)
+  assert.equal((await catalogService.createInventoryCount(payload)).id, 'created-count')
+})
+
+test('inventory scan preserves a duplicate conflict status and server message', async (t) => {
+  t.mock.method(privateClient, 'post', async () => {
+    throw { isAxiosError: true, response: { status: 409, data: { message: 'Bản sách đã được quét.' } } }
+  })
+  await assert.rejects(catalogService.scanInventoryCountCopy('count/1', { copyBarcode: 'BC00000001' }), error => {
+    assert.equal(error.status, 409)
+    assert.equal(error.message, 'Bản sách đã được quét.')
+    return true
+  })
 })
 
 test('upsertSelectedCopy and toggleSelectedCopy manage cross-page selection cleanly', () => {
@@ -133,4 +165,24 @@ test('InventoryCheckPage unifies full warehouse inventory with barcode auto-sele
   assert.match(table, /Trang trước/)
   assert.match(table, /Trang sau/)
   assert.match(modal, /Thử lại/)
+})
+
+test('catalog service and InventoryCheckPage wire scoped inventory count APIs', () => {
+  assert.equal(typeof catalogService.listInventoryCounts, 'function')
+  assert.equal(typeof catalogService.getInventoryCount, 'function')
+  assert.equal(typeof catalogService.createInventoryCount, 'function')
+  assert.equal(typeof catalogService.scanInventoryCountCopy, 'function')
+  assert.equal(typeof catalogService.closeInventoryCount, 'function')
+  assert.equal(typeof catalogService.cancelInventoryCount, 'function')
+
+  const page = readSource('features', 'catalog', 'pages', 'InventoryCheckPage.tsx')
+  const panel = readSource('features', 'catalog', 'components', 'inventory-check', 'InventoryCountPanel.tsx')
+
+  assert.match(page, /InventoryCountPanel/)
+  assert.match(panel, /useInventoryCountsQuery/)
+  assert.match(panel, /useInventoryCountDetailQuery/)
+  assert.match(panel, /useCreateInventoryCountMutation/)
+  assert.match(panel, /useScanInventoryCountCopyMutation/)
+  assert.match(panel, /useCloseInventoryCountMutation/)
+  assert.match(panel, /useCancelInventoryCountMutation/)
 })

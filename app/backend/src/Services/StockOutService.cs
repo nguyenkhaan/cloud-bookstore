@@ -35,6 +35,7 @@ public class StockOutService(
 
         var (normalizedType, typeLabel, targetStatus) = StockOutHelper.ResolveStockOutType(request.StockOutType);
         var reason = StockOutHelper.ValidateReason(request.Reason);
+        await using var transaction = await SaleInvoiceHelper.BeginTransactionIfRelationalAsync(dbContext, cancellationToken);
         var resolvedCopies = await StockOutHelper.ValidateAndLoadCopiesAsync(dbContext, request.Lines, cancellationToken);
 
         var now = DateTime.UtcNow;
@@ -139,6 +140,7 @@ public class StockOutService(
                 cancellationToken);
         }
 
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return await StockOutHelper.GetByIdAsync(dbContext, slipId, cancellationToken);
     }
 

@@ -19,7 +19,8 @@ public record CreateInventoryCountRequest(
     Guid? CategoryId = null,
     Guid? SeriesId = null,
     IReadOnlyList<Guid>? CopyIds = null,
-    string? Note = null
+    string? Note = null,
+    IReadOnlyList<string>? CopyBarcodes = null
 );
 
 public record ScanInventoryCountLineRequest(

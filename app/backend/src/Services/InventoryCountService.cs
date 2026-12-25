@@ -7,6 +7,7 @@ using backend.src.Helpers;
 using backend.src.Models;
 using backend.src.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace backend.src.Services;
 
@@ -99,13 +100,32 @@ public class InventoryCountService(
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
         var shelf = string.IsNullOrWhiteSpace(request.ShelfCode) ? null : request.ShelfCode.Trim();
-        var hasScope = shelf is not null || request.CategoryId.HasValue || request.SeriesId.HasValue || (request.CopyIds is { Count: > 0 });
+        string[]? normalizedBarcodes = null;
+        if (request.CopyBarcodes is { Count: > 0 })
+        {
+            normalizedBarcodes = request.CopyBarcodes.Select(BookCopyValidator.NormalizeBarcode).ToArray()!;
+            if (normalizedBarcodes.Length > 1000 ||
+                normalizedBarcodes.Any(string.IsNullOrWhiteSpace) ||
+                normalizedBarcodes.Distinct().Count() != normalizedBarcodes.Length)
+            {
+                throw new BadRequestException("Danh sách CopyBarcode phải có 1–1000 mã duy nhất, không rỗng.");
+            }
+        }
+
+        var hasScope = shelf is not null
+            || request.CategoryId.HasValue
+            || request.SeriesId.HasValue
+            || (request.CopyIds is { Count: > 0 })
+            || (normalizedBarcodes is { Length: > 0 });
         if (!hasScope)
         {
             throw new BadRequestException("Vui lòng chọn phạm vi kiểm kê (kệ, thể loại, bộ sách hoặc danh sách bản sách).");
         }
 
-        var query = from c in dbContext.BookCopies
+        var isRelational = dbContext.Database.IsRelational();
+        await using var tx = isRelational ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        var query = from c in dbContext.BookCopies.AsNoTracking()
                     join e in dbContext.Editions.AsNoTracking() on c.EditionId equals e.Id
                     join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
                     select new { Copy = c, Title = t };
@@ -114,6 +134,11 @@ public class InventoryCountService(
         {
             var ids = request.CopyIds.Distinct().ToList();
             query = query.Where(x => ids.Contains(x.Copy.Id));
+        }
+
+        if (normalizedBarcodes is { Length: > 0 })
+        {
+            query = query.Where(x => normalizedBarcodes.Contains(x.Copy.CopyBarcode));
         }
 
         if (shelf is not null)
@@ -138,9 +163,12 @@ public class InventoryCountService(
             throw new BadRequestException("Không tìm thấy bản sách nào thuộc phạm vi kiểm kê đã chọn.");
         }
 
-        var scopedCopies = await dbContext.BookCopies
-            .Where(c => scopedCopyIds.Contains(c.Id))
-            .ToListAsync(cancellationToken);
+        var scopedCopies = await SaleInvoiceHelper.LockBookCopiesByIdsAsync(dbContext, scopedCopyIds, cancellationToken);
+
+        if (normalizedBarcodes is { Length: > 0 } && scopedCopies.Count != normalizedBarcodes.Length)
+        {
+            throw new BadRequestException("Một hoặc nhiều CopyBarcode không tồn tại hoặc không khớp phạm vi lọc.");
+        }
 
         var lockedCopy = scopedCopies.FirstOrDefault(c => c.Status == BookCopyStatus.INVENTORY_LOCKED);
         if (lockedCopy is not null)
@@ -152,6 +180,32 @@ public class InventoryCountService(
         if (countableCopies.Count == 0)
         {
             throw new BadRequestException("Không có bản sách khả dụng nào trong phạm vi để lập phiên kiểm kê.");
+        }
+
+        if (normalizedBarcodes is { Length: > 0 } && countableCopies.Count != normalizedBarcodes.Length)
+        {
+            throw new ConflictException("Chỉ bản sách khả dụng, hư hỏng hoặc chờ nhập mới được đưa vào phiên kiểm kê.");
+        }
+
+        var countableIds = countableCopies.Select(c => c.Id).ToArray();
+        var openAdjustmentsQuery =
+            from adjustment in dbContext.InventoryAdjustmentRequests.AsNoTracking()
+            join check in dbContext.InventoryChecks.AsNoTracking() on adjustment.InventoryCheckId equals check.Id
+            where countableIds.Contains(check.CopyId) &&
+                  (adjustment.Status == InventoryAdjustmentStatus.PENDING_APPROVAL ||
+                   adjustment.Status == InventoryAdjustmentStatus.APPROVED)
+            select adjustment.Id;
+
+        if (await openAdjustmentsQuery.AnyAsync(cancellationToken))
+        {
+            throw new ConflictException("Một bản sách trong phạm vi đang có đề nghị điều chỉnh chờ xử lý.");
+        }
+
+        var previousStatuses = countableCopies.ToDictionary(c => c.Id, c => c.Status);
+
+        foreach (var copy in countableCopies)
+        {
+            copy.Status = BookCopyStatus.INVENTORY_LOCKED;
         }
 
         var now = DateTime.UtcNow;
@@ -184,28 +238,28 @@ public class InventoryCountService(
             CreatedAt = now
         };
 
-        var lines = new List<InventoryCountLineModel>(countableCopies.Count);
-        foreach (var copy in countableCopies)
+        var lines = countableCopies.Select(copy => new InventoryCountLineModel
         {
-            var prev = copy.Status;
-            // BR-INV-002: Lock every book copy in scope so POS sales/rentals cannot touch it while counting.
-            copy.Status = BookCopyStatus.INVENTORY_LOCKED;
-
-            lines.Add(new InventoryCountLineModel
-            {
-                Id = Guid.NewGuid(),
-                CountId = session.Id,
-                CopyId = copy.Id,
-                CopyBarcode = copy.CopyBarcode,
-                PreviousStatus = prev,
-                ExpectedStatus = prev,
-                IsScanned = false
-            });
-        }
+            Id = Guid.NewGuid(),
+            CountId = session.Id,
+            CopyId = copy.Id,
+            CopyBarcode = copy.CopyBarcode,
+            PreviousStatus = previousStatuses[copy.Id],
+            ExpectedStatus = previousStatuses[copy.Id],
+            IsScanned = false
+        }).ToList();
 
         dbContext.InventoryCounts.Add(session);
         dbContext.InventoryCountLines.AddRange(lines);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException("Mã phiên kiểm kê vừa được sử dụng. Vui lòng mở lại phiên.");
+        }
 
         await auditLogService.CreateAuditLogEntryAsync(
             new CreateAuditLogEntry(
@@ -217,6 +271,11 @@ public class InventoryCountService(
                 session.Note ?? $"Mở phiên kiểm kê {session.CountCode} và khóa {countableCopies.Count} bản sách",
                 effectiveAuditCtx),
             cancellationToken);
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken);
+        }
 
         return await BuildDetailAsync(session.Id, 0, cancellationToken);
     }
@@ -231,8 +290,16 @@ public class InventoryCountService(
         var barcode = BookCopyValidator.NormalizeBarcode(request.CopyBarcode)
             ?? throw new BadRequestException("CopyBarcode không được để trống.");
 
-        var session = await dbContext.InventoryCounts.FirstOrDefaultAsync(c => c.Id == countId, cancellationToken)
-            ?? throw new NotFoundException($"Không tìm thấy phiên kiểm kê '{countId}'.");
+        if (request.ObservedStatus is { } requestedObserved &&
+            requestedObserved is not (BookCopyStatus.AVAILABLE or BookCopyStatus.DAMAGED))
+        {
+            throw new BadRequestException("Trạng thái quét chỉ có thể là AVAILABLE hoặc DAMAGED.");
+        }
+
+        var isRelational = dbContext.Database.IsRelational();
+        await using var tx = isRelational ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        var session = await LockSessionForUpdateAsync(countId, isRelational, cancellationToken);
 
         if (session.Status != InventoryCountStatus.IN_PROGRESS)
         {
@@ -243,8 +310,12 @@ public class InventoryCountService(
             .FirstOrDefaultAsync(l => l.CountId == countId && l.CopyBarcode == barcode, cancellationToken)
             ?? throw new BadRequestException($"Bản sách '{barcode}' không thuộc phạm vi của phiên kiểm kê '{session.CountCode}'.");
 
+        if (line.IsScanned)
+        {
+            throw new ConflictException($"Bản sách '{barcode}' đã được quét trong phiên kiểm kê này.");
+        }
+
         var observed = request.ObservedStatus ?? line.ExpectedStatus;
-        var wasScanned = line.IsScanned;
         line.IsScanned = true;
         line.ScannedAt = DateTime.UtcNow;
         line.ScannedBy = actorId;
@@ -255,13 +326,15 @@ public class InventoryCountService(
             : observed == BookCopyStatus.DAMAGED
                 ? InventoryVarianceType.DAMAGED
                 : InventoryVarianceType.UNEXPECTED_STATUS;
-
-        if (!wasScanned)
-        {
-            session.ScannedCount++;
-        }
+        session.ScannedCount++;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken);
+        }
+
         return await BuildDetailAsync(countId, 0, cancellationToken);
     }
 
@@ -274,8 +347,10 @@ public class InventoryCountService(
         var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
-        var session = await dbContext.InventoryCounts.FirstOrDefaultAsync(c => c.Id == countId, cancellationToken)
-            ?? throw new NotFoundException($"Không tìm thấy phiên kiểm kê '{countId}'.");
+        var isRelational = dbContext.Database.IsRelational();
+        await using var tx = isRelational ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        var session = await LockSessionForUpdateAsync(countId, isRelational, cancellationToken);
 
         if (session.Status != InventoryCountStatus.IN_PROGRESS)
         {
@@ -293,11 +368,16 @@ public class InventoryCountService(
 
         var now = DateTime.UtcNow;
         var varianceCount = 0;
-        var createdAdjustments = 0;
+        var createdAdjustments = new List<InventoryAdjustmentRequestModel>();
         var createAdjustments = request?.CreateAdjustmentRequestsForVariances ?? true;
 
         foreach (var line in lines)
         {
+            if (!copiesById.TryGetValue(line.CopyId, out var copy) || copy.Status != BookCopyStatus.INVENTORY_LOCKED)
+            {
+                throw new ConflictException($"Bản sách '{line.CopyBarcode}' đã bị thay đổi ngoài phiên kiểm kê.");
+            }
+
             if (!line.IsScanned)
             {
                 line.ObservedStatus = BookCopyStatus.LOST;
@@ -310,10 +390,14 @@ public class InventoryCountService(
                 varianceCount++;
                 if (createAdjustments)
                 {
+                    await InventoryAdjustmentWorkflowHelper.EnsureNoOpenRequestForCopyAsync(
+                        dbContext, copy.Id, copy.CopyBarcode, cancellationToken);
+
+                    var rawCode = $"{session.CountCode}-{createdAdjustments.Count + 1:D2}";
                     var check = new InventoryCheckModel
                     {
                         Id = Guid.NewGuid(),
-                        CheckCode = $"{session.CountCode}-{createdAdjustments + 1:D2}"[..Math.Min(20, $"{session.CountCode}-{createdAdjustments + 1:D2}".Length)],
+                        CheckCode = rawCode[..Math.Min(20, rawCode.Length)],
                         CopyId = line.CopyId,
                         ExpectedStatus = line.ExpectedStatus,
                         ObservedStatus = line.ObservedStatus,
@@ -335,10 +419,15 @@ public class InventoryCountService(
                     };
                     dbContext.InventoryChecks.Add(check);
                     dbContext.InventoryAdjustmentRequests.Add(adj);
-                    createdAdjustments++;
+                    createdAdjustments.Add(adj);
+                }
+                else
+                {
+                    // No adjustment request created -> release lock immediately so copy is not stuck in INVENTORY_LOCKED.
+                    copy.Status = line.PreviousStatus;
                 }
             }
-            else if (copiesById.TryGetValue(line.CopyId, out var copy) && copy.Status == BookCopyStatus.INVENTORY_LOCKED)
+            else
             {
                 // Release matched copies immediately back to their previous status.
                 copy.Status = line.PreviousStatus;
@@ -362,12 +451,30 @@ public class InventoryCountService(
                 AuditEntityType,
                 session.Id,
                 null,
-                new { session.CountCode, session.ExpectedCount, session.ScannedCount, session.VarianceCount, CreatedAdjustmentRequests = createdAdjustments },
+                new { session.CountCode, session.ExpectedCount, session.ScannedCount, session.VarianceCount, CreatedAdjustmentRequests = createdAdjustments.Count },
                 $"Đóng phiên kiểm kê {session.CountCode}: {session.ScannedCount}/{session.ExpectedCount} khớp, {varianceCount} chênh lệch",
                 effectiveAuditCtx),
             cancellationToken);
 
-        return await BuildDetailAsync(countId, createdAdjustments, cancellationToken);
+        foreach (var adjustment in createdAdjustments)
+        {
+            await auditLogService.CreateAuditLogEntryAsync(
+                InventoryAdjustmentAuditHelper.BuildRequestAudit(
+                    InventoryAdjustmentAuditHelper.ActionCreate,
+                    adjustment.Id,
+                    null,
+                    adjustment,
+                    adjustment.Reason,
+                    effectiveAuditCtx),
+                cancellationToken);
+        }
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken);
+        }
+
+        return await BuildDetailAsync(countId, createdAdjustments.Count, cancellationToken);
     }
 
     public async Task<InventoryCountDetailResponse> CancelAsync(
@@ -378,8 +485,10 @@ public class InventoryCountService(
         var actorId = await StockReceiptValidator.ResolveActorIdAsync(dbContext, auditContext, cancellationToken);
         var effectiveAuditCtx = new AuditLogContext(actorId, auditContext.IpAddress);
 
-        var session = await dbContext.InventoryCounts.FirstOrDefaultAsync(c => c.Id == countId, cancellationToken)
-            ?? throw new NotFoundException($"Không tìm thấy phiên kiểm kê '{countId}'.");
+        var isRelational = dbContext.Database.IsRelational();
+        await using var tx = isRelational ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        var session = await LockSessionForUpdateAsync(countId, isRelational, cancellationToken);
 
         if (session.Status != InventoryCountStatus.IN_PROGRESS)
         {
@@ -397,10 +506,12 @@ public class InventoryCountService(
 
         foreach (var line in lines)
         {
-            if (copiesById.TryGetValue(line.CopyId, out var copy) && copy.Status == BookCopyStatus.INVENTORY_LOCKED)
+            if (!copiesById.TryGetValue(line.CopyId, out var copy) || copy.Status != BookCopyStatus.INVENTORY_LOCKED)
             {
-                copy.Status = line.PreviousStatus;
+                throw new ConflictException($"Bản sách '{line.CopyBarcode}' đã bị thay đổi ngoài phiên kiểm kê.");
             }
+
+            copy.Status = line.PreviousStatus;
         }
 
         session.Status = InventoryCountStatus.CANCELLED;
@@ -420,7 +531,27 @@ public class InventoryCountService(
                 effectiveAuditCtx),
             cancellationToken);
 
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken);
+        }
+
         return await BuildDetailAsync(countId, 0, cancellationToken);
+    }
+
+    private async Task<InventoryCountModel> LockSessionForUpdateAsync(
+        Guid countId,
+        bool isRelational,
+        CancellationToken cancellationToken)
+    {
+        var session = isRelational
+            ? await dbContext.InventoryCounts
+                .FromSqlInterpolated($"SELECT * FROM inventory_counts WHERE \"Id\" = {countId} FOR UPDATE")
+                .FirstOrDefaultAsync(cancellationToken)
+            : await dbContext.InventoryCounts
+                .FirstOrDefaultAsync(c => c.Id == countId, cancellationToken);
+
+        return session ?? throw new NotFoundException($"Không tìm thấy phiên kiểm kê '{countId}'.");
     }
 
     private async Task<InventoryCountDetailResponse> BuildDetailAsync(
