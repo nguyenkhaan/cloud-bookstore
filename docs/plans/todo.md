@@ -192,3 +192,9 @@ File này chỉ theo dõi trạng thái, owner và evidence. Nội dung acceptan
 | ID | Việc | Owner | Trạng thái | Evidence |
 | --- | --- | --- | --- | --- |
 | `RBAC-002-SALE-008-PR61` | [Sửa người tạo yêu cầu phạt và dùng chung kiểm tra đảo hóa đơn](./PR61-approval-regressions.md) | Codex | DONE | Sửa hai lỗi tái hiện trên `b879dc3`; thêm 7 ca hồi quy và cập nhật fixture trả sách dùng Admin riêng. Backend: 729 đạt, 16 test tích hợp bỏ qua; build đạt (2 warning NU1900 do NuGet). Frontend: 440/441, test HR thiếu chuỗi UI và build TS6133 `pageSubtitle` có sẵn trên base `b265aaf`; lint 0 lỗi/1 warning HR. Không đổi frontend/contract/schema; `git diff --check` sạch. Yêu cầu phạt thiếu audit phải gửi lại trước khi duyệt. |
+
+## HR — sửa lỗi kiểm tra frontend
+
+| ID | Việc | Owner | Trạng thái | Evidence |
+| --- | --- | --- | --- | --- |
+| `SHIFT-001-PAYROLL-003-HR-CHECKS` | [Dọn subtitle phiếu lương và sửa test lịch ca lỗi thời](./HR-existing-frontend-checks.md) | Codex | DONE | Xóa subtitle/role label/import chết; thay test câu mô tả bằng render với provider/hook thật, kiểm tra quyền/nút và employeeId của 3 role. Workspace: 438/438; cây dev sau PR #61: 441/441. Lint 0 lỗi/0 warning; build đạt, còn cảnh báo bundle >500 kB; `git diff --check` sạch. Không đổi UI/backend/contract. |

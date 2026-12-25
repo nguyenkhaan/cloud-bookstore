@@ -13,7 +13,7 @@ import {
   PayslipSourceDrawer,
   type PayslipSourceDrawerType,
 } from '../components/PayslipSourceDrawer'
-import { formatHrRoleLabel, isHrAdmin, resolveHrRoleCode } from '../hr-role.util'
+import { isHrAdmin, resolveHrRoleCode } from '../hr-role.util'
 import { useEmployeePayslipDetailQuery, useMyPayslipDetailQuery } from '../hr-payroll.hook'
 
 export default function PayslipPage() {
@@ -24,7 +24,6 @@ export default function PayslipPage() {
   const currentUser = session?.user
   const effectiveRoleCode = resolveHrRoleCode(currentUser)
   const isAdmin = isHrAdmin(effectiveRoleCode)
-  const effectiveRoleLabel = formatHrRoleLabel(effectiveRoleCode)
   const [periodKey, setPeriodKey] = useState<string>('')
   const [drawerType, setDrawerType] = useState<PayslipSourceDrawerType | null>(null)
   const payslipQuery = useEmployeePayslipDetailQuery(routeEmployeeId ?? '', periodKey, Boolean(routeEmployeeId))
@@ -41,12 +40,6 @@ export default function PayslipPage() {
 
   const headerUser = currentUser
   const hasPayslip = Boolean(payslip?.hasPayslip)
-
-  const pageSubtitle = !hasPayslip
-    ? `${currentUser.name} · ${effectiveRoleLabel}`
-    : isAdmin && routeEmployeeId
-      ? `Góc nhìn Admin · Đối soát phiếu lương của ${payslip?.employeeName ?? ''}`
-      : `Phiếu lương của bạn · ${payslip?.employeeCode ?? ''} · ${effectiveRoleLabel}`
 
   return (
     <MainLayout
