@@ -13,13 +13,15 @@ type TitleEditorDialogProps = {
   onSave: (request: SaveTitleRequest) => Promise<void>
   series: BookSeries[]
   title?: BookTitle
+  /** A new title starts in the series the list is filtered by. */
+  defaultSeriesId?: string
 }
 
-export function TitleEditorDialog({ onClose, onSave, series, title }: TitleEditorDialogProps) {
+export function TitleEditorDialog({ defaultSeriesId, onClose, onSave, series, title }: TitleEditorDialogProps) {
   const [name, setName] = useState(title?.name ?? '')
   const [author, setAuthor] = useState(title?.author ?? '')
   const [volumeLabel, setVolumeLabel] = useState(title?.volumeLabel ?? '')
-  const [seriesId, setSeriesId] = useState(title?.seriesId ?? '')
+  const [seriesId, setSeriesId] = useState(title ? title.seriesId ?? '' : defaultSeriesId ?? '')
   const [seriesSearch, setSeriesSearch] = useState('')
   const [description, setDescription] = useState(title?.description ?? '')
   const [coverImageUrl, setCoverImageUrl] = useState(title?.coverImageUrl ?? '')

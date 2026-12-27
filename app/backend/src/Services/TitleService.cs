@@ -64,7 +64,7 @@ public class TitleService(
                              from s in series.DefaultIfEmpty()
                              join c in dbContext.Categories.AsNoTracking() on t.CategoryId equals c.Id into categories
                              from c in categories.DefaultIfEmpty()
-                             orderby t.Name
+                             orderby t.Name, t.VolumeLabel, t.CreatedAt, t.Id
                              select new
                              {
                                  Response = new TitleResponse(

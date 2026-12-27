@@ -11,7 +11,7 @@ import { BookCopyLifecycleDrawer } from '../components/BookCopyLifecycleDrawer'
 import { CatalogPagination } from '../components/CatalogPagination'
 import { CatalogWorkspace } from '../components/CatalogWorkspace'
 import { CopyEditorDialog } from '../components/CopyEditorDialog'
-import { CoverTile } from '../components/CoverTile'
+import { ZoomableCover } from '../components/ZoomableCover'
 import { EditionEditorDialog } from '../components/EditionEditorDialog'
 import { ErrorState, LoadingRows } from './SeriesListPage'
 
@@ -65,7 +65,7 @@ export default function EditionDetailPage() {
     title={titleQuery.data?.name || 'Chi tiết ấn bản'}>
     {actionError && <p className="text-sm text-rose-700" role="alert">{actionError}</p>}
     <Card padding="none"><div className="flex flex-col gap-5 p-5 sm:flex-row">
-      <CoverTile className="aspect-[3/4] w-28 shrink-0 rounded-lg border border-slate-200" imageUrl={edition.coverImageUrl} title={displayName} />
+      <ZoomableCover className="aspect-[3/4] w-28 shrink-0 rounded-lg border border-slate-200" imageUrl={edition.coverImageUrl} title={displayName} />
       <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-bold text-slate-900">{displayName}</h2><ActiveBadge active={edition.isActive} /></div>
         <p className="mt-1 text-sm text-slate-500">{edition.publisher || 'Chưa có nhà xuất bản'}{edition.publishYear ? ` · ${edition.publishYear}` : ''}</p>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><Fact label="ISBN" value={edition.isbn || 'Không ISBN'} /><Fact label="Lần in" value={edition.printingStatement || '—'} /><Fact label="Định dạng" value={edition.format || '—'} /><Fact label="Giá bìa" value={formatVnd(edition.coverPrice)} /></dl>

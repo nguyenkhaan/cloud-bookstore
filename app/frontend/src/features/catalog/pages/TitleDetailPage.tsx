@@ -9,7 +9,7 @@ import type { CreateEditionRequest } from '../catalog.type'
 import { ActiveBadge } from '../components/CatalogStatusBadge'
 import { CatalogPagination } from '../components/CatalogPagination'
 import { CatalogWorkspace } from '../components/CatalogWorkspace'
-import { CoverTile } from '../components/CoverTile'
+import { ZoomableCover } from '../components/ZoomableCover'
 import { EditionEditorDialog } from '../components/EditionEditorDialog'
 import { EditionInlineCopies } from '../components/EditionInlineCopies'
 import { TitleEditorDialog } from '../components/TitleEditorDialog'
@@ -49,7 +49,7 @@ export default function TitleDetailPage() {
     >
       <Card padding="none">
         <div className="grid gap-5 p-5 sm:grid-cols-[130px_1fr]">
-          <CoverTile className="aspect-[3/4] w-30 rounded-xl border border-slate-200 shadow-md" imageUrl={title.coverImageUrl} title={title.name} />
+          <ZoomableCover className="aspect-[3/4] w-30 rounded-xl border border-slate-200 shadow-md" imageUrl={title.coverImageUrl} title={title.name} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[11px] font-bold tracking-[0.16em] text-indigo-600">ĐẦU SÁCH / NỘI DUNG CHUNG</p><h2 className="mt-1 text-lg font-bold text-slate-900">{title.name}</h2><p className="mt-1 text-sm text-slate-500">{title.author || 'Chưa cập nhật tác giả'} {title.volumeLabel ? `• ${title.volumeLabel}` : ''}</p></div><ActiveBadge active={title.isActive} /></div>
             <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-3"><Info label="Bộ sách" value={title.seriesName || 'Sách độc lập'} /><Info label="Số ấn bản" value={String(totalEditionsCount)} /><Info label="Ảnh bìa" value={title.coverImageUrl ? 'Đã tải lên Cloudinary' : 'Chưa có'} /></dl>

@@ -1,3 +1,4 @@
+import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -51,7 +52,13 @@ export default function TitleListPage() {
 
   const handleSave = async (request: Parameters<typeof createTitle.mutateAsync>[0]) => {
     if (!canCreate) return
-    await createTitle.mutateAsync(request)
+    const created = await createTitle.mutateAsync(request)
+    // Say where the new title went when the current filter hides it.
+    if (seriesId && (created.seriesId ?? '') !== seriesId) {
+      notify.success(`Đã tạo "${created.name}". Đầu sách không thuộc bộ đang lọc nên không hiện ở đây.`)
+    } else {
+      notify.success(`Đã tạo "${created.name}".`)
+    }
   }
 
   return (
@@ -124,7 +131,7 @@ export default function TitleListPage() {
           />
         )}
       </Card>
-      {isEditorOpen && <TitleEditorDialog onClose={() => setIsEditorOpen(false)} onSave={handleSave} series={series} />}
+      {isEditorOpen && <TitleEditorDialog defaultSeriesId={seriesId || undefined} onClose={() => setIsEditorOpen(false)} onSave={handleSave} series={series} />}
     </CatalogWorkspace>
   )
 }
