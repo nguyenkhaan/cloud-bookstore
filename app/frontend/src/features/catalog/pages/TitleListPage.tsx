@@ -21,7 +21,8 @@ export default function TitleListPage() {
   const { can } = usePermissions()
   const canCreate = can('BookTitles.CreateTitle')
   const [searchParams, setSearchParams] = useSearchParams()
-  const [search, setSearch] = useState('')
+  // `?q=` comes from the header search (spec A3.8).
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '')
   const [seriesSearch, setSeriesSearch] = useState('')
   const [page, setPage] = useState(1)
   const [isEditorOpen, setIsEditorOpen] = useState(false)

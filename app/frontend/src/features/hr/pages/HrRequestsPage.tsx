@@ -1,4 +1,5 @@
 import { useMemo, useState, useTransition } from 'react'
+import { useSearchParamState } from '@/hooks/useSearchParamState'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
@@ -37,7 +38,9 @@ export default function HrRequestsPage() {
   const [, startTransition] = useTransition()
   const monthOptions = useMemo(() => buildHrRequestMonthOptions(), [])
 
-  const [activeTab, setActiveTab] = useState<RequestTabKey>('mine')
+  const [tabParam, setTabParam] = useSearchParamState('tab')
+  const activeTab: RequestTabKey = tabParam === 'pending' ? 'pending' : 'mine'
+  const setActiveTab = (next: RequestTabKey) => setTabParam(next)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [mineSearch, setMineSearch] = useState('')
   const [mineMonth, setMineMonth] = useState('all')

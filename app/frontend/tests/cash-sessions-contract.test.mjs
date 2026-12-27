@@ -30,9 +30,11 @@ test('cash session shift route is wired to live session and ledger queries', () 
 })
 
 test('POS workspace displays the live cash session and sales invalidate its cache', () => {
-  const workspace = readSource('features', 'pos', 'pages', 'PosWorkspacePage.tsx')
+  // The header shows the live drawer status through PosCashBadge (spec A2.4).
+  const workspace = readSource('features', 'pos', 'pages', 'PosWorkspacePage.tsx') + readSource('features', 'pos', 'components', 'PosCashBadge.tsx')
   const saleHook = readSource('features', 'pos', 'pos-sale.hook.ts')
 
+  assert.equal(workspace.includes('<PosCashBadge'), true, 'POS header must show the cash drawer badge')
   assert.equal(workspace.includes('useCurrentCashSessionQuery'), true, 'POS banner must read the current cash session')
   assert.equal(workspace.includes('Ca đang mở · 08:00 · 18/10/2026'), false, 'POS banner must not show the static shift fixture')
   assert.equal(saleHook.includes('cashSessionKeys.all'), true, 'sale completion must invalidate cash session queries')

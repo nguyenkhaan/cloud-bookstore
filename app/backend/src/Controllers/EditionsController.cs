@@ -44,6 +44,32 @@ public class EditionsController(
         return Ok(result);
     }
 
+    [HttpGet("available-copies")]
+    [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]
+    [ProducesResponseType<IReadOnlyList<AvailableCopySearchItemResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<AvailableCopySearchItemResponse>>> SearchAvailableCopies(
+        [FromQuery] AvailableCopySearchQuery query,
+        CancellationToken cancellationToken)
+    {
+        var result = await editionService.SearchAvailableCopiesAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("{id:guid}/availability")]
+    [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]
+    [ProducesResponseType<EditionAvailabilityDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<EditionAvailabilityDetailResponse>> GetEditionAvailability(
+        [FromRoute] Guid id,
+        [FromQuery] string? channel,
+        CancellationToken cancellationToken)
+    {
+        var result = await editionService.GetEditionAvailabilityAsync(id, channel, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPatch("{id:guid}/thresholds")]
     [Permission(WriteRoles)]
     [ProducesResponseType<EditionStockAlertItemResponse>(StatusCodes.Status200OK)]

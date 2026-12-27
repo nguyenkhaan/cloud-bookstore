@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = (...parts) => path.join(frontendRoot, 'src', ...parts)
 
 function readSource(...parts) {
-  return existsSync(src(...parts)) ? readFileSync(src(...parts), 'utf8') : ''
+  return existsSync(src(...parts)) ? withPanelParts(src(...parts), readFileSync(src(...parts), 'utf8')) : ''
 }
 
 test('pos-sale service exposes all 8 /api/sales endpoints', () => {

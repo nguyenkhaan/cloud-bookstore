@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const readSrc = (...parts) => readFileSync(path.join(frontendRoot, 'src', ...parts), 'utf8')
+const readSrc = (...parts) => withPanelParts(path.join(...parts), readFileSync(path.join(frontendRoot, 'src', ...parts), 'utf8'))
 
 test('OpenAPI contract and rental service cover all 10 /api/rentals endpoints', () => {
   const contract = readSrc('contract', 'api-contract.ts')

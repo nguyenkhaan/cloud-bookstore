@@ -3,7 +3,14 @@ import type { components } from '@/contract/api-contract'
 export type ApprovalStatus = components['schemas']['ApprovalStatus']
 export const CASH_SESSION_APPROVAL_SCREEN = 'approvalsCashSessions' as const
 
-export type ApprovalTabKey = 'old-book-price' | 'damage-penalty' | 'inventory-adjustment' | 'disposal-reversal' | 'cash-sessions'
+export type ApprovalTabKey = 'inbox' | 'old-book-price' | 'damage-penalty' | 'inventory-adjustment' | 'disposal-reversal' | 'cash-sessions'
+
+/** Admin "Việc cần duyệt" inbox (spec A2.6). */
+export type ApprovalInboxItem = import('@/contract/api-contract').components['schemas']['ApprovalInboxItemResponse']
+export type ApprovalInboxPage = import('@/contract/api-contract').components['schemas']['ApprovalInboxResponse']
+export type ApprovalInboxType = 'BUYBACK' | 'DAMAGE_PENALTY' | 'INVENTORY_ADJUSTMENT' | 'REVERSAL' | 'CASH_VARIANCE' | 'CASH_ADJUSTMENT' | 'HR_REQUEST'
+export type ApprovalInboxStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'
+export type ApprovalInboxQuery = { type?: ApprovalInboxType; status: ApprovalInboxStatus; page: number; pageSize: number }
 
 export type BookCopyStatus =
   | 'PENDING_RECEIPT'

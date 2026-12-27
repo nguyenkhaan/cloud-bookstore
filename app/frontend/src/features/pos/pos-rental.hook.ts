@@ -42,6 +42,8 @@ export function useRentalDetailQuery(id: string | null, previewDays?: number, en
     queryKey: rentalQueryKeys.detail(id, previewDays),
     queryFn: () => getRentalDetail(id!, previewDays),
     enabled: enabled && Boolean(id),
+    // Keep the same slip on screen while a new day count is previewed (spec A1.8); never show another slip.
+    placeholderData: (previous) => (previous?.id === id ? previous : undefined),
   })
 }
 

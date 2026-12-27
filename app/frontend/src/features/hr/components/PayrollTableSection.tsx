@@ -90,7 +90,7 @@ export function PayrollTableSection({
 
   const statusBannerText = (() => {
     if (summary.status === 'draft') {
-      return 'Bản nháp: đối chiếu giờ công và các khoản mục trước khi Admin duyệt. Chưa được chi trả.'
+      return 'Bản nháp. Đối chiếu giờ công trước khi Admin duyệt.'
     }
     if (summary.status === 'approved_unpaid') {
       return 'Đã duyệt, chưa chi trả. Chọn nhân viên để lập một đợt thanh toán.'
@@ -101,7 +101,7 @@ export function PayrollTableSection({
       const remainingCount = summary.allRowsCount - summary.paidRowsCount
       return `Đã ghi nhận đợt chi ${formatVnd(summary.kpi.paidAmount)} cho ${paidShort}. ${remainingCount} nhân viên còn lại chưa được chi trả.`
     }
-    return `Đã tất toán ${summary.paidRowsCount}/${summary.allRowsCount} nhân viên. Chứng từ đã đối chiếu; không thể sửa hoặc thanh toán lần hai. Trích nộp 0đ cần kiểm tra hồ sơ.`
+    return `Đã tất toán ${summary.paidRowsCount}/${summary.allRowsCount} nhân viên. Bảng này không sửa hay chi lần hai được nữa.`
   })()
 
   return (
@@ -393,7 +393,7 @@ export function PayrollTableSection({
             Khoản điều chỉnh kỳ sau chờ áp dụng ({summary.pendingAdjustments?.length ?? 0})
           </p>
           <p className="mt-0.5 text-indigo-700">
-            Các khoản trạng thái Đã duyệt sẽ tự động áp dụng khi bấm &quot;Khởi tạo bảng lương từ bảng công&quot;.
+            Khoản đã duyệt tự vào bảng lương khi bấm &quot;Khởi tạo bảng lương từ bảng công&quot;.
           </p>
           <div className="mt-2.5 space-y-1.5">
             {summary.pendingAdjustments?.map((adj) => {

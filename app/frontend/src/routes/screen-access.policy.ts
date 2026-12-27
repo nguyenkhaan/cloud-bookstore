@@ -64,28 +64,36 @@ export const SCREEN_POLICIES = {
 
   pos: policy('/pos', access('U', 'U', 'U'), {
     navId: 'pos',
-    children: ['posSale', 'posRental', 'posRenewal', 'posReturn', 'posBuyback'],
+    children: ['posSale', 'posRental', 'posRentals', 'posBuyback', 'posShift', 'posHistory'],
   }),
-  posSale: apiPolicy('/pos', access('U', 'U', 'N'), ['Sales.CreateSale'], ['Sales.CompleteSale'], {
+  posSale: apiPolicy('/pos/sale', access('U', 'U', 'N'), ['Sales.CreateSale'], ['Sales.CompleteSale'], {
     navId: 'pos.sale', dataScope: 'TRANSACTION_CONTEXT',
   }),
-  posRental: apiPolicy('/pos', access('U', 'U', 'N'), ['Rentals.CreateRental'], ['Rentals.CompleteRental'], {
+  posRental: apiPolicy('/pos/rental', access('U', 'U', 'N'), ['Rentals.CreateRental'], ['Rentals.CompleteRental'], {
     navId: 'pos.rental', dataScope: 'TRANSACTION_CONTEXT',
   }),
-  posRenewal: apiPolicy('/pos', access('U', 'U', 'N'), ['Rentals.GetRentals'], ['Rentals.ExtendRental'], {
+  posRentals: policy('/pos/rentals', access('U', 'U', 'N'), {
+    navId: 'pos.rentals',
+    children: ['posReturn', 'posRenewal'],
+  }),
+  posRenewal: apiPolicy('/pos/rentals', access('U', 'U', 'N'), ['Rentals.GetRentals'], ['Rentals.ExtendRental'], {
     navId: 'pos.renewal', dataScope: 'TRANSACTION_CONTEXT',
   }),
-  posReturn: apiPolicy('/pos', access('U', 'U', 'N'), ['Rentals.GetRentals'], ['Rentals.SettleReturn'], {
+  posReturn: apiPolicy('/pos/rentals', access('U', 'U', 'N'), ['Rentals.GetRentals'], ['Rentals.SettleReturn'], {
     navId: 'pos.return', dataScope: 'TRANSACTION_CONTEXT',
   }),
-  posBuyback: apiPolicy('/pos', access('U', 'U', 'U'), ['CustomerBuybacks.CreateBuyback'], ['CustomerBuybacks.CompleteBuyback'], {
+  posBuyback: apiPolicy('/pos/buyback', access('U', 'U', 'U'), ['CustomerBuybacks.CreateBuyback'], ['CustomerBuybacks.CompleteBuyback'], {
     navId: 'pos.buyback', dataScope: 'TRANSACTION_CONTEXT',
   }),
   posCustomerDisplay: apiPolicy('/pos/customer-display', access('R', 'R', 'N'), ['Payments.GetPayment'], [], {
     navId: 'pos.customer-display',
   }),
-  posShift: apiPolicy('/pos/shift', access('U', 'U', 'N'), ['CashSessions.GetCurrent'], ['CashSessions.Open', 'CashSessions.Close'], {
+  posShift: apiPolicy('/pos/cash', access('U', 'U', 'N'), ['CashSessions.GetCurrent'], ['CashSessions.Open', 'CashSessions.Close'], {
     navId: 'pos.shift', dataScope: 'SELF',
+  }),
+
+  posHistory: apiPolicy('/pos/history', access('R', 'R', 'N'), ['Sales.GetSales', 'Payments.GetPayments'], [], {
+    navId: 'pos.history', dataScope: 'TRANSACTION_CONTEXT',
   }),
 
   customers: apiPolicy('/customers', access('U', 'U', 'U'), ['Customers.GetCustomers'], [
@@ -147,8 +155,11 @@ export const SCREEN_POLICIES = {
 
   approvals: policy('/approvals', access('U', 'U', 'U'), {
     navId: 'approvals',
-    children: ['approvalsRequests', 'approvalsInventoryAdjustment', 'approvalsCashSessions'],
+    children: ['approvalsInbox', 'approvalsRequests', 'approvalsInventoryAdjustment', 'approvalsCashSessions'],
     dataScope: 'OWN_REQUESTS',
+  }),
+  approvalsInbox: apiPolicy('/approvals', access('N', 'R', 'N'), ['ApprovalsInbox.GetInbox'], [], {
+    navId: 'approvals.inbox', protectedRoles: ['ADMIN'],
   }),
   approvalsRequests: apiPolicy('/approvals', access('U', 'U', 'U'), [
     'BuybackApprovals.GetRequests', 'DamagePenaltyApprovals.GetRequests', 'DisposalReversalApprovals.GetRequests',

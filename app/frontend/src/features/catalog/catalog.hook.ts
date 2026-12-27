@@ -6,6 +6,8 @@ import {
   approveStockOut,
   cancelInventoryCount,
   cancelStockOut,
+  getEditionAvailability,
+  searchAvailableCopies,
   cancelStockReceipt,
   closeInventoryCount,
   completeStockReceipt,
@@ -88,6 +90,7 @@ import type {
   BookCopyListFilters,
   BookEdition,
   CloseInventoryCountRequest,
+  TransactionChannel,
   CompleteStockReceiptRequest,
   CreateCategoryRequest,
   CreateCopyRequest,
@@ -145,6 +148,11 @@ export const catalogQueryKeys = {
   stockOutDetail: (stockOutId: string) => ['catalog', 'stock-outs', 'detail', stockOutId] as const,
   inventoryCounts: (filters: InventoryCountListFilters = {}) => ['catalog', 'inventory-counts', filters] as const,
   inventoryCountDetail: (countId: string) => ['catalog', 'inventory-counts', 'detail', countId] as const,
+  availabilityAll: ['catalog', 'availability'] as const,
+  availableCopySearch: (search: string, channel: TransactionChannel) =>
+    ['catalog', 'availability', 'copies', channel, search] as const,
+  availabilityDetail: (editionId: string, channel?: TransactionChannel) =>
+    ['catalog', 'availability', 'detail', editionId, channel ?? 'ALL'] as const,
   stockAlerts: (filters: EditionStockAlertFilters = {}) => ['catalog', 'editions', 'stock-alerts', filters] as const,
   allEditions: () => ['catalog', 'editions', 'all'] as const,
   title: (titleId: string) => ['catalog', 'titles', titleId] as const,
@@ -292,6 +300,29 @@ export function useCancelInventoryCountMutation() {
       queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
       queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
     },
+  })
+}
+
+export const AVAILABLE_COPY_SEARCH_MIN_CHARS = 2
+
+/** BOOK-004/BOOK-006: copies the POS would accept right now, for the CopyBarcode combobox. */
+export function useAvailableCopySearchQuery(search: string, channel: TransactionChannel, enabled = true) {
+  const term = search.trim()
+  return useQuery({
+    queryKey: catalogQueryKeys.availableCopySearch(term, channel),
+    queryFn: () => searchAvailableCopies(term, channel),
+    enabled: enabled && term.length >= AVAILABLE_COPY_SEARCH_MIN_CHARS,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  })
+}
+
+export function useEditionAvailabilityQuery(editionId: string | null, channel?: TransactionChannel, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.availabilityDetail(editionId ?? '', channel),
+    queryFn: () => getEditionAvailability(editionId ?? '', channel),
+    enabled: enabled && Boolean(editionId),
+    staleTime: 0,
   })
 }
 

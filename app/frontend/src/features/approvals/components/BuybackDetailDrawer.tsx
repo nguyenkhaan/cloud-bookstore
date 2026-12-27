@@ -138,7 +138,7 @@ const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestI
                     </div>
                     <div>
                       <span className="text-slate-400 block">Tổng tiền chi trả đề xuất</span>
-                      <span className="text-base font-bold text-indigo-700">{formatVnd(detail.totalAmount)}</span>
+                      <span className="text-base font-bold text-slate-900">{formatVnd(detail.totalAmount)}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Người lập phiếu (Thu ngân)</span>
@@ -173,7 +173,7 @@ const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestI
                           {line.imageUrl ? (
                             <img alt={line.titleName} className="h-full w-full object-cover" src={line.imageUrl} />
                           ) : (
-                            <span className="text-[10px] text-slate-400 text-center px-1">Ảnh bìa</span>
+                            <span className="text-[11px] text-slate-400 text-center px-1">Ảnh bìa</span>
                           )}
                         </div>
 
@@ -185,7 +185,7 @@ const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestI
                           </div>
                           <div>
                             <span
-                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold border ${
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold border ${
                                 conditionGradeMeta(line.conditionGrade).className
                               }`}
                             >
@@ -220,7 +220,7 @@ const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestI
                           target="_blank"
                         >
                           <img alt={`Bằng chứng ${idx + 1}`} className="h-full w-full object-cover group-hover:scale-105 transition" src={img} />
-                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
                             Xem ảnh lớn ↗
                           </span>
                         </a>
@@ -281,7 +281,7 @@ const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestI
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  Bạn là người lập yêu cầu thu mua này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
+                  Bạn lập yêu cầu này nên không tự duyệt được. Cần một Admin khác duyệt.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

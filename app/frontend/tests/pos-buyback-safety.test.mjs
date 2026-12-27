@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const readSrc = (...parts) => readFileSync(path.resolve(__dirname, '..', 'src', ...parts), 'utf8')
+const readSrc = (...parts) => withPanelParts(path.join(...parts), readFileSync(path.resolve(__dirname, '..', 'src', ...parts), 'utf8'))
 
 test('POS buyback removes ManagerPin bypass and editions[0] fallback (B1, B2)', () => {
   const panel = readSrc('features', 'pos', 'components', 'PosBuybackPanel.tsx')

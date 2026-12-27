@@ -1,4 +1,5 @@
 import { usePermissions } from '@/hooks/usePermissions'
+import { useSearchParamState } from '@/hooks/useSearchParamState'
 import { useId, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -56,7 +57,9 @@ export default function CustomerDetailPage() {
   const { data: summaryData } = useCustomerHistorySummary(id, canViewFullHistory)
   const summary = canViewFullHistory ? summaryData : undefined
 
-  const [selectedTab, setActiveTab] = useState<HistoryTabId>('rentals')
+  const [tabParam, setTabParam] = useSearchParamState('tab')
+  const selectedTab = (tabParam ?? 'rentals') as HistoryTabId
+  const setActiveTab = (next: HistoryTabId) => setTabParam(next)
   const [isNationalIdRevealed, setIsNationalIdRevealed] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
 
@@ -472,7 +475,7 @@ export default function CustomerDetailPage() {
                         >
                           <span>{tab.label}</span>
                           <span
-                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                              className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
                                   isActive
                                       ? 'bg-indigo-50 text-indigo-700'
                                       : 'bg-slate-100 text-slate-600'
@@ -538,7 +541,7 @@ export default function CustomerDetailPage() {
                               : openOverdueCount > 0
                                   ? ' (có phiếu quá hạn chưa trả)'
                                   : ''}
-                      . Vui lòng xử lý nghĩa vụ hoặc bấm &ldquo;Mở quyền thuê sách&rdquo; trước khi lập phiếu thuê mới.
+                      . Xử lý xong hoặc bấm &ldquo;Mở quyền thuê sách&rdquo; để thuê tiếp.
                     </p>
                   </div>
               ) : (
@@ -548,7 +551,7 @@ export default function CustomerDetailPage() {
                   >
                     <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
                     <p>
-                      Hồ sơ đủ điều kiện thuê mới{policy && <>: tối đa <strong>{policy.maxBooks} cuốn</strong> ({policy.maxRentalDays} ngày/phiếu)</>}, không có nợ cước quá hạn. Giao dịch đủ điều kiện được cộng vào chi tiêu hợp lệ để xét hạng thành viên.
+                      Hồ sơ đủ điều kiện thuê mới{policy && <>: tối đa <strong>{policy.maxBooks} cuốn</strong> ({policy.maxRentalDays} ngày/phiếu)</>}, không có nợ quá hạn.
                     </p>
                   </div>
               )}

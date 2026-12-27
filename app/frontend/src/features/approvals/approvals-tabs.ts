@@ -12,6 +12,7 @@ export type ApprovalTabDefinition = {
 }
 
 export const APPROVAL_TABS: readonly ApprovalTabDefinition[] = [
+  { key: 'inbox', label: 'Tất cả', screenId: 'approvalsInbox' },
   { key: 'old-book-price', label: 'Thu mua vượt hạn mức', screenId: 'approvalsRequests' },
   { key: 'damage-penalty', label: 'Phạt hư hỏng', screenId: 'approvalsRequests' },
   { key: 'inventory-adjustment', label: 'Điều chỉnh kho', screenId: 'approvalsInventoryAdjustment' },

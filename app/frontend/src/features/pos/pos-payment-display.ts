@@ -18,7 +18,7 @@ export function parsePayOsReturnState(search: string): 'return' | 'cancel' | nul
 
 export function payOsReturnNotice(state: 'return' | 'cancel'): string {
   return state === 'cancel'
-    ? 'Bạn đã trở về từ trang hủy PayOS. Trạng thái giao dịch do hệ thống xác nhận.'
+    ? 'Bạn vừa quay lại từ trang hủy PayOS. Trạng thái do hệ thống xác nhận.'
     : 'Bạn đã trở về từ PayOS. Trạng thái giao dịch do hệ thống xác nhận.'
 }
 

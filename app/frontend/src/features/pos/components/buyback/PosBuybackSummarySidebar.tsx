@@ -67,7 +67,7 @@ export function PosBuybackSummarySidebar({
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-slate-500">Tổng tiền chi thực tế</span>
-            <span className="text-xl font-black text-indigo-700">{formatVnd(totalPayout)}</span>
+            <span className="text-xl font-black text-slate-900">{formatVnd(totalPayout)}</span>
           </div>
         </div>
 
@@ -135,6 +135,7 @@ export function PosBuybackSummarySidebar({
           </Button>
           <Button
             className="w-full justify-center"
+            data-pos-shortcut="pay"
             disabled={isBusy || !canCompletePayout}
             onClick={onCompleteBuyback}
             type="button"
@@ -145,12 +146,12 @@ export function PosBuybackSummarySidebar({
         </div>
 
         <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-indigo-950 flex items-start gap-2.5">
-          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-indigo-600 text-[10px] font-bold text-indigo-700">
+          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-indigo-600 text-[11px] font-bold text-indigo-700">
             i
           </span>
           <span className="leading-relaxed">
             {approvalStatus === 'COMPLETED'
-              ? `Đã hoàn tất chi tiền và sinh ${totalCopies} mã CopyBarcode (trạng thái chờ kho định giá & kích hoạt tại màn hình Nhập kho).`
+              ? `Đã chi tiền và tạo ${totalCopies} bản. Kho sẽ định giá và mở bán ở màn Nhập kho.`
               : approvalStatus === 'APPROVED'
                 ? 'Admin đã duyệt giá.'
                 : !hasBooks
@@ -158,8 +159,8 @@ export function PosBuybackSummarySidebar({
                   : !policyAvailable
                     ? 'Chưa tải được chính sách thu mua. Vui lòng tải lại trước khi lập phiếu.'
                   : requiresApproval
-                    ? `Phiếu vượt hạn mức (${formatVnd(singleItemLimit ?? 0)}/cuốn hoặc tổng ${formatVnd(slipTotalLimit ?? 0)}). Cần gửi Admin duyệt giá trước khi chi tiền.`
-                    : 'Phiếu nằm trong hạn mức cho phép. Thu ngân có thể nhấn "Lập phiếu thu mua & Chi tiền" ngay.'}
+                    ? `Vượt hạn mức (${formatVnd(singleItemLimit ?? 0)}/cuốn hoặc tổng ${formatVnd(slipTotalLimit ?? 0)}). Gửi Admin duyệt giá trước khi chi.`
+                    : 'Trong hạn mức. Có thể lập phiếu và chi tiền ngay.'}
           </span>
         </div>
       </Card>
@@ -170,7 +171,7 @@ export function PosBuybackSummarySidebar({
           <span className="text-xs text-slate-400">---</span>
         </div>
         <p className="text-xs leading-relaxed text-slate-500">
-          Mỗi bản sách có giá vốn thực mua, giá bán dự kiến và Barcode riêng. Chứng từ lưu tên / SĐT người bán, thời gian và người lập.
+          Mỗi bản có giá vốn, giá bán dự kiến và mã riêng.
         </p>
         <div>
           {approvalStatus === 'COMPLETED' ? (

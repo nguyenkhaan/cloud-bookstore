@@ -185,7 +185,7 @@ export default function AuditPage() {
                   { value: '', label: 'Phân hệ: Tất cả' },
                   ...entityTypes.map((type) => ({
                     value: type,
-                    label: `${moduleDisplayLabel(type)} (${type})`,
+                    label: moduleDisplayLabel(type),
                   })),
                 ]}
               />

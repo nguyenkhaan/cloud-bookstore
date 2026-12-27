@@ -34,7 +34,7 @@ export function ConfirmationDialog({ actions, error, message, onClose, title, tr
       <button aria-label="Đóng hộp thoại xác nhận" className="absolute inset-0 cursor-default bg-slate-950/35 backdrop-blur-[1px]" onClick={handleClose} tabIndex={-1} type="button" />
       <section aria-label={title} aria-modal="true" className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl" ref={dialogRef} role="dialog" tabIndex={-1}>
         <header className="border-b border-slate-100 px-5 py-4">
-          <p className="text-[10px] font-bold tracking-[0.16em] text-rose-600">XÁC NHẬN THAO TÁC</p>
+          <p className="text-[11px] font-bold tracking-[0.16em] text-rose-600">XÁC NHẬN THAO TÁC</p>
           <h2 className="mt-1 text-base font-bold text-slate-900">{title}</h2>
         </header>
         <div className="p-5">

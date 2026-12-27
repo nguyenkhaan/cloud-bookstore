@@ -30,7 +30,7 @@ export function ApprovalTabBar({ activeTab, counts, onSelectTab, tabs }: Approva
             >
               {tab.label}
               {pendingCount > 0 && (
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                   isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'
                 }`}>
                   {pendingCount}

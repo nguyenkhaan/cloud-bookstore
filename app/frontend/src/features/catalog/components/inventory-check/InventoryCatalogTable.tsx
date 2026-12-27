@@ -106,7 +106,7 @@ export function InventoryCatalogTable({
               <tr>
                 <td className="px-4 py-10 text-center text-slate-500" colSpan={7}>
                   {showSelectedOnly
-                    ? 'Chưa có bản sách nào được tick chọn. Quét CopyBarcode hoặc đánh dấu ở bảng toàn kho.'
+                    ? 'Chưa chọn bản nào. Quét CopyBarcode hoặc tick ở bảng bên dưới.'
                     : 'Không tìm thấy bản sách nào phù hợp bộ lọc hiện tại.'}
                 </td>
               </tr>

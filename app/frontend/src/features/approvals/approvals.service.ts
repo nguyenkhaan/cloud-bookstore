@@ -2,6 +2,8 @@ import axios from 'axios'
 import type { AxiosError, AxiosResponse } from 'axios'
 import { privateClient } from '@/api/client'
 import type {
+  ApprovalInboxPage,
+  ApprovalInboxQuery,
   ApprovalQuery,
   ApprovalsOverviewStats,
   BookCopyStatus,
@@ -152,6 +154,14 @@ function mapApiToDetail(api: ApiAdjustment): InventoryAdjustmentDetail {
 
 export const approvalsService = {
   // --- Overview Stats ---
+  async getInbox(query: ApprovalInboxQuery): Promise<ApprovalInboxPage> {
+    return requestData(() =>
+      privateClient.get<ApprovalInboxPage>('/approvals/inbox', {
+        params: { Type: query.type, Status: query.status, Page: query.page, PageSize: query.pageSize },
+      })
+    )
+  },
+
   async getOverviewStats(): Promise<ApprovalsOverviewStats> {
     return requestData(() => privateClient.get<ApprovalsOverviewStats>('/approvals/overview/stats'))
   },

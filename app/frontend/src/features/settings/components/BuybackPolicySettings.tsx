@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Button, Card, TextField } from '@/components/common'
+import { Button, Card, MoneyField, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useBuybackPolicy, useUpdateBuybackPolicy } from '../settings.hook'
@@ -63,19 +63,17 @@ export function BuybackPolicySettings({ isAdmin }: { isAdmin: boolean }) {
     <form onSubmit={(event) => void handleSubmit(event)}>
       <Card title="Hạn mức cần Admin duyệt">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Giá một cuốn vượt (VNĐ)"
-            inputMode="numeric"
+          <MoneyField
+            label="Giá một cuốn vượt"
             disabled={!canEdit}
             value={current.singleItemApprovalLimit}
-            onChange={(event) => update({ singleItemApprovalLimit: event.target.value.replace(/\D/g, '') })}
+            onValueChange={(digits) => update({ singleItemApprovalLimit: digits })}
           />
-          <TextField
-            label="Tổng phiếu vượt (VNĐ)"
-            inputMode="numeric"
+          <MoneyField
+            label="Tổng phiếu vượt"
             disabled={!canEdit}
             value={current.slipTotalApprovalLimit}
-            onChange={(event) => update({ slipTotalApprovalLimit: event.target.value.replace(/\D/g, '') })}
+            onValueChange={(digits) => update({ slipTotalApprovalLimit: digits })}
           />
         </div>
       </Card>

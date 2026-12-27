@@ -186,11 +186,11 @@ const DisposalReversalDetailDrawerContent: React.FC<DisposalReversalDetailDrawer
                   <div className="font-semibold">Khi duyệt</div>
                   {detail.requestType === 'HỦY_HÓA_ĐƠN_BÁN' ? (
                     <p className="text-[11px] text-slate-700">
-                      Hóa đơn chuyển sang Đã hủy, hoàn tiền cho khách và các bản sách trở lại Khả dụng.
+                      Hóa đơn bị hủy, tiền hoàn cho khách, các bản trở lại kệ.
                     </p>
                   ) : (
                     <p className="text-[11px] text-slate-700">
-                      Bản sách chuyển sang Đã thanh lý; giá vốn được ghi nhận vào chi phí tổn thất.
+                      Bản sách chuyển sang Đã thanh lý; giá vốn tính vào chi phí tổn thất.
                     </p>
                   )}
                 </div>
@@ -247,7 +247,7 @@ const DisposalReversalDetailDrawerContent: React.FC<DisposalReversalDetailDrawer
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  Bạn là người lập yêu cầu này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
+                  Bạn lập yêu cầu này nên không tự duyệt được. Cần một Admin khác duyệt.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

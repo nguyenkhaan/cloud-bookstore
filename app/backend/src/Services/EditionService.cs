@@ -32,6 +32,17 @@ public class EditionService(
         CancellationToken cancellationToken = default)
         => EditionStockAlertHelper.GetStockAlertsAsync(dbContext, query, cancellationToken);
 
+    public Task<IReadOnlyList<AvailableCopySearchItemResponse>> SearchAvailableCopiesAsync(
+        AvailableCopySearchQuery query,
+        CancellationToken cancellationToken = default)
+        => EditionAvailabilityHelper.SearchCopiesAsync(dbContext, query, cancellationToken);
+
+    public Task<EditionAvailabilityDetailResponse> GetEditionAvailabilityAsync(
+        Guid id,
+        string? channel,
+        CancellationToken cancellationToken = default)
+        => EditionAvailabilityHelper.GetDetailAsync(dbContext, id, channel, cancellationToken);
+
     public Task<EditionStockAlertItemResponse> UpdateEditionThresholdsAsync(
         Guid id,
         UpdateEditionThresholdsRequest request,

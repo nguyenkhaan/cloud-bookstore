@@ -136,7 +136,7 @@ export function SupplierProfileCard({
         />
 
         <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-950 flex items-center gap-2.5">
-          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-indigo-600 text-[10px] font-bold text-indigo-700">
+          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-indigo-600 text-[11px] font-bold text-indigo-700">
             i
           </span>
           <span>

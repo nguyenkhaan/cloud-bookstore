@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = (...parts) => path.join(frontendRoot, 'src', ...parts)
 
 function readSource(...parts) {
-  return existsSync(src(...parts)) ? readFileSync(src(...parts), 'utf8') : ''
+  return existsSync(src(...parts)) ? withPanelParts(src(...parts), readFileSync(src(...parts), 'utf8')) : ''
 }
 
 test('POS transaction feature defines its tabs and customer-display route without internal screen codes', () => {
@@ -27,7 +28,7 @@ test('POS has no local mock fixtures and reads transaction data from the backend
   assert.equal(existsSync(src('features', 'pos', 'pos-transaction.fixture.ts')), false)
   const typeSource = readSource('features', 'pos', 'pos-transaction.type.ts')
   assert.doesNotMatch(typeSource, /Fixture|MockStates/)
-  const workspacePage = readSource('features', 'pos', 'pages', 'PosWorkspacePage.tsx')
+  const workspacePage = readSource('features', 'pos', 'components', 'PosCashBadge.tsx')
   const customerDisplayPage = readSource('features', 'pos', 'pages', 'PosCustomerDisplayPage.tsx')
   assert.match(workspacePage, /useCurrentCashSessionQuery/)
   assert.match(customerDisplayPage, /usePaymentDetailQuery/)
@@ -71,7 +72,9 @@ test('rental eligibility warnings are derived from transaction data', () => {
 
   assert.match(rentalSource, /rentalWarning/)
   assert.match(rentalSource, /Vượt hạn mức/)
-  assert.match(rentalSource, /totalDeposit > 1_000_000/)
+  // Identity requirement comes from the server flags; CCCD/address travel with the deposit (spec A1.9).
+  assert.match(rentalSource, /slip\.requiresIdentityVerification && !slip\.hasRequiredIdentity/)
+  assert.match(rentalSource, /Nhập CCCD và địa chỉ/)
   assert.match(paymentSource, /disabledReason/)
 })
 
@@ -94,5 +97,5 @@ test('payment panel links to hosted PayOS checkout and rental changes its paymen
   assert.match(paymentSource, /method === 'cash'/)
   assert.doesNotMatch(paymentSource, /Mã QR thanh toán sẽ hiển thị trên màn hình phụ/)
   assert.doesNotMatch(paymentSource, /Quét mã VietQR|Thanh toán đúng số tiền hiển thị bên trên/)
-  assert.match(rentalSource, /paymentMethod === 'payos' \? 'In phiếu thuê' : 'Xác nhận & In phiếu thuê'/)
+  assert.match(rentalSource, /paymentMethod === 'payos' \? 'In phiếu thuê' : 'Thu cọc & in phiếu'/)
 })

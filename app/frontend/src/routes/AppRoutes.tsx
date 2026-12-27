@@ -24,8 +24,10 @@ import TitleListPage from '@/features/catalog/pages/TitleListPage'
 import CustomerDetailPage from '@/features/customers/pages/CustomerDetailPage'
 import CustomerListPage from '@/features/customers/pages/CustomerListPage'
 import DashboardPage from '@/features/dashboard/pages/DashboardPage'
-import PosPage from '@/features/pos/pages/PosPage'
+import PosPage, { PosIndexRedirect } from '@/features/pos/pages/PosPage'
+import PosHistoryPage from '@/features/pos/pages/PosHistoryPage'
 import PosShiftPage from '@/features/pos/pages/PosShiftPage'
+import { posPaths } from '@/features/pos/pos.route'
 import PosCustomerDisplayPage from '@/features/pos/pages/PosCustomerDisplayPage'
 import HumanResourcesPage from '@/features/hr/pages/HumanResourcesPage'
 import EmployeeListPage from '@/features/hr/pages/EmployeeListPage'
@@ -119,9 +121,12 @@ export default function AppRoutes() {
       <Route path="/first-change-password" element={<RequireSession><RoleGuard screenId="changePassword"><FirstChangePasswordPage /></RoleGuard></RequireSession>} />
       <Route path="/profile" element={<RequireSession><RoleGuard screenId="profile"><ProfileSecurityPage /></RoleGuard></RequireSession>} />
       <Route path={workspacePaths.overview} element={<RequireSession><RoleGuard screenId="dashboard"><DashboardRoute /></RoleGuard></RequireSession>} />
-      <Route path={workspacePaths.pos} element={<RequireSession><RoleGuard screenId="pos"><PosPage /></RoleGuard></RequireSession>} />
+      <Route path={workspacePaths.pos} element={<RequireSession><RoleGuard screenId="pos"><PosIndexRedirect /></RoleGuard></RequireSession>} />
       <Route path="/pos/customer-display" element={<RequireSession><RoleGuard screenId="posCustomerDisplay"><PosCustomerDisplayPage /></RoleGuard></RequireSession>} />
-      <Route path="/pos/shift" element={<RequireSession><RoleGuard screenId="posShift"><PosShiftPage /></RoleGuard></RequireSession>} />
+      <Route path="/pos/cash" element={<RequireSession><RoleGuard screenId="posShift"><PosShiftPage /></RoleGuard></RequireSession>} />
+      <Route path="/pos/shift" element={<RequireSession><Navigate replace to={posPaths.cash} /></RequireSession>} />
+      <Route path="/pos/history" element={<RequireSession><RoleGuard screenId="posHistory"><PosHistoryPage /></RoleGuard></RequireSession>} />
+      <Route path="/pos/:tab" element={<RequireSession><RoleGuard screenId="pos"><PosPage /></RoleGuard></RequireSession>} />
       <Route path={workspacePaths.customers} element={<RequireSession><RoleGuard screenId="customers"><CustomerListPage /></RoleGuard></RequireSession>} />
       <Route path="/customers/:id" element={<RequireSession><RoleGuard screenId="customerDetail"><CustomerDetailPage /></RoleGuard></RequireSession>} />
       <Route path={workspacePaths.hr} element={<RequireSession><RoleGuard screenId="hr"><HumanResourcesPage /></RoleGuard></RequireSession>} />

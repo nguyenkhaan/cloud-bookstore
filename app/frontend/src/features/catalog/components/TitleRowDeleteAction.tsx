@@ -41,7 +41,7 @@ export function TitleRowDeleteAction({ title }: { title: BookTitle }) {
         <ConfirmationDialog
           actions={<><Button onClick={() => setIsOpen(false)} type="button" variant="ghost">Hủy</Button><Button loading={deleteTitle.isPending} onClick={() => void handleDelete()} type="button" variant="danger">{deleteTitle.isPending ? 'Đang xóa…' : 'Xóa đầu sách'}</Button></>}
           error={deleteError}
-          message={`Chỉ có thể xóa đầu sách “${title.name}” khi chưa có ấn bản. Nếu đã có ấn bản, hãy chuyển sang ngừng sử dụng.`}
+          message={`Chỉ xóa được “${title.name}” khi chưa có ấn bản. Đã có ấn bản thì ngừng sử dụng.`}
           onClose={() => setIsOpen(false)}
           title="Xóa đầu sách"
           triggerRef={triggerRef}

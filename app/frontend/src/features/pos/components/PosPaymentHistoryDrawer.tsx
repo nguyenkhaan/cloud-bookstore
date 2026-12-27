@@ -70,7 +70,7 @@ function PaymentReversalForm({
   return (
     <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
       <div className="text-xs font-semibold text-amber-900">
-        Yêu cầu đảo giao dịch thanh toán (sinh bút toán ngược chiều sau khi Admin duyệt)
+        Đảo giao dịch thanh toán (ghi bút toán ngược khi Admin duyệt)
       </div>
       <label className="flex flex-col gap-1 text-xs font-medium text-slate-800">
         Lý do đảo giao dịch *
@@ -99,7 +99,10 @@ function PaymentReversalForm({
   )
 }
 
-export function PosPaymentHistoryDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** `variant="page"` renders inline on the history page (PDR-012 §5); the drawer form stays available. */
+export function PosPaymentHistoryDrawer({ open = true, onClose, variant = 'drawer' }: { open?: boolean; onClose?: () => void; variant?: 'drawer' | 'page' }) {
+  const isPage = variant === 'page'
+  const isOpen = isPage || open
   const [search, setSearch] = useState('')
   const [direction, setDirection] = useState<'ALL' | 'IN' | 'OUT'>('ALL')
   const [method, setMethod] = useState<'ALL' | 'CASH' | 'BANK_TRANSFER'>('ALL')
@@ -108,7 +111,7 @@ export function PosPaymentHistoryDrawer({ open, onClose }: { open: boolean; onCl
 
   const dialogRef = useRef<HTMLElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const close = useEffectEvent(onClose)
+  const close = useEffectEvent(() => onClose?.())
 
   const paymentsQuery = usePaymentsListQuery(
     {
@@ -118,7 +121,7 @@ export function PosPaymentHistoryDrawer({ open, onClose }: { open: boolean; onCl
       page,
       pageSize: 15,
     },
-    open,
+    isOpen,
   )
 
   const totalCount = paymentsQuery.data?.totalCount ?? 0
@@ -127,7 +130,7 @@ export function PosPaymentHistoryDrawer({ open, onClose }: { open: boolean; onCl
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current
-    if (!open || !dialog) return
+    if (isPage || !open || !dialog) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeButtonRef.current?.focus()
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -142,38 +145,24 @@ export function PosPaymentHistoryDrawer({ open, onClose }: { open: boolean; onCl
       document.removeEventListener('keydown', handleKeyDown)
       if (previousFocus?.isConnected) previousFocus.focus()
     }
-  }, [open])
+  }, [isPage, open])
 
-  if (!open) return null
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <aside
-        ref={dialogRef}
-        tabIndex={-1}
-        className="fixed inset-y-0 right-0 flex h-full w-full max-w-3xl flex-col bg-white shadow-xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pos-payment-history-title"
-      >
+  const panel = (
+    <>
         <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="pos-payment-history-title" className="text-lg font-bold text-slate-900">
               Tra cứu giao dịch thanh toán
             </h2>
             <p className="text-xs text-slate-500">
-              Theo dõi giao dịch thu/chi tiền mặt và PayOS; gửi yêu cầu đảo giao dịch khi cần điều chỉnh.
+              Các khoản thu, chi tiền mặt và PayOS. Gửi đảo giao dịch khi cần sửa.
             </p>
           </div>
-          <Button ref={closeButtonRef} type="button" variant="secondary" onClick={onClose}>
+          {!isPage && (
+          <Button ref={closeButtonRef} type="button" variant="secondary" onClick={() => onClose?.()}>
             Đóng
           </Button>
+          )}
         </header>
 
         <div className="grid shrink-0 grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-3 sm:grid-cols-4">
@@ -319,6 +308,36 @@ export function PosPaymentHistoryDrawer({ open, onClose }: { open: boolean; onCl
             </Button>
           </div>
         </footer>
+    </>
+  )
+
+  if (isPage) {
+    return (
+      <section aria-labelledby="pos-payment-history-title" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        {panel}
+      </section>
+    )
+  }
+
+  if (!open) return null
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose?.()
+      }}
+    >
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        className="fixed inset-y-0 right-0 flex h-full w-full max-w-3xl flex-col bg-white shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pos-payment-history-title"
+      >
+        {panel}
       </aside>
     </div>,
     document.body,

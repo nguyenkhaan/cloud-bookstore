@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { copyStatusLabel } from '@/lib/status-labels'
 import type { FormEvent } from 'react'
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
@@ -13,7 +14,8 @@ import {
   useStockOutsQuery,
 } from '../../catalog.hook'
 import { getCopyByBarcode } from '../../catalog.service'
-import type { StockOutDetail, StockOutType } from '../../catalog.type'
+import type {
+  StockReceiptStatus, StockOutDetail, StockOutType } from '../../catalog.type'
 import {
   canConfirmStockOut,
   canSubmitStockOut,
@@ -53,7 +55,11 @@ export function useStockOutWorkflow({
 
   const { data: allCopies = [] } = useAllBookCopiesQuery(canReadCopies && canCreateStockOut)
   const [recentSlipsPage, setRecentSlipsPage] = useState(1)
+  const [recentSlipsSearch, setRecentSlipsSearchState] = useState('')
+  const [recentSlipsStatus, setRecentSlipsStatusState] = useState<StockReceiptStatus | ''>('')
   const stockOutsQuery = useStockOutsQuery({
+    search: recentSlipsSearch.trim() || undefined,
+    status: recentSlipsStatus || undefined,
     page: recentSlipsPage,
     pageSize: RECENT_SLIPS_PAGE_SIZE,
   })
@@ -84,7 +90,7 @@ export function useStockOutWorkflow({
         .filter((copy) => !isBlockedStockOutStatus(copy.status))
         .map((copy) => ({
           value: copy.copyBarcode,
-          label: `${copy.copyBarcode} - ${copy.titleName} (${copy.status})`,
+          label: `${copy.copyBarcode} - ${copy.titleName} (${copyStatusLabel(copy.status)})`,
         })),
     [allCopies],
   )
@@ -118,7 +124,7 @@ export function useStockOutWorkflow({
         id: line.copyId || line.copyBarcode,
         copyBarcode: line.copyBarcode,
         titleName: line.titleName,
-        conditionText: `Grade ${line.conditionGrade} (${line.currentStatus})`,
+        conditionText: `Grade ${line.conditionGrade} (${copyStatusLabel(line.currentStatus)})`,
         originalCost: line.costPrice,
         lineReason: line.lineReason ?? detail.reason,
       })),
@@ -165,7 +171,7 @@ export function useStockOutWorkflow({
       const foundCopy = await getCopyByBarcode(trimmed)
       if (isBlockedStockOutStatus(foundCopy.status)) {
         notify.error(
-          `Không thể chọn ${foundCopy.copyBarcode}: Bản sách đang ở trạng thái ${foundCopy.status}.`,
+          `Không chọn được ${foundCopy.copyBarcode} vì bản đang ở trạng thái “${copyStatusLabel(foundCopy.status)}”.`,
         )
         return
       }
@@ -179,7 +185,7 @@ export function useStockOutWorkflow({
         id: foundCopy.id || `out-${seq}`,
         copyBarcode: foundCopy.copyBarcode,
         titleName: titleLabel,
-        conditionText: `Grade ${foundCopy.conditionGrade} (${foundCopy.status})`,
+        conditionText: `Grade ${foundCopy.conditionGrade} (${copyStatusLabel(foundCopy.status)})`,
         originalCost: resolveCopyCostPrice(foundCopy),
         lineReason: '',
       }
@@ -381,6 +387,10 @@ export function useStockOutWorkflow({
     selectedDropdownBarcode,
     setBusinessReason,
     setRecentSlipsPage,
+    recentSlipsSearch,
+    recentSlipsStatus,
+    setRecentSlipsSearch: (value: string) => { setRecentSlipsSearchState(value); setRecentSlipsPage(1) },
+    setRecentSlipsStatus: (value: StockReceiptStatus | '') => { setRecentSlipsStatusState(value); setRecentSlipsPage(1) },
     setScanBarcodeInput,
     setSelectedDropdownBarcode,
     setStockOutType,

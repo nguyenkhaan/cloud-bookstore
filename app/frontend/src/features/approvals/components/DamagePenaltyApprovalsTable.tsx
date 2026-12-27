@@ -130,7 +130,7 @@ export const DamagePenaltyApprovalsTable: React.FC<DamagePenaltyApprovalsTablePr
                       </span>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         {item.customerTier && (
-                          <span className="inline-flex items-center rounded-sm bg-indigo-50 px-1.5 py-0.2 text-[10px] font-semibold text-indigo-700 border border-indigo-200">
+                          <span className="inline-flex items-center rounded-sm bg-indigo-50 px-1.5 py-0.2 text-[11px] font-semibold text-indigo-700 border border-indigo-200">
                             {item.customerTier}
                           </span>
                         )}
@@ -144,7 +144,7 @@ export const DamagePenaltyApprovalsTable: React.FC<DamagePenaltyApprovalsTablePr
                     </td>
                     <td className="px-3 py-3.5 text-right font-bold text-rose-600 whitespace-nowrap">
                       <div>{formatVnd(item.penaltyAmount)}</div>
-                      <div className="text-[10px] font-normal text-rose-500">({item.penaltyPercentage}%)</div>
+                      <div className="text-[11px] font-normal text-rose-500">({item.penaltyPercentage}%)</div>
                     </td>
                     <td className="px-3 py-3.5 text-right font-bold text-emerald-700 whitespace-nowrap">
                       {formatVnd(item.refundAmount)}

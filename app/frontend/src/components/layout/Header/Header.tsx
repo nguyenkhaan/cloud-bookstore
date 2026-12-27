@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
+import { GlobalBookSearch } from '@/features/catalog/components/GlobalBookSearch'
 import { Link } from 'react-router-dom';
 import { BellIcon, PanelToggleIcon } from '@/components/common/Icons';
 import { Avatar } from '@/components/common/Avatar';
@@ -88,6 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <GlobalBookSearch />
           <div className="relative" ref={notifContainerRef}>
             <button
                 type="button"
@@ -99,7 +101,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <BellIcon size={18} />
               {badgeCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-bold text-white">
+                  <span className="absolute top-1.5 right-1.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[11px] font-bold text-white">
                     {badgeCount > 99 ? '99+' : badgeCount}
                   </span>
               )}

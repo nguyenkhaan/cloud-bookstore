@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertTriangle, BookOpen, Plus, Search } from 'lucide-react'
-import { Button, SelectBox, TextField } from '@/components/common'
+import { Button, MoneyField, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { useCreateEditionMutation, useCreateTitleMutation } from '../catalog.hook'
 import { formatVnd } from '../catalog.presentation'
@@ -147,7 +147,7 @@ export function IsbnEditionRegisterModal({
       setExternalResult(external)
       if (!validIsbn) {
         setSearchError(
-          'Mã vừa nhập chưa đúng định dạng/checksum ISBN-10 hoặc ISBN-13. Bạn vẫn có thể chọn ấn bản nội bộ bên dưới hoặc nhập thủ công.',
+          'Mã không phải ISBN hợp lệ. Chọn ấn bản bên dưới hoặc nhập tay.',
         )
       }
     } catch (cause) {
@@ -434,7 +434,7 @@ export function IsbnEditionRegisterModal({
                 Nguồn dữ liệu: {metadataSourceLabel(selectedSource)}
               </p>
               <p className="text-indigo-900/90">
-                Vui lòng xác nhận lại NXB, năm xuất bản, lần in, định dạng và giá bìa trước khi lưu. Ảnh bìa tham khảo chỉ để đối chiếu; ảnh lưu chính thức vẫn tải lên qua Cloudinary.
+                Kiểm tra lại NXB, năm, lần in, định dạng và giá bìa trước khi lưu.
               </p>
             </div>
           </div>
@@ -568,12 +568,10 @@ export function IsbnEditionRegisterModal({
                 placeholder="Ví dụ: In lần 1 - 2025"
                 value={printingStatement}
               />
-              <TextField
-                label="Giá bìa (đ) *"
-                min="0"
-                onChange={(e) => setCoverPrice(e.target.value)}
+              <MoneyField
+                label="Giá bìa *"
+                onValueChange={setCoverPrice}
                 required
-                type="number"
                 value={coverPrice}
               />
             </div>

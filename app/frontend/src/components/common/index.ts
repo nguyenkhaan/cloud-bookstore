@@ -16,3 +16,5 @@ export * from './Dialog';
 export * from './DataTable';
 export * from './Pagination';
 export * from './SearchInput';
+export * from './NumberInput';
+export * from './MoneyField';

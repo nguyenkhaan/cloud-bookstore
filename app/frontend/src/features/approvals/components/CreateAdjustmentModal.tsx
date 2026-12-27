@@ -9,7 +9,7 @@ export interface DiscrepancyRow {
   id: string
   copyBarcode: string
   titleName?: string
-  systemStatus?: string
+  systemStatusLabel?: string
   varianceType: InventoryVarianceType
   requestedStatus: BookCopyStatus
   reason: string
@@ -137,7 +137,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
       const baseMsg = cause instanceof Error ? cause.message : 'Có lỗi khi gửi đề nghị điều chỉnh.'
       setErrorMessage(
         succeededIds.size > 0
-          ? `Đã gửi thành công ${succeededIds.size} dòng trước đó và gỡ khỏi danh sách. Dòng tiếp theo bị lỗi: ${baseMsg}`
+          ? `Đã gửi ${succeededIds.size} dòng. Dòng tiếp theo bị lỗi: ${baseMsg}`
           : baseMsg,
       )
     } finally {
@@ -233,7 +233,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                           handleUpdateRow(row.id, {
                             copyBarcode: barcode,
                             titleName: selected?.titleName,
-                            systemStatus: selected ? copyStatusLabel(selected.status) : undefined,
+                            systemStatusLabel: selected ? copyStatusLabel(selected.status) : undefined,
                           })
                         }}
                         options={copyOptions}
@@ -241,9 +241,9 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                         searchPlaceholder="Tìm CopyBarcode hoặc tên sách..."
                         value={row.copyBarcode}
                       />
-                      {(row.titleName || row.systemStatus) && (
+                      {(row.titleName || row.systemStatusLabel) && (
                         <p className="mt-1 text-[11px] text-slate-500 truncate max-w-60">
-                          {[row.titleName, row.systemStatus ? `Hiện tại: ${row.systemStatus}` : null]
+                          {[row.titleName, row.systemStatusLabel ? `Hiện tại: ${row.systemStatusLabel}` : null]
                             .filter(Boolean)
                             .join(' - ')}
                         </p>

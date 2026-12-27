@@ -21,8 +21,11 @@ import type {
   CreateSeriesRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
+  AvailableCopySearchItem,
+  EditionAvailabilityDetail,
   EditionListFilters,
   PagedCatalogResult,
+  TransactionChannel,
   SaveTitleRequest,
   SeriesListFilters,
   StockReceiptDetail,
@@ -512,6 +515,30 @@ export async function lookupEditionByIsbn(isbn: string): Promise<IsbnLookupRespo
   return requestData(() =>
     privateClient.get<IsbnLookupResponse>(
       `${endpoints.editions}/isbn-lookup/${encodeURIComponent(isbn)}`,
+    ),
+  )
+}
+
+export async function searchAvailableCopies(
+  search: string,
+  channel: TransactionChannel,
+  limit = 8,
+): Promise<AvailableCopySearchItem[]> {
+  return requestData(() =>
+    privateClient.get<AvailableCopySearchItem[]>(`${endpoints.editions}/available-copies`, {
+      params: params({ Search: search, Channel: channel, Limit: limit }),
+    }),
+  )
+}
+
+export async function getEditionAvailability(
+  editionId: string,
+  channel?: TransactionChannel,
+): Promise<EditionAvailabilityDetail> {
+  return requestData(() =>
+    privateClient.get<EditionAvailabilityDetail>(
+      `${endpoints.editions}/${encodeURIComponent(editionId)}/availability`,
+      { params: params({ channel }) },
     ),
   )
 }

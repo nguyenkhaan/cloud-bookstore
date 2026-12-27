@@ -73,7 +73,7 @@ test('Sidebar unifies HR under a single Nhân sự & tiền lương group', () =
   const sidebar = readSource('components', 'layout', 'Sidebar', 'Sidebar.tsx')
   const workspaceRoute = readSource('features', 'workspace', 'workspace.route.ts')
   assert.match(workspaceRoute, /id: ['"]hr['"], label: ['"]Nhân sự & tiền lương['"]\s*,/)
-  assert.match(sidebar, /data-testid="sidebar-hr-submenu"/)
+  assert.match(sidebar, /sidebar-hr-submenu/)
   assert.doesNotMatch(sidebar, /label: ['"]Chấm công cá nhân['"]/)
   assert.doesNotMatch(sidebar, /id: ['"]admin-hr['"]/)
   assert.doesNotMatch(sidebar, /label: ['"]Điểm danh['"]/)

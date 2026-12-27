@@ -718,7 +718,7 @@ describe('AC 5: Presentation helpers, routing, and CustomerDetailPage', { concur
       ),
     )
 
-    assert.match(populatedHtml, /Không gian làm việc/)
+    assert.match(populatedHtml, /aria-label="Điều hướng chính"/)
     assert.match(populatedHtml, /href="\/customers"/)
     assert.match(populatedHtml, /Nguyễn An Nhiên/)
     assert.match(populatedHtml, /0901 234 890/)

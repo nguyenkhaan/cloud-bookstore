@@ -18,7 +18,8 @@ import {
   useUpdateStockReceiptMutation,
 } from '../../catalog.hook'
 import { getStockReceipt, listEditionsPage, listTitlesPage } from '../../catalog.service'
-import type { BookEdition, BookTitle, StockReceiptDetail } from '../../catalog.type'
+import type {
+  StockReceiptStatus, BookEdition, BookTitle, StockReceiptDetail } from '../../catalog.type'
 import { isLikelyIsbn, normalizeIsbnInput } from '../../isbn-lookup.utils'
 import type { BatchSeriesImportParams } from './BatchSeriesImportModal'
 import type { RecentReceiptsFilterMode } from './RecentStockReceiptsModal'
@@ -110,6 +111,8 @@ export function useStockReceiptWorkflow({
   const [receiptStage, setReceiptStage] = useState<ReceiptStage>('DRAFT')
   const [recentFilterMode, setRecentFilterMode] = useState<RecentReceiptsFilterMode>('supplier')
   const [recentReceiptsPage, setRecentReceiptsPage] = useState(1)
+  const [recentReceiptsSearch, setRecentReceiptsSearchState] = useState('')
+  const [recentReceiptsStatus, setRecentReceiptsStatusState] = useState<StockReceiptStatus | ''>('')
   const [cachedEditions, setCachedEditions] = useState<BookEdition[]>([])
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
@@ -138,6 +141,8 @@ export function useStockReceiptWorkflow({
   const receiptsQuery = useStockReceiptsQuery({
     supplierId: activeReceiptsSupplierId,
     sourceType: recentFilterMode === 'buyback' ? 'CUSTOMER_BUYBACK' : 'SUPPLIER',
+    search: recentReceiptsSearch.trim() || undefined,
+    status: recentReceiptsStatus || undefined,
     page: recentReceiptsPage,
     pageSize: RECENT_RECEIPTS_PAGE_SIZE,
   })
@@ -465,7 +470,7 @@ export function useStockReceiptWorkflow({
 
   const handleApplyPricingSuggestion = (options: PricingSuggestionOptions) => {
     setLines((prev) => applyPricingSuggestion(prev, options))
-    notify.success('Đã điền giá gợi ý cho các dòng chưa nhập giá. Vui lòng rà soát trước khi xác nhận.')
+    notify.success('Đã điền giá gợi ý cho dòng còn trống. Rà lại trước khi xác nhận.')
   }
 
   const validateSellingPrices = (): boolean => {
@@ -476,7 +481,7 @@ export function useStockReceiptWorkflow({
       }
       if (line.availability !== 'SALE_ONLY' && line.rentalRate <= 0) {
         notify.error(
-          `Vui lòng nhập Đơn giá thuê/ngày (> 0đ) cho "${line.titleName}" hoặc chuyển kênh sang Chỉ bán (PDR-010).`,
+          `Nhập giá thuê/ngày cho "${line.titleName}" hoặc chuyển sang Chỉ bán.`,
         )
         return false
       }
@@ -550,7 +555,9 @@ export function useStockReceiptWorkflow({
       const completed = await completeReceiptMutation.mutateAsync({
         receiptId: targetReceiptId,
         request: {
-          activateImmediately: false,
+          // Every line already carries a confirmed selling (and rental) price, so the copies can go on sale
+          // in the same step (spec A3.7); the separate activate step remains only for older receipts.
+          activateImmediately: true,
           note: receiptNote.trim() || null,
           lines: lines.map((uiLine) => ({
             lineId: matchSavedLineIdForEdition(savedLines, uiLine.editionId, usedSavedLineIds) ?? uiLine.lineId,
@@ -563,9 +570,7 @@ export function useStockReceiptWorkflow({
       })
 
       applyReceiptDetail(completed)
-      notify.success(
-        `Đã xác nhận phiếu ${completed.code} và sinh ${completed.generatedCopyCount} mã CopyBarcode độc bản!`,
-      )
+      notify.success(`Đã hoàn tất ${completed.code}, ${completed.generatedCopyCount} bản sẵn sàng bán và thuê.`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể hoàn tất phiếu nhập kho.')
     }
@@ -590,9 +595,7 @@ export function useStockReceiptWorkflow({
       })
 
       applyReceiptDetail(activated)
-      notify.success(
-        `Đã chuyển toàn bộ ${activated.generatedCopyCount} bản sách của phiếu ${activated.code} sang trạng thái Khả dụng (AVAILABLE)!`,
-      )
+      notify.success(`Đã kích hoạt ${activated.generatedCopyCount} bản · ${activated.code}.`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể kích hoạt trạng thái Khả dụng.')
     }
@@ -657,6 +660,10 @@ export function useStockReceiptWorkflow({
     recentFilterMode,
     recentReceipts,
     recentReceiptsPage,
+    recentReceiptsSearch,
+    recentReceiptsStatus,
+    setRecentReceiptsSearch: (value: string) => { setRecentReceiptsSearchState(value); setRecentReceiptsPage(1) },
+    setRecentReceiptsStatus: (value: StockReceiptStatus | '') => { setRecentReceiptsStatusState(value); setRecentReceiptsPage(1) },
     recentReceiptsTotal,
     recentReceiptsTotalPages: receiptsQuery.data?.totalPages ?? 1,
     hasReceiptsData: Boolean(receiptsQuery.data),

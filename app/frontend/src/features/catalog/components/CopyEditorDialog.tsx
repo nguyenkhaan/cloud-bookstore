@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Button, SelectBox, TextField } from '@/components/common'
+import { Button, MoneyField, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import type { CloudinaryUploadResultRequest } from '@/features/uploads/upload.type'
 import type { AvailableReceiptLine, BookCopy, ConditionGrade, CopyAvailability, CreateCopyRequest, UpdateCopyRequest } from '../catalog.type'
@@ -77,15 +77,15 @@ export function CopyEditorDialog({ editionId, editionImageUrl, receiptLines = []
       <CoverUploadField disabled={isSaving || (!copy && !receiptLines.length)} fallbackUrl={editionImageUrl} imageUrl={previewUrl} onBusyChange={setIsUploading} onUpload={(upload, url) => { setImageUpload(upload); setPreviewUrl(url ?? '') }} ownerType="BOOK_COPY_IMAGE" title={copy?.copyBarcode ?? 'Bản sách mới'} />
       {!copy && <>
         {receiptLines.length ? <SelectBox label="Dòng phiếu nhập *" onChange={(value) => { setReceiptLineId(value); const line = receiptLines.find((item) => item.id === value); if (line) { setAvailability(line.availability); setConditionGrade(line.conditionGrade) } }} options={receiptLines.map((line) => ({ value: line.id, label: `${line.receiptCode} · còn ${line.remainingQuantity} bản` }))} value={selectedReceiptLineId} />
-          : <p className="text-sm text-amber-800">Chưa có dòng phiếu nhập còn số lượng cho ấn bản này. Hãy tạo phiếu nhập trước.</p>}
+          : <p className="text-sm text-amber-800">Ấn bản này chưa có phiếu nhập còn số lượng. Hãy tạo phiếu nhập trước.</p>}
         <p className="text-xs text-slate-500">CopyBarcode được cấp tự động khi lưu.</p>
       </>}
       {locked && <p className="text-xs text-amber-800">Bản đã phát sinh giao dịch: chỉ có thể sửa ghi chú và ảnh.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <SelectBox label="Kênh sử dụng" onChange={setAvailability} options={availabilityOptions} value={availability} disabled={locked} />
         <SelectBox label="Tình trạng" onChange={setConditionGrade} options={conditionOptions} value={conditionGrade} disabled={locked} />
-        <TextField disabled={locked} label="Giá bán (đ)" min="0" onChange={(event) => setSellingPrice(event.target.value)} type="number" value={sellingPrice} />
-        <TextField disabled={locked} label="Giá thuê (đ)" min="0" onChange={(event) => setRentalRate(event.target.value)} type="number" value={rentalRate} />
+        <MoneyField disabled={locked} label="Giá bán" onValueChange={setSellingPrice} value={sellingPrice} />
+        <MoneyField disabled={locked} label="Giá thuê" onValueChange={setRentalRate} value={rentalRate} />
         <TextField disabled={locked} label="Vị trí kệ" maxLength={30} onChange={(event) => setShelfCode(event.target.value)} value={shelfCode} />
         {copy && <TextField label="Lý do thay đổi *" maxLength={500} onChange={(event) => setReason(event.target.value)} required value={reason} />}
       </div>

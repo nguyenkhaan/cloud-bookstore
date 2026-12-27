@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertTriangle, CheckCircle2, Search } from 'lucide-react'
-import { Button, TextField } from '@/components/common'
+import { Button, MoneyField, TextField } from '@/components/common'
 import type { CloudinaryUploadResultRequest } from '@/features/uploads/upload.type'
 import { useLookupEditionByIsbnMutation } from '../catalog.hook'
 import { listEditionsByIsbn } from '../catalog.service'
@@ -59,7 +59,7 @@ export function EditionEditorDialog({ onClose, onSave, titleId, edition }: Props
 
     const normalized = normalizeIsbnInput(raw)
     if (!isLikelyIsbn(raw)) {
-      setLookupError('ISBN chưa đúng định dạng hoặc checksum ISBN-10 / ISBN-13. Bạn vẫn có thể nhập thủ công bên dưới.')
+      setLookupError('ISBN không hợp lệ. Bạn vẫn nhập tay được bên dưới.')
       return
     }
 
@@ -175,7 +175,7 @@ export function EditionEditorDialog({ onClose, onSave, titleId, edition }: Props
             >
               <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
-                ISBN này đã có trên <strong>{localDuplicates.length}</strong> ấn bản khác trong danh mục. Vẫn cho phép lưu nếu đây là lần in/tái bản khác.
+                ISBN này đã có trên <strong>{localDuplicates.length}</strong> ấn bản khác. Vẫn lưu được nếu đây là lần in hoặc tái bản khác.
               </span>
             </div>
           )}
@@ -205,7 +205,7 @@ export function EditionEditorDialog({ onClose, onSave, titleId, edition }: Props
               <div className="flex items-start gap-2">
                 <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                 <span>
-                  Đã áp dụng gợi ý từ <strong>{metadataSourceLabel(appliedFromSource)}</strong>. Vui lòng kiểm tra lại NXB, năm xuất bản, lần in, định dạng và giá bìa trước khi lưu.
+                  Đã áp dụng gợi ý từ <strong>{metadataSourceLabel(appliedFromSource)}</strong>. Kiểm tra lại NXB, năm, lần in, định dạng và giá bìa.
                 </span>
               </div>
               <button
@@ -264,12 +264,10 @@ export function EditionEditorDialog({ onClose, onSave, titleId, edition }: Props
             onChange={(event) => setPublisher(event.target.value)}
             value={publisher}
           />
-          <TextField
-            label="Giá bìa (đ) *"
-            min="0"
-            onChange={(event) => setCoverPrice(event.target.value)}
+          <MoneyField
+            label="Giá bìa *"
+            onValueChange={setCoverPrice}
             required
-            type="number"
             value={coverPrice}
           />
         </div>

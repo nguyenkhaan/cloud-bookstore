@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Button, SelectBox, TextField } from '@/components/common'
+import { Button, MoneyField, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { CatalogDialog } from '../CatalogDialog'
 
@@ -101,13 +101,11 @@ export function BatchSeriesImportModal({
             value={quantityEach}
           />
         </div>
-        <TextField
-          label="Giá vốn / cuốn (VNĐ)"
-          min={0}
-          onChange={(e) => setUnitCost(e.target.value)}
+        <MoneyField
+          label="Giá vốn / cuốn"
+          onValueChange={setUnitCost}
           placeholder="Nhập giá vốn thực tế..."
           required
-          type="number"
           value={unitCost}
         />
         <p className="text-xs text-slate-500">

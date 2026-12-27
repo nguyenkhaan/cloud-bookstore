@@ -53,7 +53,7 @@ export function IsbnCandidateList({ result, renderActions, compact = false }: Is
           <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <p className="min-w-0 leading-5">
             {result.warningMessage ||
-              'Không thể lấy dữ liệu từ Google Books / Open Library. Vui lòng nhập thủ công.'}
+              'Không tra được Google Books / Open Library. Hãy nhập tay.'}
           </p>
         </div>
       )}
@@ -88,7 +88,7 @@ export function IsbnCandidateList({ result, renderActions, compact = false }: Is
                           {candidate.title}
                         </p>
                         <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${
                             candidate.source === 'GOOGLE_BOOKS'
                               ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
                               : 'border-emerald-200 bg-emerald-50 text-emerald-700'

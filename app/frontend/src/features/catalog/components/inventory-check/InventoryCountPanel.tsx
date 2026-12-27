@@ -196,7 +196,7 @@ export function InventoryCountPanel({
     const trimmedShelf = shelfCode.trim() || undefined
 
     if (!trimmedShelf && !categoryId && !seriesId && (!copyBarcodes || copyBarcodes.length === 0)) {
-      setCreateError('Vui lòng chọn ít nhất một phạm vi (mã kệ, thể loại, bộ sách hoặc bản sách đã chọn).')
+      setCreateError('Chọn ít nhất một phạm vi: kệ, thể loại, bộ sách hoặc bản đã chọn.')
       return
     }
 
@@ -260,8 +260,8 @@ export function InventoryCountPanel({
     const unscannedCount = activeDetail.expectedCount - activeDetail.scannedCount
     const confirmed = window.confirm(
       unscannedCount > 0
-        ? `Còn ${unscannedCount} bản sách chưa quét (sẽ đề nghị đánh dấu Thất lạc và giữ khóa chờ Admin duyệt). Bạn có chắc muốn hoàn tất đối chiếu phiên ${activeDetail.countCode}?`
-        : `Xác nhận hoàn tất đối chiếu phiên ${activeDetail.countCode}? Các bản khớp sẽ được mở khóa ngay, bản chênh lệch sẽ tạo đề nghị điều chỉnh và giữ khóa chờ Admin duyệt.`,
+        ? `Còn ${unscannedCount} bản chưa quét, sẽ được đề nghị đánh dấu Thất lạc. Hoàn tất phiên ${activeDetail.countCode}?`
+        : `Hoàn tất phiên ${activeDetail.countCode}? Bản khớp được mở khóa; bản lệch chờ Admin duyệt.`,
     )
     if (!confirmed) return
 
@@ -284,7 +284,7 @@ export function InventoryCountPanel({
   const handleCancelSession = async () => {
     if (!activeDetail || activeDetail.status !== 'IN_PROGRESS' || !canCancelCount || cancelMutation.isPending) return
     const confirmed = window.confirm(
-      `Hủy phiên kiểm kê ${activeDetail.countCode} và giải phóng khóa cho toàn bộ ${activeDetail.expectedCount} bản sách về trạng thái ban đầu?`,
+      `Hủy phiên kiểm kê ${activeDetail.countCode}? ${activeDetail.expectedCount} bản được mở khóa như cũ.`,
     )
     if (!confirmed) return
 
@@ -313,7 +313,7 @@ export function InventoryCountPanel({
             <h2 className="text-sm font-bold text-slate-900">Phiên kiểm kê theo phạm vi &amp; khóa bản sách</h2>
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Mở đợt để khóa bản sách (`INVENTORY_LOCKED`), quét `CopyBarcode` đối chiếu và tự tạo đề nghị chênh lệch chờ Admin duyệt.
+            Mở đợt để khóa bản cần đếm rồi quét. Bản lệch chờ Admin duyệt.
           </p>
         </div>
 
@@ -510,7 +510,7 @@ export function InventoryCountPanel({
                 >
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-bold text-slate-900">{session.countCode}</span>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.className}`}>
+                    <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}>
                       {meta.label}
                     </span>
                   </div>

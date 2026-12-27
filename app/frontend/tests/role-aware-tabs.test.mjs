@@ -35,15 +35,15 @@ const without = (role, ...codes) => {
 }
 
 test('POS child policy selects the first allowed tab and hides forbidden tabs', () => {
-  assert.deepEqual(posFixture.getVisiblePosTabs('ADMIN', grants('ADMIN')).map((tab) => tab.id), ['sale', 'rental', 'renewal', 'return', 'buyback'])
-  assert.deepEqual(posFixture.getVisiblePosTabs('CASHIER', grants('CASHIER')).map((tab) => tab.id), ['sale', 'rental', 'renewal', 'return', 'buyback'])
+  assert.deepEqual(posFixture.getVisiblePosTabs('ADMIN', grants('ADMIN')).map((tab) => tab.id), ['sale', 'rental', 'rentals', 'buyback'])
+  assert.deepEqual(posFixture.getVisiblePosTabs('CASHIER', grants('CASHIER')).map((tab) => tab.id), ['sale', 'rental', 'rentals', 'buyback'])
   assert.deepEqual(posFixture.getVisiblePosTabs('INVENTORY_MANAGER', grants('INVENTORY_MANAGER')).map((tab) => tab.id), ['buyback'])
 })
 
 test('POS tabs follow server grants: a revoked permission hides its tab', () => {
   assert.deepEqual(
     posFixture.getVisiblePosTabs('CASHIER', without('CASHIER', 'Sales.CreateSale')).map((tab) => tab.id),
-    ['rental', 'renewal', 'return', 'buyback'],
+    ['rental', 'rentals', 'buyback'],
   )
   assert.deepEqual(posFixture.getVisiblePosTabs('ADMIN', new Set(), 'ready'), [])
 })

@@ -185,7 +185,12 @@ test('InventoryCheckPage unifies full warehouse inventory with barcode auto-sele
   assert.match(page, /const currentUserName = session\?\.user\?\.name/)
   assert.doesNotMatch(page, /Người kiểm:\s*\{currentUserId/)
   assert.doesNotMatch(controls, /Người kiểm:\s*\{currentUserId/)
-  assert.match(page, /canCreateRequest\s*\?\s*\(/)
+  // Spec A3.6: the count session is the only flow here; one-off adjustments moved to the copy detail page.
+  assert.match(page, /canCreateRequest=\{false\}/)
+  assert.doesNotMatch(page, /CreateAdjustmentModal/)
+  const copyPage = readSource('features', 'catalog', 'pages', 'CopyDetailPage.tsx')
+  assert.match(copyPage, /Lập đề nghị điều chỉnh/)
+  assert.match(copyPage, /<CreateAdjustmentModal/)
   assert.doesNotMatch(page, /Trash2/)
   assert.doesNotMatch(table, /Trash2/)
   assert.match(hook, /useBookCopiesPageQuery/)

@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react'
+import { hrPaths } from '@/features/hr/hr.route'
+import { ApprovalsInboxTable } from '../components/ApprovalsInboxTable'
+import { useSearchParamState } from '@/hooks/useSearchParamState'
 import { useNavigate } from 'react-router-dom'
 import { MainLayout } from '@/components/layout'
 import { Button, SelectBox } from '@/components/common'
@@ -8,6 +11,7 @@ import { normalizeRoleCode } from '@/features/auth/role'
 import { usePermissions } from '@/hooks/usePermissions'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import {
+  useApprovalsInboxQuery,
   useApprovalsOverviewStatsQuery,
   useApprovalsQuery,
   useApprovalsStatsQuery,
@@ -50,7 +54,8 @@ export default function ApprovalsPage() {
   )
   const firstVisibleTab = visibleTabs[0]?.key ?? 'old-book-price'
 
-  const [activeTab, setActiveTab] = useState<ApprovalTabKey>(firstVisibleTab)
+  const [tabParam, setActiveTab] = useSearchParamState('tab')
+  const activeTab = (tabParam ?? firstVisibleTab) as ApprovalTabKey
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<InventoryAdjustmentStatus | ''>('')
   const [page, setPage] = useState(1)
@@ -96,7 +101,12 @@ export default function ApprovalsPage() {
     }
   }
 
+  const canReadInbox = visibleTabs.some((tab) => tab.key === 'inbox')
+  // A one-row request only to read the per-kind pending counts (includes HR requests).
+  const inboxSummary = useApprovalsInboxQuery({ status: 'PENDING', page: 1, pageSize: 1 }, canReadInbox)
+  const inboxPending = (inboxSummary.data?.pendingByType ?? []).reduce((sum, entry) => sum + entry.pending, 0)
   const approvalCounts: Record<ApprovalTabKey, number> = {
+    inbox: inboxPending,
     'old-book-price': overviewStats?.buybackPending ?? 0,
     'damage-penalty': overviewStats?.damagePenaltyPending ?? 0,
     'inventory-adjustment': overviewStats?.inventoryAdjustmentPending ?? stats?.pendingApproval ?? 0,
@@ -135,6 +145,24 @@ export default function ApprovalsPage() {
           <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
             Không tải được số liệu tổng quan phê duyệt. <button type="button" className="underline" onClick={() => void refetchOverview()}>Thử lại</button>
           </div>
+        )}
+
+        {effectiveActiveTab === 'inbox' && (
+          <ApprovalsInboxTable
+            onOpen={(item) => {
+              switch (item.type) {
+                case 'BUYBACK': setSelectedBuybackId(item.sourceId); break
+                case 'DAMAGE_PENALTY': setSelectedDamageId(item.sourceId); break
+                case 'INVENTORY_ADJUSTMENT': setSelectedRequestId(item.sourceId); break
+                case 'REVERSAL': setSelectedDisposalId(item.sourceId); break
+                case 'CASH_VARIANCE': setCashSelection({ sessionId: item.sourceId }); break
+                case 'CASH_ADJUSTMENT':
+                  if (item.parentId) setCashSelection({ sessionId: item.parentId, adjustmentId: item.sourceId })
+                  break
+                case 'HR_REQUEST': navigate(`${hrPaths.requests}?tab=pending`); break
+              }
+            }}
+          />
         )}
 
         {/* Tab 1 Content: Duyệt Giá Thu mua Sách cũ */}

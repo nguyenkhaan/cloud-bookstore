@@ -149,7 +149,7 @@ export function ApprovalRequestDetailCard({
             className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800"
             role="note"
           >
-            Bạn là người tạo đơn này nên không thể tự phê duyệt hoặc từ chối (nguyên tắc maker-checker).
+            Bạn là người tạo đơn này nên không tự duyệt hay từ chối được.
           </div>
         )}
 

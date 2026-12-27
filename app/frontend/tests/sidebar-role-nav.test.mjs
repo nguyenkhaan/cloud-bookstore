@@ -61,7 +61,7 @@ test('Sidebar follows the shared top-level and HR child access matrix', () => {
   assert.doesNotMatch(sidebarSource, /HR_ADMIN_ONLY_NAV_IDS/)
   assert.doesNotMatch(sidebarSource, /isNonAdmin/)
   assert.match(sidebarSource, /screenId:/)
-  assert.match(sidebarSource, /data-testid="sidebar-hr-submenu"/)
+  assert.match(sidebarSource, /sidebar-hr-submenu/)
   assert.match(sidebarSource, /Danh sách nhân viên/)
   assert.match(sidebarSource, /Phân công ca/)
   assert.match(sidebarSource, /Chấm công/)

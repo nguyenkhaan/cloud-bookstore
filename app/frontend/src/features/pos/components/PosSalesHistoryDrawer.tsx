@@ -117,7 +117,10 @@ function SaleReversalForm({
   )
 }
 
-export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** `variant="page"` renders inline on the history page (PDR-012 §5); the drawer form stays available. */
+export function PosSalesHistoryDrawer({ open = true, onClose, variant = 'drawer' }: { open?: boolean; onClose?: () => void; variant?: 'drawer' | 'page' }) {
+  const isPage = variant === 'page'
+  const isOpen = isPage || open
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | SaleInvoiceStatus>('ALL')
   const [page, setPage] = useState(1)
@@ -126,7 +129,7 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
 
   const dialogRef = useRef<HTMLElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const close = useEffectEvent(onClose)
+  const close = useEffectEvent(() => onClose?.())
 
   const salesQuery = useSalesListQuery(
     {
@@ -135,9 +138,9 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
       page,
       pageSize: 15,
     },
-    open,
+    isOpen,
   )
-  const detailQuery = useSaleDetailQuery(open ? selectedInvoiceId : null)
+  const detailQuery = useSaleDetailQuery(isOpen ? selectedInvoiceId : null)
 
   const totalCount = salesQuery.data?.totalCount ?? 0
   const pageSize = salesQuery.data?.pageSize ?? 15
@@ -145,7 +148,7 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current
-    if (!open || !dialog) return
+    if (isPage || !open || !dialog) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeButtonRef.current?.focus()
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -160,26 +163,10 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
       document.removeEventListener('keydown', handleKeyDown)
       if (previousFocus?.isConnected) previousFocus.focus()
     }
-  }, [open])
+  }, [isPage, open])
 
-  if (!open) return null
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <aside
-        ref={dialogRef}
-        tabIndex={-1}
-        className="fixed inset-y-0 right-0 flex h-full w-full max-w-3xl flex-col bg-white shadow-xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pos-sales-history-title"
-      >
+  const panel = (
+    <>
         <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="pos-sales-history-title" className="text-lg font-bold text-slate-900">
@@ -189,9 +176,11 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
               Tìm theo mã hóa đơn, khách hàng, số điện thoại hoặc CopyBarcode.
             </p>
           </div>
-          <Button ref={closeButtonRef} type="button" variant="secondary" onClick={onClose}>
+          {!isPage && (
+          <Button ref={closeButtonRef} type="button" variant="secondary" onClick={() => onClose?.()}>
             Đóng
           </Button>
+          )}
         </header>
 
         <div className="grid shrink-0 grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-3 sm:grid-cols-3">
@@ -268,7 +257,7 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-base font-bold text-indigo-700">{formatVnd(invoice.totalPayable)}</div>
+                    <div className="text-base font-bold text-slate-900">{formatVnd(invoice.totalPayable)}</div>
                     {invoice.discountTotal > 0 && (
                       <div className="text-xs text-slate-500">Giảm: {formatVnd(invoice.discountTotal)}</div>
                     )}
@@ -372,6 +361,36 @@ export function PosSalesHistoryDrawer({ open, onClose }: { open: boolean; onClos
             </Button>
           </div>
         </footer>
+    </>
+  )
+
+  if (isPage) {
+    return (
+      <section aria-labelledby="pos-sales-history-title" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        {panel}
+      </section>
+    )
+  }
+
+  if (!open) return null
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose?.()
+      }}
+    >
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        className="fixed inset-y-0 right-0 flex h-full w-full max-w-3xl flex-col bg-white shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pos-sales-history-title"
+      >
+        {panel}
       </aside>
     </div>,
     document.body,

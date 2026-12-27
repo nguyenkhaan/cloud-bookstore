@@ -1,3 +1,4 @@
+import { copyStatusLabel as sharedCopyStatusLabel } from '@/lib/status-labels'
 import type { ApprovalStatus, BookCopyStatus, InventoryAdjustmentStatus, InventoryVarianceType } from './approvals.type'
 
 export function approvalStatusMeta(status: InventoryAdjustmentStatus): { label: string; className: string } {
@@ -106,28 +107,7 @@ export function reversalTypeMeta(type: string): { label: string; className: stri
 }
 
 export function copyStatusLabel(status: BookCopyStatus): string {
-  switch (status) {
-    case 'AVAILABLE':
-      return 'Sẵn sàng'
-    case 'DAMAGED':
-      return 'Hư hỏng'
-    case 'LOST':
-      return 'Mất sách'
-    case 'RENTED':
-      return 'Đang cho thuê'
-    case 'SOLD':
-      return 'Đã bán'
-    case 'INVENTORY_LOCKED':
-      return 'Khóa kiểm kê'
-    case 'PENDING_RECEIPT':
-      return 'Chờ nhập kho'
-    case 'DISPOSED':
-      return 'Đã thanh lý'
-    case 'DISCONTINUED':
-      return 'Ngừng sử dụng'
-    default:
-      return status
-  }
+  return sharedCopyStatusLabel(status)
 }
 
 export function varianceMeta(variance: InventoryVarianceType): { label: string; className: string } {

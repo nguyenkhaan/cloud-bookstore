@@ -114,7 +114,7 @@ export const AuditTable: React.FC<AuditTableProps> = ({
                             onOpenCopyLifecycle(item.entityId)
                           }}
                           title="Mở lịch sử vòng đời bản sách 360°"
-                          className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                         >
                           <History className="h-3 w-3" />
                           360°

@@ -48,7 +48,7 @@ function mount(file, name, data, options = {}) {
     }
     if (id.endsWith('usePermissions')) return { usePermissions: () => ({ can: () => true }) }
     if (id.endsWith('settings.route')) return { settingsPaths: { rental: '/settings/rental', tiers: '/settings/tiers', rbac: '/settings/rbac', integrations: '/settings/integrations' } }
-    return { ...panels, Button: 'button', TextField: 'input', ConfirmationDialog: 'confirmation', notify: { success() {}, error() {} }, MainLayout: 'MainLayout', SettingsTabBar: 'SettingsTabBar' }
+    return { ...panels, Button: 'button', TextField: 'input', NumberInput: 'input', ConfirmationDialog: 'confirmation', notify: { success() {}, error() {} }, MainLayout: 'MainLayout', SettingsTabBar: 'SettingsTabBar' }
   } })
   function render() {
     let count = 0
@@ -67,7 +67,12 @@ function mount(file, name, data, options = {}) {
   }
   function text(node) { return typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : text(node?.props?.children ?? '') }
   const find = predicate => nodes(tree).find(predicate)
-  const input = id => find(n => n.props?.id === id)
+  // NumberInput takes a parsed number through onValueChange; let tests drive it like a plain input.
+  const input = id => {
+    const node = find(n => n.props?.id === id)
+    if (!node?.props?.onValueChange) return node
+    return { ...node, props: { ...node.props, onChange: event => node.props.onValueChange(Number(event.target.value)) } }
+  }
   const button = label => find(n => n.type === 'button' && text(n).includes(label))
   render()
   return { query, location, navigations, requests, render, nodes: () => nodes(tree), input, button, find }
@@ -147,9 +152,9 @@ test('membership save rejects invalid values and accepts discounts through 100%'
   }
   const goldWith100 = { ...tierItems[2], rentDiscountPct: 100, saleDiscountPct: 100 }
   const form = mount('components/MembershipTierSettings.tsx', 'MembershipTierSettings', { tiers: [tier, tierItems[1], goldWith100], changeReason: 'Reason' })
-  const discounts = form.nodes().filter(n => n.type === 'input' && n.props.min === '0' && n.props.max)
+  const discounts = form.nodes().filter(n => n.type === 'input' && String(n.props.min) === '0' && n.props.max)
   assert.ok(discounts.length >= 2)
-  assert.ok(discounts.every(n => n.props.max === '100'))
+  assert.ok(discounts.every(n => String(n.props.max) === '100'))
   form.button('Lưu thay đổi hạng').props.onClick(); form.render()
   form.find(n => n.props?.id === 'tier-change-reason').props.onChange({ target: { value: 'Điều chỉnh hạng' } }); form.render()
   await form.button('Xác nhận áp dụng').props.onClick()

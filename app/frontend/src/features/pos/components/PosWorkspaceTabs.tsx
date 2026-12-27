@@ -1,34 +1,42 @@
-import type { PosTab } from '../pos-transaction.type'
-import type { PosTabDefinition } from '../pos-tabs'
+import { Link } from 'react-router-dom'
+import { cn } from '@/lib/cn'
 
-interface PosWorkspaceTabsProps {
-  activeTab: PosTab
-  onChange: (tab: PosTab) => void
-  tabs: readonly PosTabDefinition[]
+export interface PosPageTab {
+  id: string
+  label: string
+  href: string
 }
 
-export function PosWorkspaceTabs({ activeTab, onChange, tabs }: PosWorkspaceTabsProps) {
+interface PosWorkspaceTabsProps {
+  activeId: string
+  tabs: readonly PosPageTab[]
+  label: string
+}
+
+/** Flat, URL-backed tab bar for counter pages (frontend AGENTS.md: underline tabs in the page header). */
+export function PosWorkspaceTabs({ activeId, tabs, label }: PosWorkspaceTabsProps) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-indigo-100 bg-indigo-50/60 p-1">
-      <div className="flex min-w-max gap-1" role="tablist" aria-label="Nghiệp vụ quầy giao dịch">
+    <nav aria-label={label} className="overflow-x-auto border-b border-slate-200">
+      <div className="flex min-w-max gap-5">
         {tabs.map((tab) => {
-          const isActive = tab.id === activeTab
+          const isActive = tab.id === activeId
           return (
-            <button
+            <Link
               key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 motion-reduce:transition-none ${
-                isActive ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
-              }`}
-              onClick={() => onChange(tab.id)}
+              to={tab.href}
+              aria-current={isActive ? 'page' : undefined}
+              className={cn(
+                '-mb-px inline-flex min-h-11 items-center border-b-2 px-1 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 motion-reduce:transition-none',
+                isActive
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900',
+              )}
             >
               {tab.label}
-            </button>
+            </Link>
           )
         })}
       </div>
-    </div>
+    </nav>
   )
 }

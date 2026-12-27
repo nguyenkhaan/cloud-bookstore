@@ -1,363 +1,49 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import {
-  AlertTriangle,
-  Calculator,
-  CheckCircle2,
-  CircleAlert,
-  RefreshCw,
-  RotateCcw,
-  ScanLine,
-} from 'lucide-react'
-import { Badge, Button, Card, SelectBox, TextField } from '@/components/common'
+import { AlertTriangle, Calculator, CheckCircle2, CircleAlert, RefreshCw, RotateCcw, ScanLine } from 'lucide-react'
+import { Badge, Button, Card, MoneyField, SelectBox, TextField, groupMoneyDigits } from '@/components/common'
 import { notify } from '@/components/common/Toast'
-import { AuthContext } from '@/context/AuthProvider'
-import { normalizeRoleCode } from '@/features/auth/role'
-import {
-  useRentalDetailQuery,
-  useRentalsQuery,
-  useReturnQuoteMutation,
-  useSettleReturnMutation,
-} from '../pos-rental.hook'
-import { listRentals } from '../pos-rental.service'
-import type {
-  RentalLineItem,
-  ReturnLineDraftState,
-  ReturnLineEvaluationPayload,
-  ReturnQuote,
-  ReturnSettlement,
-} from '../pos-rental.type'
-import {
-  createIdempotencyKey,
-  formatDamageApprovalStatus,
-  formatRentalDateTime,
-  formatTierName,
-  getStandardDamagePolicies,
-} from '../pos-rental.utils'
-import type { PaymentMethod } from '../pos-transaction.type'
-import { formatVnd } from '../pos-transaction.utils'
+import { formatDamageApprovalStatus, formatRentalDateTime, formatTierName } from '../pos-rental.utils'
+import { bookLabel, formatVnd } from '../pos-transaction.utils'
 import { DamageReviewModal } from './DamageReviewModal'
 import { PosScannerField } from './PosScannerField'
+import { ReturnDeductionsCard } from './ReturnDeductionsCard'
+import { usePosReturn, buildDefaultDraft } from '../hooks/usePosReturn'
+import type { PosReturnPanelProps } from '../hooks/usePosReturn'
 
-function buildDefaultDraft(line: RentalLineItem, defaultDamageName: string): ReturnLineDraftState {
-  if (line.damageNeedsApproval) {
-    return {
-      verified: true,
-      condition: 'DAMAGED',
-      damageConditionName: defaultDamageName,
-      isCustomDamage: true,
-      customDamagePenaltyAmount: line.chargedDamagePenalty,
-      damageNote: line.damageNote ?? '',
-    }
-  }
-
-  return {
-    verified: false,
-    condition: 'NORMAL',
-    damageConditionName: defaultDamageName,
-    isCustomDamage: false,
-    customDamagePenaltyAmount: 0,
-    damageNote: '',
-  }
-}
-
-export function PosReturnPanel() {
-  const auth = useContext(AuthContext)
-  const isAdmin = normalizeRoleCode(auth?.session?.user?.roleCode) === 'ADMIN'
-
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedSlipId, setSelectedSlipId] = useState<string | null>(null)
-  const [lineDrafts, setLineDrafts] = useState<Record<string, ReturnLineDraftState>>({})
-  const [quote, setQuote] = useState<ReturnQuote | null>(null)
-  const [quoteError, setQuoteError] = useState<string | null>(null)
-  const [settlement, setSettlement] = useState<ReturnSettlement | null>(null)
-  const [settleError, setSettleError] = useState<string | null>(null)
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
-  const [cashReceived, setCashReceived] = useState<number>(0)
-  const [bankReference, setBankReference] = useState('')
-  const [idempotencyKey, setIdempotencyKey] = useState(() => createIdempotencyKey('ret'))
-  const [damageModalLine, setDamageModalLine] = useState<RentalLineItem | null>(null)
-
-  const activeListQuery = useRentalsQuery({
-    status: 'ACTIVE',
-    search: searchTerm || undefined,
-    page: 1,
-    pageSize: 10,
-  })
-  const detailQuery = useRentalDetailQuery(selectedSlipId, undefined, Boolean(selectedSlipId))
-  const quoteMutation = useReturnQuoteMutation()
-  const settleMutation = useSettleReturnMutation()
-
-  const detail = detailQuery.data ?? null
-  const activeSlips = activeListQuery.data?.items ?? []
-  const standardDamagePolicies = useMemo(
-    () => getStandardDamagePolicies(detail?.policy.damagePenalties),
-    [detail?.policy.damagePenalties],
-  )
-  const defaultDamageName = standardDamagePolicies[0]?.conditionName ?? ''
-
-  useEffect(() => {
-    if (!detail) {
-      setLineDrafts({})
-      setQuote(null)
-      return
-    }
-    setLineDrafts((previous) => {
-      const next: Record<string, ReturnLineDraftState> = {}
-      for (const line of detail.lines) {
-        const existing = previous[line.id]
-        if (existing) {
-          next[line.id] = line.damageNeedsApproval
-            ? {
-                ...existing,
-                verified: true,
-                condition: 'DAMAGED',
-                isCustomDamage: true,
-                customDamagePenaltyAmount: line.chargedDamagePenalty,
-                damageNote: line.damageNote ?? existing.damageNote,
-              }
-            : existing
-        } else {
-          next[line.id] = buildDefaultDraft(line, defaultDamageName)
-        }
-      }
-      return next
-    })
-  }, [defaultDamageName, detail])
-
-  const verifiedCount = useMemo(() => {
-    if (!detail) return 0
-    return detail.lines.filter((line) => lineDrafts[line.id]?.verified).length
-  }, [detail, lineDrafts])
-
-  const allVerified = Boolean(detail && detail.lines.length > 0 && verifiedCount === detail.lines.length)
-
-  const evaluationItems = useMemo<ReturnLineEvaluationPayload[]>(() => {
-    if (!detail) return []
-    return detail.lines.map((line) => {
-      const draft = lineDrafts[line.id] ?? buildDefaultDraft(line, defaultDamageName)
-      return {
-        copyBarcode: line.copyBarcode,
-        condition: draft.condition,
-        damageConditionName:
-          draft.condition === 'DAMAGED' && !draft.isCustomDamage ? draft.damageConditionName : null,
-        isCustomDamage: draft.condition === 'DAMAGED' && draft.isCustomDamage,
-        customDamagePenaltyAmount:
-          draft.condition === 'DAMAGED' && draft.isCustomDamage
-            ? draft.customDamagePenaltyAmount
-            : null,
-        damageNote: draft.damageNote.trim() || null,
-      }
-    })
-  }, [defaultDamageName, detail, lineDrafts])
-
-  const requestQuote = useCallback(async () => {
-    if (!detail || !allVerified) {
-      setQuote(null)
-      return
-    }
-    setQuoteError(null)
-    try {
-      const result = await quoteMutation.mutateAsync({
-        slipId: detail.id,
-        payload: { items: evaluationItems },
-      })
-      setQuote(result)
-    } catch (err) {
-      setQuote(null)
-      setQuoteError(err instanceof Error ? err.message : 'Không thể tính báo giá quyết toán.')
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allVerified, detail?.id, evaluationItems])
-
-  useEffect(() => {
-    if (!allVerified || !detail || settlement) return
-    void requestQuote()
-  }, [allVerified, detail, requestQuote, settlement])
-
-  const selectSlip = (slipId: string) => {
-    setSelectedSlipId(slipId)
-    setLineDrafts({})
-    setQuote(null)
-    setQuoteError(null)
-    setSettlement(null)
-    setSettleError(null)
-    setCashReceived(0)
-    setBankReference('')
-    setIdempotencyKey(createIdempotencyKey('ret'))
-  }
-
-  const handleLookupScan = async (query: string): Promise<string | undefined> => {
-    setSearchTerm(query)
-    const result = await listRentals({ status: 'ACTIVE', search: query, page: 1, pageSize: 10 })
-    const items = result.items ?? []
-    if (items.length === 0) {
-      return `Không tìm thấy phiếu đang cho thuê khớp "${query}".`
-    }
-    selectSlip(items[0].id)
-    return undefined
-  }
-
-  const handleScanCopy = (barcode: string): string | undefined => {
-    if (!detail) return 'Chọn phiếu thuê trước khi quét bản sách trả.'
-    const normalized = barcode.trim().toUpperCase()
-    const target = detail.lines.find((line) => line.copyBarcode.toUpperCase() === normalized)
-    if (!target) return `CopyBarcode "${normalized}" không thuộc phiếu thuê ${detail.slipNo}.`
-    if (lineDrafts[target.id]?.verified) return `Bản sách ${target.copyBarcode} đã được xác nhận trong phiếu trả.`
-
-    setLineDrafts((prev) => ({
-      ...prev,
-      [target.id]: {
-        ...(prev[target.id] ?? buildDefaultDraft(target, defaultDamageName)),
-        verified: true,
-      },
-    }))
-    return undefined
-  }
-
-  const updateLineDraft = (lineId: string, patch: Partial<ReturnLineDraftState>) => {
-    setLineDrafts((prev) => {
-      const current = prev[lineId]
-      if (!current) return prev
-      return { ...prev, [lineId]: { ...current, ...patch } }
-    })
-  }
-
-  const handleConditionSelect = (line: RentalLineItem, rawValue: string) => {
-    if (rawValue === 'NORMAL') {
-      updateLineDraft(line.id, { verified: true, condition: 'NORMAL', isCustomDamage: false })
-      return
-    }
-    if (rawValue === 'LOST') {
-      updateLineDraft(line.id, { verified: true, condition: 'LOST', isCustomDamage: false })
-      return
-    }
-    if (rawValue === 'DAMAGED_CUSTOM') {
-      updateLineDraft(line.id, { verified: true, condition: 'DAMAGED', isCustomDamage: true })
-      setDamageModalLine(line)
-      return
-    }
-    if (rawValue.startsWith('DAMAGED_STD:')) {
-      const name = rawValue.slice('DAMAGED_STD:'.length)
-      updateLineDraft(line.id, {
-        verified: true,
-        condition: 'DAMAGED',
-        isCustomDamage: false,
-        damageConditionName: name,
-      })
-    }
-  }
-
-  const getSelectValue = (draft: ReturnLineDraftState): string => {
-    if (draft.condition === 'NORMAL') return 'NORMAL'
-    if (draft.condition === 'LOST') return 'LOST'
-    if (draft.isCustomDamage) return 'DAMAGED_CUSTOM'
-    return `DAMAGED_STD:${draft.damageConditionName || defaultDamageName}`
-  }
-
-  const handleSettle = async () => {
-    if (!detail || !quote || !quote.canSettle || settleMutation.isPending) return
-    setSettleError(null)
-
-    const needsPayment = quote.refundAmount > 0 || quote.additionalAmountDue > 0
-    if (
-      quote.additionalAmountDue > 0 &&
-      paymentMethod === 'cash' &&
-      cashReceived > 0 &&
-      cashReceived < quote.additionalAmountDue
-    ) {
-      setSettleError('Tiền khách đưa nhỏ hơn số tiền cần thu bổ sung.')
-      return
-    }
-
-    try {
-      const result = await settleMutation.mutateAsync({
-        slipId: detail.id,
-        payload: {
-          items: evaluationItems,
-          idempotencyKey,
-          settlementMethod: needsPayment
-            ? paymentMethod === 'cash'
-              ? 'CASH'
-              : 'BANK_TRANSFER'
-            : null,
-          cashReceived:
-            quote.additionalAmountDue > 0 && paymentMethod === 'cash'
-              ? cashReceived > 0
-                ? cashReceived
-                : quote.additionalAmountDue
-              : null,
-          bankReference: paymentMethod === 'payos' ? bankReference.trim() || null : null,
-        },
-      })
-      setSettlement(result)
-      notify.success(`Đã quyết toán và đóng phiếu ${result.slipNo} (${result.returnNo}).`)
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Không thể quyết toán phiếu trả sách.'
-      setSettleError(message)
-      notify.error(message)
-    }
-  }
-
-  const handleRefreshApproval = async () => {
-    if (!detail) return
-    await detailQuery.refetch()
-    if (allVerified) {
-      void requestQuote()
-    }
-  }
-
-  const conditionOptions = useMemo(
-    () => [
-      { value: 'NORMAL', label: 'Nguyên vẹn' },
-      ...standardDamagePolicies.map((policyItem) => ({
-        value: `DAMAGED_STD:${policyItem.conditionName}`,
-        label: `Hư hỏng · ${policyItem.conditionName} (${policyItem.penaltyPct}%)`,
-      })),
-      { value: 'DAMAGED_CUSTOM', label: 'Hư hỏng ngoại lệ (Cần Admin duyệt)' },
-      { value: 'LOST', label: 'Mất sách (giữ 100% cọc)' },
-    ],
-    [standardDamagePolicies],
-  )
-
-  const quoteByLineId = useMemo(
-    () => new Map((quote?.lines ?? []).map((item) => [item.rentalLineId, item])),
-    [quote],
-  )
-
-  const canSettle = Boolean(
-    detail &&
-      allVerified &&
-      quote &&
-      quote.canSettle &&
-      !quoteMutation.isPending &&
-      !settlement,
-  )
+export function PosReturnPanel({ initialSlipId, onDone }: PosReturnPanelProps = {}) {
+  const {
+    isEmbedded, isAdmin, selectedSlipId, setSelectedSlipId, lineDrafts, setLineDrafts, quote,
+    setQuote, quoteError, settlement, setSettlement, settleError, paymentMethod, setPaymentMethod,
+    cashReceived, setCashReceived, bankReference, setBankReference, damageModalLine,
+    setDamageModalLine, activeListQuery, quoteMutation, settleMutation, detail, activeSlips,
+    defaultDamageName, verifiedCount, allVerified, requestQuote, selectSlip, handleLookupScan,
+    handleScanCopy, updateLineDraft, handleConditionSelect, getSelectValue, handleSettle,
+    handleRefreshApproval, conditionOptions, quoteByLineId, canSettle
+  } = usePosReturn({ initialSlipId })
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
       <div className="space-y-4">
         {settlement && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
-            <div className="space-y-1">
-              <div className="font-semibold">
-                Quyết toán thành công · {settlement.returnNo} ({settlement.slipNo})
-              </div>
-              <div className="text-emerald-700">
-                {settlement.quote.refundAmount > 0
-                  ? `Hoàn cọc cho khách: ${formatVnd(settlement.quote.refundAmount)}`
-                  : settlement.quote.additionalAmountDue > 0
-                    ? `Đã thu bổ sung: ${formatVnd(settlement.quote.additionalAmountDue)}`
-                    : 'Khấu trừ vừa đủ tiền cọc.'}{' '}
-                · Tổng chi tiêu hợp lệ mới: <strong>{formatVnd(settlement.newEligibleSpend)}</strong> (Hạng{' '}
-                <strong>{formatTierName(settlement.newTierName)}</strong>
-                {settlement.tierChanged ? ' — đã cập nhật hạng' : ''})
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900" role="status">
+            <p>
+              <strong>Đã quyết toán {settlement.returnNo}</strong> ({settlement.slipNo}).{' '}
+              {settlement.quote.refundAmount > 0
+                ? `Hoàn cọc ${formatVnd(settlement.quote.refundAmount)}.`
+                : settlement.quote.additionalAmountDue > 0
+                  ? `Đã thu thêm ${formatVnd(settlement.quote.additionalAmountDue)}.`
+                  : 'Khấu trừ vừa đủ tiền cọc.'}{' '}
+              Chi tiêu hợp lệ {formatVnd(settlement.newEligibleSpend)}, hạng {formatTierName(settlement.newTierName)}
+              {settlement.tierChanged ? ' (hạng mới)' : ''}.
+            </p>
             <Button
               type="button"
               size="sm"
               variant="secondary"
               onClick={() => {
+                if (isEmbedded) {
+                  onDone?.()
+                  return
+                }
                 setSelectedSlipId(null)
                 setSettlement(null)
                 setQuote(null)
@@ -370,7 +56,7 @@ export function PosReturnPanel() {
           </div>
         )}
 
-        <Card title="Chọn phiếu cần trả sách" bodyClassName="space-y-4">
+        {!isEmbedded && <Card title="Chọn phiếu cần trả sách" bodyClassName="space-y-4">
           <PosScannerField
             label="Tìm phiếu theo mã phiếu / CopyBarcode / SĐT khách"
             placeholder="Nhập RENT-..., CopyBarcode hoặc SĐT khách…"
@@ -402,21 +88,21 @@ export function PosReturnPanel() {
                     </Badge>
                   </div>
                   <div className="truncate text-slate-600">
-                    {item.customerName} · {item.customerPhone}
+                    {item.customerName}, {item.customerPhone}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    Cọc: {formatVnd(item.totalDeposit)} · Hạn {formatRentalDateTime(item.latestDueAt)}
+                    Cọc {formatVnd(item.totalDeposit)}, hạn {formatRentalDateTime(item.latestDueAt)}
                   </div>
                 </button>
               )
             })}
           </div>
-        </Card>
+        </Card>}
 
         {detail && (
           <Card
-            title={`Kiểm định toàn bộ phiếu · ${detail.slipNo}`}
-            subtitle={`${detail.customer.fullName} · ${detail.customer.phone} · Hạng ${formatTierName(detail.tier.name)}`}
+            title={`Kiểm định phiếu ${detail.slipNo}`}
+            subtitle={`${detail.customer.fullName}, ${detail.customer.phone}, hạng ${formatTierName(detail.tier.name)}`}
             action={
               <Button
                 type="button"
@@ -447,7 +133,7 @@ export function PosReturnPanel() {
 
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="min-w-full text-left text-xs">
-                <thead className="bg-indigo-50/70 text-[10px] uppercase tracking-wide text-slate-500">
+                <thead className="bg-indigo-50/70 text-[11px] uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-3 py-3">CopyBarcode / Đầu sách</th>
                     <th className="px-3 py-3 text-right">Cọc</th>
@@ -464,11 +150,10 @@ export function PosReturnPanel() {
                       <tr key={line.id}>
                         <td className="px-3 py-3">
                           <div className="font-semibold text-slate-800">
-                            {line.titleName}
-                            {line.volumeLabel ? ` · ${line.volumeLabel}` : ''}
+                            {bookLabel(line.titleName, line.volumeLabel)}
                           </div>
-                          <div className="font-mono text-[10px] text-slate-400">
-                            {line.copyBarcode} · Đơn giá {formatVnd(line.dailyRate)}/ngày
+                          <div className="font-mono text-[11px] text-slate-400">
+                            {line.copyBarcode}, {formatVnd(line.dailyRate)}/ngày
                           </div>
                         </td>
                         <td className="px-3 py-3 text-right font-semibold">{formatVnd(line.depositAmount)}</td>
@@ -536,53 +221,7 @@ export function PosReturnPanel() {
           </Card>
         )}
 
-        {quote && (
-          <Card title="Bảng căn cứ khấu trừ (Backend tính chính thức)">
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-xs">
-                <thead className="text-[10px] uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-2 py-2">Khoản mục</th>
-                    <th className="px-2 py-2">Ghi chú tính toán</th>
-                    <th className="px-2 py-2 text-right">Số tiền</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  <tr>
-                    <td className="px-2 py-2.5 font-semibold">Phí thuê thực tế</td>
-                    <td className="px-2 py-2.5 text-slate-500">Làm tròn lên block 24h, áp giảm hạng</td>
-                    <td className="px-2 py-2.5 text-right">{formatVnd(quote.totalRentFee)}</td>
-                  </tr>
-                  <tr>
-                    <td className="px-2 py-2.5 font-semibold">Phí gia hạn thực tế</td>
-                    <td className="px-2 py-2.5 text-slate-500">Phần ngày giữ vượt hạn gốc (không tính trùng)</td>
-                    <td className="px-2 py-2.5 text-right">{formatVnd(quote.totalExtensionFee)}</td>
-                  </tr>
-                  <tr>
-                    <td className="px-2 py-2.5 font-semibold">Phạt trả trễ</td>
-                    <td className="px-2 py-2.5 text-slate-500">{detail ? `Sau miễn phạt ${detail.policy.gracePeriodHours}h · ${detail.policy.latePenaltyRatePct}% đơn giá` : '—'}</td>
-                    <td className="px-2 py-2.5 text-right text-rose-600">{formatVnd(quote.totalLatePenalty)}</td>
-                  </tr>
-                  <tr>
-                    <td className="px-2 py-2.5 font-semibold">Bồi thường hư hỏng</td>
-                    <td className="px-2 py-2.5 text-slate-500">Theo khung chính sách hoặc mức Admin duyệt</td>
-                    <td className="px-2 py-2.5 text-right text-rose-600">{formatVnd(quote.totalDamagePenalty)}</td>
-                  </tr>
-                  <tr>
-                    <td className="px-2 py-2.5 font-semibold">Giữ cọc sách mất</td>
-                    <td className="px-2 py-2.5 text-slate-500">100% cọc cuốn mất (không tính thêm phí thuê/trễ)</td>
-                    <td className="px-2 py-2.5 text-right text-rose-600">{formatVnd(quote.totalLostRetained)}</td>
-                  </tr>
-                  <tr className="bg-slate-50 font-semibold">
-                    <td className="px-2 py-2.5">Chi tiêu hợp lệ cộng vào hạng</td>
-                    <td className="px-2 py-2.5 text-slate-500">Chỉ gồm phí thuê + phí gia hạn</td>
-                    <td className="px-2 py-2.5 text-right text-indigo-700">{formatVnd(quote.eligibleSpendGain)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        )}
+        {quote && <ReturnDeductionsCard quote={quote} detail={detail} />}
       </div>
 
       <div className="space-y-4">
@@ -629,7 +268,7 @@ export function PosReturnPanel() {
                   <strong className="text-rose-600">- {formatVnd(quote.totalObligation)}</strong>
                 </div>
                 <div className="mt-3 border-t border-indigo-100 pt-3">
-                  <div className="text-[10px] font-bold uppercase tracking-wider">
+                  <div className="text-[11px] font-bold uppercase tracking-wider">
                     {quote.additionalAmountDue > 0 ? 'Khách cần thanh toán bổ sung' : 'Hoàn cọc cho khách'}
                   </div>
                   <div
@@ -676,15 +315,12 @@ export function PosReturnPanel() {
                   </div>
 
                   {quote.additionalAmountDue > 0 && paymentMethod === 'cash' && (
-                    <TextField
-                      label="Tiền khách đưa bổ sung (VNĐ)"
-                      type="number"
-                      min={0}
-                      step={1000}
+                    <MoneyField
+                      label="Tiền khách đưa bổ sung"
                       value={cashReceived ? String(cashReceived) : ''}
-                      placeholder={String(quote.additionalAmountDue)}
+                      placeholder={groupMoneyDigits(String(quote.additionalAmountDue))}
                       disabled={Boolean(settlement)}
-                      onChange={(event) => setCashReceived(Math.max(0, Number(event.target.value) || 0))}
+                      onValueChange={(digits) => setCashReceived(Number(digits) || 0)}
                       variant="outlined"
                     />
                   )}
