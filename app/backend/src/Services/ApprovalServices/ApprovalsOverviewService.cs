@@ -70,7 +70,7 @@ public class ApprovalsOverviewService(AppDbContext dbContext)
             .ToListAsync(cancellationToken);
 
         var reversalPending = approvalRequestCounts.Where(x => x.Status == ApprovalStatus.PENDING_APPROVAL).Sum(x => x.Count);
-        var reversalApproved = approvalRequestCounts.Where(x => x.Status == ApprovalStatus.APPROVED).Sum(x => x.Count);
+        var reversalApproved = approvalRequestCounts.Where(x => x.Status is ApprovalStatus.APPROVED or ApprovalStatus.COMPLETED).Sum(x => x.Count);
         var reversalRejected = approvalRequestCounts.Where(x => x.Status is ApprovalStatus.REJECTED or ApprovalStatus.CANCELLED).Sum(x => x.Count);
         var reversalTotal = approvalRequestCounts.Sum(x => x.Count);
 

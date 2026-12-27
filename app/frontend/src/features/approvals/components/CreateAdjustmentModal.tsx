@@ -36,7 +36,6 @@ const VARIANCE_OPTIONS: SelectOption<InventoryVarianceType>[] = [
   { value: 'MISSING', label: 'THIẾU SÁCH' },
   { value: 'DAMAGED', label: 'HƯ HỎNG' },
   { value: 'UNEXPECTED_STATUS', label: 'SAI TRẠNG THÁI' },
-  { value: 'NONE', label: 'KHỚP ĐẾM' },
 ]
 
 const REQUESTED_STATUS_OPTIONS: SelectOption<BookCopyStatus>[] = [
@@ -97,12 +96,19 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
 
   const handleSubmit = async () => {
     setErrorMessage('')
+    const seenBarcodes = new Set<string>()
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
-      if (!row.copyBarcode.trim()) {
+      const normalizedCode = row.copyBarcode.trim().toUpperCase()
+      if (!normalizedCode) {
         setErrorMessage(`Dòng số ${i + 1}: Vui lòng chọn mã vạch cuốn sách (CopyBarcode).`)
         return
       }
+      if (seenBarcodes.has(normalizedCode)) {
+        setErrorMessage(`Dòng số ${i + 1}: Mã vạch ${normalizedCode} bị trùng lặp trong cùng đợt đề nghị.`)
+        return
+      }
+      seenBarcodes.add(normalizedCode)
       if (!row.reason.trim()) {
         setErrorMessage(`Dòng số ${i + 1}: Vui lòng nhập lý do giải trình chênh lệch.`)
         return
@@ -110,6 +116,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
     }
 
     setIsSubmitting(true)
+    const succeededIds = new Set<string>()
     try {
       for (const row of rows) {
         await createMutation.mutateAsync({
@@ -119,11 +126,20 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
           reason: row.reason.trim(),
           checkNote: batchCode ? `Đợt đối soát ${batchCode}${shelfZone ? ` (${shelfZone})` : ''}` : undefined,
         })
+        succeededIds.add(row.id)
       }
       onSuccess?.()
       onClose()
     } catch (cause) {
-      setErrorMessage(cause instanceof Error ? cause.message : 'Có lỗi khi gửi đề nghị điều chỉnh.')
+      if (succeededIds.size > 0) {
+        setRows((prev) => prev.filter((r) => !succeededIds.has(r.id)))
+      }
+      const baseMsg = cause instanceof Error ? cause.message : 'Có lỗi khi gửi đề nghị điều chỉnh.'
+      setErrorMessage(
+        succeededIds.size > 0
+          ? `Đã gửi thành công ${succeededIds.size} dòng trước đó và gỡ khỏi danh sách. Dòng tiếp theo bị lỗi: ${baseMsg}`
+          : baseMsg,
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -240,7 +256,12 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                         onChange={(value) =>
                           handleUpdateRow(row.id, {
                             varianceType: value,
-                            requestedStatus: value === 'MISSING' ? 'LOST' : 'DAMAGED',
+                            requestedStatus:
+                              value === 'MISSING'
+                                ? 'LOST'
+                                : value === 'UNEXPECTED_STATUS'
+                                  ? 'AVAILABLE'
+                                  : 'DAMAGED',
                           })
                         }
                         options={VARIANCE_OPTIONS}
@@ -307,7 +328,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
 
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
           <Button onClick={onClose} variant="outline">
-            Lưu bản nháp & Đóng
+            Đóng
           </Button>
 
           <Button

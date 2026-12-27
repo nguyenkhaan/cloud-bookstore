@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Dialog, StatCard } from '@/components/common'
@@ -29,7 +29,8 @@ export default function StockAlertsPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canConfigureThresholds = can('Editions.UpdateEditionThresholds')
-  const canCreateReceipt = can('StockReceipts.CreateStockReceipt')
+  const canReadSuppliers = can('Suppliers.GetSuppliers')
+  const canCreateReceipt = can('StockReceipts.CreateStockReceipt') && can('StockReceipts.GetStockReceipts')
 
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity>('ALL')
@@ -37,12 +38,13 @@ export default function StockAlertsPage() {
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('ALL')
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string>('')
+  const selectedIdRef = useRef('')
 
   const [formMinSale, setFormMinSale] = useState<string | null>(null)
   const [formMinRental, setFormMinRental] = useState<string | null>(null)
 
   const alertsQuery = useEditionStockAlertsQuery()
-  const suppliersQuery = useSuppliersQuery({ isActive: true })
+  const suppliersQuery = useSuppliersQuery({ isActive: true }, canReadSuppliers)
   const updateThresholdsMutation = useUpdateEditionThresholdsMutation()
 
   const dashboard = alertsQuery.data
@@ -51,11 +53,19 @@ export default function StockAlertsPage() {
 
   const supplierFilterOptions = useMemo<SelectOption<string>[]>(() => {
     const base: SelectOption<string>[] = [{ value: 'ALL', label: 'NCC: Tất cả' }]
+    const seenIds = new Set<string>()
     for (const s of suppliers) {
+      seenIds.add(s.id)
       base.push({ value: s.id, label: s.name })
     }
+    for (const item of items) {
+      if (item.preferredSupplierId && item.preferredSupplierName && !seenIds.has(item.preferredSupplierId)) {
+        seenIds.add(item.preferredSupplierId)
+        base.push({ value: item.preferredSupplierId, label: item.preferredSupplierName })
+      }
+    }
     return base
-  }, [suppliers])
+  }, [items, suppliers])
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -65,9 +75,12 @@ export default function StockAlertsPage() {
       if (channelFilter === 'SALE' && !item.isSaleLow) return false
       if (channelFilter === 'RENTAL' && !item.isRentalLow) return false
       if (q) {
+        const normalizedIsbnQ = q.replace(/[-\s]/g, '')
+        const isbnLower = (item.isbn ?? '').toLowerCase()
         return (
           item.titleName.toLowerCase().includes(q) ||
-          (item.isbn ?? '').toLowerCase().includes(q) ||
+          isbnLower.includes(q) ||
+          (normalizedIsbnQ.length > 0 && isbnLower.replace(/[-\s]/g, '').includes(normalizedIsbnQ)) ||
           (item.publisher ?? '').toLowerCase().includes(q)
         )
       }
@@ -89,12 +102,14 @@ export default function StockAlertsPage() {
   const displayMinRental = formMinRental ?? (selectedEdition ? `${selectedEdition.minStockRental}` : '0')
 
   const handleSelectRow = (item: EditionStockAlertItem) => {
+    selectedIdRef.current = item.editionId
     setSelectedId(item.editionId)
     setFormMinSale(`${item.minStockSale}`)
     setFormMinRental(`${item.minStockRental}`)
   }
 
   const handleCloseDetail = () => {
+    selectedIdRef.current = ''
     setSelectedId('')
     setFormMinSale(null)
     setFormMinRental(null)
@@ -111,23 +126,31 @@ export default function StockAlertsPage() {
       return
     }
 
-    const parsedSale = Number.parseInt(trimmedSale, 10)
-    const parsedRental = Number.parseInt(trimmedRental, 10)
-    if (Number.isNaN(parsedSale) || parsedSale < 0 || Number.isNaN(parsedRental) || parsedRental < 0) {
+    if (!/^\d+$/.test(trimmedSale) || !/^\d+$/.test(trimmedRental)) {
       notify.error('Ngưỡng tồn an toàn phải là số nguyên không âm.')
       return
     }
 
+    const parsedSale = Number.parseInt(trimmedSale, 10)
+    const parsedRental = Number.parseInt(trimmedRental, 10)
+    if (parsedSale > 100_000 || parsedRental > 100_000) {
+      notify.error('Ngưỡng tồn an toàn không được vượt quá 100.000 cuốn.')
+      return
+    }
+
+    const savingEditionId = selectedEdition.editionId
     try {
       const updated = await updateThresholdsMutation.mutateAsync({
-        editionId: selectedEdition.editionId,
+        editionId: savingEditionId,
         request: {
           minStockSale: parsedSale,
           minStockRental: parsedRental,
         },
       })
-      setFormMinSale(`${updated.minStockSale}`)
-      setFormMinRental(`${updated.minStockRental}`)
+      if (selectedIdRef.current === savingEditionId) {
+        setFormMinSale(`${updated.minStockSale}`)
+        setFormMinRental(`${updated.minStockRental}`)
+      }
       notify.success(`Đã lưu cấu hình ngưỡng tồn cho "${formatEditionDisplay(updated)}".`)
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Không thể lưu cấu hình ngưỡng tồn.')

@@ -135,11 +135,17 @@ export function isLikelyBarcodeSearch(term: string): boolean {
   return /^BC[-0-9]/i.test(trimmed)
 }
 
+const LOCKED_INVENTORY_ADJUSTMENT_STATUSES = new Set<string>(['RENTED', 'SOLD', 'DISPOSED'])
+
+export function isCopyAdjustableInInventoryCheck(status: string): boolean {
+  return !LOCKED_INVENTORY_ADJUSTMENT_STATUSES.has(status)
+}
+
 function defaultAdjustmentForScannedStatus(status: string): {
   varianceType: InventoryVarianceType
   requestedStatus: BookCopyStatus
 } {
-  if (status === 'LOST' || status === 'MISSING') {
+  if (status === 'LOST' || status === 'MISSING' || status === 'DAMAGED') {
     return { varianceType: 'UNEXPECTED_STATUS', requestedStatus: 'AVAILABLE' }
   }
   return { varianceType: 'DAMAGED', requestedStatus: 'DAMAGED' }
@@ -148,16 +154,18 @@ function defaultAdjustmentForScannedStatus(status: string): {
 export function buildDiscrepancyRowsFromCopies(
   copies: readonly SelectedInventoryCopy[],
 ): DiscrepancyRow[] {
-  return copies.map((copy) => {
-    const defaults = defaultAdjustmentForScannedStatus(copy.status)
-    return {
-      id: `scan-${copy.id}`,
-      copyBarcode: copy.copyBarcode,
-      titleName: copy.titleName,
-      systemStatus: copyStatusLabel(copy.status as BookCopyStatus),
-      varianceType: defaults.varianceType,
-      requestedStatus: defaults.requestedStatus,
-      reason: '',
-    }
-  })
+  return copies
+    .filter((copy) => isCopyAdjustableInInventoryCheck(copy.status))
+    .map((copy) => {
+      const defaults = defaultAdjustmentForScannedStatus(copy.status)
+      return {
+        id: `scan-${copy.id}`,
+        copyBarcode: copy.copyBarcode,
+        titleName: copy.titleName,
+        systemStatus: copyStatusLabel(copy.status as BookCopyStatus),
+        varianceType: defaults.varianceType,
+        requestedStatus: defaults.requestedStatus,
+        reason: '',
+      }
+    })
 }

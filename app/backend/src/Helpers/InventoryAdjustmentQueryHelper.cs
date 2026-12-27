@@ -49,6 +49,7 @@ public static class InventoryAdjustmentQueryHelper
             .OrderBy(x => x.Request.Status == InventoryAdjustmentStatus.PENDING_APPROVAL ? 0 :
                           x.Request.Status == InventoryAdjustmentStatus.APPROVED ? 1 : 2)
             .ThenByDescending(x => x.Request.RequestedAt)
+            .ThenBy(x => x.Request.Id)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .Select(x => new InventoryAdjustmentRequestResponse(

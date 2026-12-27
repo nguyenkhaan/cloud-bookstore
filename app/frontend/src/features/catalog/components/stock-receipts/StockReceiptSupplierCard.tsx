@@ -4,6 +4,7 @@ import type { SelectOption } from '@/components/common'
 
 type StockReceiptSupplierCardProps = {
   activeSupplierLabel: string
+  canCreateSupplier?: boolean
   canEditDraft: boolean
   effectiveSupplierId: string
   onChangeNote: (note: string) => void
@@ -19,6 +20,7 @@ type StockReceiptSupplierCardProps = {
 
 export function StockReceiptSupplierCard({
   activeSupplierLabel,
+  canCreateSupplier = true,
   canEditDraft,
   effectiveSupplierId,
   onChangeNote,
@@ -55,7 +57,7 @@ export function StockReceiptSupplierCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
-        {canEditDraft && (
+        {canEditDraft && canCreateSupplier && (
           <Button onClick={onOpenQuickSupplier} type="button" variant="outline">
             + Tạo nhanh nhà cung cấp
           </Button>

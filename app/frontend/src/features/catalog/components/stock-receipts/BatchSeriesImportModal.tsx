@@ -16,7 +16,7 @@ type BatchSeriesImportModalProps = {
   isSearchingSeries?: boolean
   onChangeSeriesSearch?: (query: string) => void
   onClose: () => void
-  onSubmit: (params: BatchSeriesImportParams) => boolean
+  onSubmit: (params: BatchSeriesImportParams) => Promise<boolean> | boolean
   seriesOptions: SelectOption<string>[]
 }
 
@@ -27,27 +27,36 @@ export function BatchSeriesImportModal({
   onSubmit,
   seriesOptions,
 }: BatchSeriesImportModalProps) {
-  const [seriesId, setSeriesId] = useState(() => seriesOptions[0]?.value ?? '')
+  const [seriesId, setSeriesId] = useState('')
   const [fromVol, setFromVol] = useState('1')
   const [toVol, setToVol] = useState('')
   const [quantityEach, setQuantityEach] = useState('')
   const [unitCost, setUnitCost] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event: FormEvent) => {
+  const effectiveSeriesId = seriesId || (seriesOptions[0]?.value ?? '')
+
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    const parsedFrom = Math.max(1, Number(fromVol) || 1)
-    const parsedTo = Math.max(parsedFrom, Number(toVol) || parsedFrom)
-    const parsedQty = Math.max(1, Number(quantityEach) || 1)
-    const parsedCost = Math.max(0, Number(unitCost) || 0)
+    if (isSubmitting) return
+    const parsedFrom = Math.max(1, Math.trunc(Number(fromVol) || 1))
+    const parsedTo = Math.max(parsedFrom, Math.trunc(Number(toVol) || parsedFrom))
+    const parsedQty = Math.max(1, Math.trunc(Number(quantityEach) || 1))
+    const parsedCost = Math.max(0, Math.trunc(Number(unitCost) || 0))
 
-    const added = onSubmit({
-      seriesId,
-      fromVol: parsedFrom,
-      toVol: parsedTo,
-      quantityEach: parsedQty,
-      unitCost: parsedCost,
-    })
-    if (added) onClose()
+    setIsSubmitting(true)
+    try {
+      const added = await onSubmit({
+        seriesId: effectiveSeriesId,
+        fromVol: parsedFrom,
+        toVol: parsedTo,
+        quantityEach: parsedQty,
+        unitCost: parsedCost,
+      })
+      if (added) onClose()
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -55,7 +64,7 @@ export function BatchSeriesImportModal({
       onClose={onClose}
       title="Nhập theo bộ sách"
     >
-      <form className="space-y-4" onSubmit={handleSubmit}>
+      <form className="space-y-4" onSubmit={(e) => void handleSubmit(e)}>
         <SelectBox
           isLoading={isSearchingSeries}
           label="Chọn Bộ sách *"
@@ -64,7 +73,7 @@ export function BatchSeriesImportModal({
           options={seriesOptions}
           placeholder="Chọn bộ sách..."
           searchPlaceholder="Tìm tên bộ sách..."
-          value={seriesId}
+          value={effectiveSeriesId}
         />
         <div className="grid grid-cols-3 gap-3">
           <TextField
@@ -108,8 +117,8 @@ export function BatchSeriesImportModal({
           <Button onClick={onClose} type="button" variant="ghost">
             Hủy
           </Button>
-          <Button type="submit" variant="primary">
-            Thêm các tập vào phiếu
+          <Button disabled={isSubmitting} loading={isSubmitting} type="submit" variant="primary">
+            {isSubmitting ? 'Đang thêm...' : 'Thêm các tập vào phiếu'}
           </Button>
         </div>
       </form>

@@ -31,16 +31,20 @@ test('SelectBox supports server typeahead and buyback/stock-receipts remove 100-
   const selectBox = readSrc('components', 'common', 'SelectBox', 'SelectBox.tsx')
   const titleEditor = readSrc('features', 'catalog', 'components', 'TitleEditorDialog.tsx')
   const inventoryCheck = readSrc('features', 'catalog', 'pages', 'InventoryCheckPage.tsx')
+  const inventoryControls = readSrc('features', 'catalog', 'components', 'inventory-check', 'InventoryCatalogControls.tsx')
   const stockReceipts = readSrc('features', 'catalog', 'pages', 'StockReceiptsPage.tsx')
+  const stockReceiptsWorkflow = readSrc('features', 'catalog', 'components', 'stock-receipts', 'useStockReceiptWorkflow.ts')
   const buybackPanel = readSrc('features', 'pos', 'components', 'PosBuybackPanel.tsx')
 
   assert.match(selectBox, /onSearchChange\?: \(query: string\) => void/)
   assert.match(titleEditor, /onSearchChange=\{setSeriesSearch\}/)
-  assert.match(inventoryCheck, /onSearchChange=\{setSeriesSearch\}/)
+  assert.match(inventoryCheck, /onChangeSeriesSearch=\{catalog\.setSeriesSearch\}/)
+  assert.match(inventoryControls, /onSearchChange=\{onChangeSeriesSearch\}/)
 
   assert.doesNotMatch(stockReceipts, /useAllEditionsQuery/)
-  assert.match(stockReceipts, /useEditionsPageQuery/)
-  assert.match(stockReceipts, /onChangeEditionSearch=\{setEditionSearch\}/)
+  assert.doesNotMatch(stockReceiptsWorkflow, /useAllEditionsQuery/)
+  assert.match(stockReceiptsWorkflow, /useEditionsPageQuery/)
+  assert.match(stockReceipts, /onChangeEditionSearch=\{workflow\.setEditionSearch\}/)
 
   assert.doesNotMatch(buybackPanel, /listAllEditions/)
   assert.match(buybackPanel, /useEditionsPageQuery/)

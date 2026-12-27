@@ -67,7 +67,9 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
                 { value: '', label: 'Tất cả trạng thái' },
                 { value: 'PENDING_APPROVAL', label: 'Chờ duyệt' },
                 { value: 'APPROVED', label: 'Đã duyệt' },
+                { value: 'COMPLETED', label: 'Hoàn tất' },
                 { value: 'REJECTED', label: 'Từ chối' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
               ]}
               searchable={false}
               value={statusFilter}

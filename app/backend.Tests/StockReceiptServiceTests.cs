@@ -276,4 +276,149 @@ public class StockReceiptServiceTests
         Assert.Equal(55000L, activated.Lines[0].SellingPrice);
         Assert.Equal(4000L, activated.Lines[0].RentalRate);
     }
+
+    [Fact]
+    public async Task CompleteAndCancelStockReceipt_RejectCustomerBuybackReceipts()
+    {
+        await using var dbContext = CreateDbContext();
+        var (service, employeeId, _, editionId) = SeedFixture(dbContext);
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        var receiptId = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        dbContext.StockReceipts.Add(new StockReceiptModel
+        {
+            Id = receiptId,
+            Code = "BUY-000101",
+            SourceType = StockReceiptSourceType.CUSTOMER_BUYBACK,
+            Status = ApprovalStatus.PENDING_APPROVAL,
+            TotalAmount = 20000,
+            CreatedBy = employeeId,
+            CreatedAt = DateTime.UtcNow
+        });
+        dbContext.StockReceiptLines.Add(new StockReceiptLineModel
+        {
+            Id = lineId,
+            ReceiptId = receiptId,
+            EditionId = editionId,
+            Quantity = 1,
+            UnitCost = 20000,
+            ConditionGrade = ConditionGrade.B,
+            Availability = BookChannelAvailability.BOTH
+        });
+        await dbContext.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.CompleteStockReceiptAsync(
+                receiptId,
+                new CompleteStockReceiptRequest(
+                    ActivateImmediately: true,
+                    Note: null,
+                    Lines: [new CompleteStockReceiptLinePricingRequest(LineId: lineId, SellingPrice: 50000, RentalRate: 3000, Availability: BookChannelAvailability.BOTH)]),
+                auditCtx));
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.CancelStockReceiptAsync(receiptId, auditCtx));
+    }
+
+    [Fact]
+    public async Task ActivateReceiptCopies_DoesNotMutateSoldOrRentedCopies_AndRejectsNonCompletedReceipt()
+    {
+        await using var dbContext = CreateDbContext();
+        var (service, employeeId, supplierId, editionId) = SeedFixture(dbContext);
+        var auditCtx = new AuditLogContext(employeeId, IPAddress.Loopback);
+
+        var receiptId = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        var soldCopyId = Guid.NewGuid();
+        var pendingCopyId = Guid.NewGuid();
+
+        dbContext.StockReceipts.Add(new StockReceiptModel
+        {
+            Id = receiptId,
+            Code = "PN-000201",
+            SourceType = StockReceiptSourceType.SUPPLIER,
+            SupplierId = supplierId,
+            Status = ApprovalStatus.COMPLETED,
+            TotalAmount = 50000,
+            CreatedBy = employeeId,
+            CreatedAt = DateTime.UtcNow,
+            CompletedAt = DateTime.UtcNow
+        });
+        dbContext.StockReceiptLines.Add(new StockReceiptLineModel
+        {
+            Id = lineId,
+            ReceiptId = receiptId,
+            EditionId = editionId,
+            Quantity = 2,
+            UnitCost = 25000,
+            ConditionGrade = ConditionGrade.A,
+            Availability = BookChannelAvailability.BOTH
+        });
+        dbContext.BookCopies.AddRange(
+            new BookCopyModel
+            {
+                Id = soldCopyId,
+                CopyBarcode = "BC00002001",
+                EditionId = editionId,
+                ReceiptLineId = lineId,
+                Status = BookCopyStatus.SOLD,
+                ConditionGrade = ConditionGrade.A,
+                Availability = BookChannelAvailability.BOTH,
+                CostPrice = 25000,
+                SellingPrice = 40000,
+                RentalRate = 2000,
+                ShelfCode = "A1",
+                CreatedAt = DateTime.UtcNow
+            },
+            new BookCopyModel
+            {
+                Id = pendingCopyId,
+                CopyBarcode = "BC00002002",
+                EditionId = editionId,
+                ReceiptLineId = lineId,
+                Status = BookCopyStatus.PENDING_RECEIPT,
+                ConditionGrade = ConditionGrade.A,
+                Availability = BookChannelAvailability.BOTH,
+                CostPrice = 25000,
+                SellingPrice = 40000,
+                RentalRate = 2000,
+                CreatedAt = DateTime.UtcNow
+            });
+        await dbContext.SaveChangesAsync();
+
+        // Activating with new pricing must ONLY update PENDING_RECEIPT copy and leave SOLD copy untouched
+        await service.ActivateReceiptCopiesAsync(
+            receiptId,
+            new ActivateStockReceiptCopiesRequest(
+            [
+                new CompleteStockReceiptLinePricingRequest(
+                    LineId: lineId,
+                    SellingPrice: 99000,
+                    RentalRate: 9000,
+                    Availability: BookChannelAvailability.SALE_ONLY,
+                    ShelfCode: "Z9")
+            ]),
+            auditCtx);
+
+        var soldAfter = await dbContext.BookCopies.AsNoTracking().SingleAsync(c => c.Id == soldCopyId);
+        var pendingAfter = await dbContext.BookCopies.AsNoTracking().SingleAsync(c => c.Id == pendingCopyId);
+
+        Assert.Equal(40000L, soldAfter.SellingPrice);
+        Assert.Equal(2000L, soldAfter.RentalRate);
+        Assert.Equal(BookChannelAvailability.BOTH, soldAfter.Availability);
+        Assert.Equal("A1", soldAfter.ShelfCode);
+
+        Assert.Equal(BookCopyStatus.AVAILABLE, pendingAfter.Status);
+        Assert.Equal(99000L, pendingAfter.SellingPrice);
+        Assert.Null(pendingAfter.RentalRate);
+        Assert.Equal(BookChannelAvailability.SALE_ONLY, pendingAfter.Availability);
+
+        // Calling activate again when no PENDING_RECEIPT copies remain must fail with ConflictException
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.ActivateReceiptCopiesAsync(
+                receiptId,
+                new ActivateStockReceiptCopiesRequest([]),
+                auditCtx));
+    }
 }

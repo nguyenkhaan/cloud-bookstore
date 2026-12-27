@@ -10,6 +10,7 @@ import {
 
 type StockReceiptPricingCardProps = {
   activeReceiptCode: string
+  canComplete?: boolean
   canEditDraft: boolean
   canEditPricing: boolean
   canPrintBarcodes: boolean
@@ -29,6 +30,7 @@ type StockReceiptPricingCardProps = {
 
 export function StockReceiptPricingCard({
   activeReceiptCode,
+  canComplete,
   canEditDraft,
   canEditPricing,
   canPrintBarcodes,
@@ -141,7 +143,7 @@ export function StockReceiptPricingCard({
                           disabled={!canEditPricing}
                           min={1000}
                           onChange={(e) =>
-                            onUpdateLine(line.id, { sellingPrice: Math.max(0, Number(e.target.value) || 0) })
+                            onUpdateLine(line.id, { sellingPrice: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
                           }
                           placeholder="Nhập giá bán"
                           step={1000}
@@ -156,7 +158,7 @@ export function StockReceiptPricingCard({
                           disabled={!canEditPricing || line.availability === 'SALE_ONLY'}
                           min={0}
                           onChange={(e) =>
-                            onUpdateLine(line.id, { rentalRate: Math.max(0, Number(e.target.value) || 0) })
+                            onUpdateLine(line.id, { rentalRate: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
                           }
                           placeholder={line.availability === 'SALE_ONLY' ? 'Không áp dụng' : 'Nhập giá thuê'}
                           step={500}
@@ -205,7 +207,7 @@ export function StockReceiptPricingCard({
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
-            disabled={!canEditDraft || isBusy || lines.length === 0}
+            disabled={!(canComplete ?? canEditDraft) || isBusy || lines.length === 0}
             onClick={onConfirmGenerateBarcodes}
             type="button"
             variant="primary"

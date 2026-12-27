@@ -5,6 +5,7 @@ import type { SelectOption } from '@/components/common'
 import { formatVnd, type DraftReceiptLine } from './stock-receipts.utils'
 
 type StockReceiptCatalogCardProps = {
+  canCreateEdition?: boolean
   canEditDraft: boolean
   editionOptions: SelectOption<string>[]
   effectiveSelectedEditionId: string
@@ -25,6 +26,7 @@ type StockReceiptCatalogCardProps = {
 }
 
 export function StockReceiptCatalogCard({
+  canCreateEdition = true,
   canEditDraft,
   editionOptions,
   effectiveSelectedEditionId,
@@ -87,14 +89,16 @@ export function StockReceiptCatalogCard({
         <Button disabled={!canEditDraft} type="submit" variant="outline">
           Tìm & Thêm
         </Button>
-        <Button
-          disabled={!canEditDraft}
-          onClick={onOpenIsbnModal}
-          type="button"
-          variant="secondary"
-        >
-          Tra cứu ISBN / Google Books
-        </Button>
+        {canCreateEdition && (
+          <Button
+            disabled={!canEditDraft}
+            onClick={onOpenIsbnModal}
+            type="button"
+            variant="secondary"
+          >
+            Tra cứu ISBN / Google Books
+          </Button>
+        )}
       </form>
 
       <div className="space-y-1.5">
@@ -154,7 +158,7 @@ export function StockReceiptCatalogCard({
                       disabled={!canEditDraft}
                       min={1}
                       onChange={(e) =>
-                        onUpdateLine(line.id, { quantity: Math.max(1, Number(e.target.value) || 1) })
+                        onUpdateLine(line.id, { quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)) })
                       }
                       type="number"
                       value={line.quantity}
@@ -167,7 +171,7 @@ export function StockReceiptCatalogCard({
                       disabled={!canEditDraft}
                       min={0}
                       onChange={(e) =>
-                        onUpdateLine(line.id, { unitCost: Math.max(0, Number(e.target.value) || 0) })
+                        onUpdateLine(line.id, { unitCost: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
                       }
                       placeholder="Nhập giá vốn"
                       step={1000}

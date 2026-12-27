@@ -156,6 +156,11 @@ public static class StockReceiptWorkflowHelper
 
         foreach (var copy in copies)
         {
+            if (copy.Status != BookCopyStatus.PENDING_RECEIPT)
+            {
+                continue;
+            }
+
             var lineOverride = pricingOverrides.FirstOrDefault(p =>
                 (p.LineId.HasValue && p.LineId.Value == copy.ReceiptLineId) ||
                 (!p.LineId.HasValue && p.EditionId.HasValue && p.EditionId.Value == copy.EditionId));
@@ -176,7 +181,11 @@ public static class StockReceiptWorkflowHelper
                 copy.SellingPrice = lineOverride.SellingPrice.Value;
             }
 
-            if (lineOverride?.RentalRate.HasValue == true)
+            if (copy.Availability == BookChannelAvailability.SALE_ONLY && lineOverride is not null)
+            {
+                copy.RentalRate = null;
+            }
+            else if (lineOverride?.RentalRate.HasValue == true)
             {
                 if (lineOverride.RentalRate.Value < 0)
                 {
@@ -185,10 +194,6 @@ public static class StockReceiptWorkflowHelper
                 }
 
                 copy.RentalRate = lineOverride.RentalRate.Value > 0 ? lineOverride.RentalRate.Value : null;
-            }
-            else if (copy.Availability == BookChannelAvailability.SALE_ONLY && lineOverride is not null)
-            {
-                copy.RentalRate = null;
             }
 
             if (!string.IsNullOrWhiteSpace(lineOverride?.ShelfCode))

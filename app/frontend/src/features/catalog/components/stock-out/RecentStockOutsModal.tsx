@@ -6,8 +6,10 @@ import { formatDateTimeVi, formatVnd, stockOutStatusBadgeMeta } from './stock-ou
 
 type RecentStockOutsModalProps = {
   activeSlipId: string | null
+  isError?: boolean
   isLoading: boolean
   onClose: () => void
+  onRetry?: () => void
   onSelectSlip: (slip: StockOutDetail) => void
   slips: readonly StockOutDetail[]
   totalCount: number
@@ -16,8 +18,10 @@ type RecentStockOutsModalProps = {
 
 export function RecentStockOutsModal({
   activeSlipId,
+  isError = false,
   isLoading,
   onClose,
+  onRetry,
   onSelectSlip,
   slips,
   totalCount,
@@ -47,6 +51,19 @@ export function RecentStockOutsModal({
                 <tr>
                   <td className="px-4 py-8 text-center text-slate-400" colSpan={5}>
                     Đang tải danh sách phiếu xuất kho...
+                  </td>
+                </tr>
+              ) : isError ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-rose-700" colSpan={5}>
+                    <div className="space-y-2">
+                      <p>Không thể tải danh sách phiếu xuất kho.</p>
+                      {onRetry && (
+                        <Button onClick={onRetry} size="sm" type="button" variant="outline">
+                          Thử lại
+                        </Button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : slips.length === 0 ? (
