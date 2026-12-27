@@ -10,6 +10,7 @@ type StockOutApprovalSidebarProps = {
   canConfirm: boolean
   canEditDraft: boolean
   canSubmit: boolean
+  canUploadEvidence?: boolean
   evidenceLabel: string
   evidencePreviewUrl: string | null
   isApproving?: boolean
@@ -45,6 +46,10 @@ const STAGE_BADGE: Record<StockOutApprovalStage, { label: string; className: str
     label: 'Đã từ chối',
     className: 'bg-rose-50 text-rose-700 border-rose-200',
   },
+  CANCELLED: {
+    label: 'Phiếu đã hủy',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
   DRAFT: {
     label: 'Đang soạn phiếu xuất',
     className: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -58,6 +63,7 @@ export function StockOutApprovalSidebar({
   canConfirm,
   canEditDraft,
   canSubmit,
+  canUploadEvidence = true,
   evidenceLabel,
   evidencePreviewUrl,
   isApproving = false,
@@ -134,16 +140,18 @@ export function StockOutApprovalSidebar({
           type="file"
         />
 
-        <Button
-          disabled={!canEditDraft || isUploadingEvidence}
-          icon={<Paperclip className="h-3.5 w-3.5" />}
-          loading={isUploadingEvidence}
-          onClick={() => fileInputRef.current?.click()}
-          type="button"
-          variant="outline"
-        >
-          {isUploadingEvidence ? 'Đang tải ảnh lên...' : 'Tải ảnh bằng chứng'}
-        </Button>
+        {canUploadEvidence && (
+          <Button
+            disabled={!canEditDraft || isUploadingEvidence}
+            icon={<Paperclip className="h-3.5 w-3.5" />}
+            loading={isUploadingEvidence}
+            onClick={() => fileInputRef.current?.click()}
+            type="button"
+            variant="outline"
+          >
+            {isUploadingEvidence ? 'Đang tải ảnh lên...' : 'Tải ảnh bằng chứng'}
+          </Button>
+        )}
       </Card>
 
       <Card bodyClassName="space-y-4" padding="lg">

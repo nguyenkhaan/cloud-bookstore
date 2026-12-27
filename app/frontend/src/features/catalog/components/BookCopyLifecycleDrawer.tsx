@@ -348,9 +348,10 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
 
                       {item.eventType === 'INVENTORY_CHECK' && (
                         <>
-                          <p className="font-semibold text-slate-900">
-                            {meta?.shelfCode ? `Khớp kệ ${meta.shelfCode}` : item.summary}
-                          </p>
+                          <p className="font-semibold text-slate-900">{item.summary}</p>
+                          {meta?.shelfCode && (
+                            <p className="text-slate-500">Kệ ghi nhận: {meta.shelfCode}</p>
+                          )}
                           {item.reason && <p className="text-slate-600">Ghi chú: {item.reason}</p>}
                         </>
                       )}

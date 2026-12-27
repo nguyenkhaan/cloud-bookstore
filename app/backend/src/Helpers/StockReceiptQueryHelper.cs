@@ -173,6 +173,7 @@ public static class StockReceiptQueryHelper
 
         var lines = await dbContext.StockReceiptLines.AsNoTracking()
             .Where(l => l.ReceiptId == receipt.Id)
+            .OrderBy(l => l.Id)
             .ToListAsync(cancellationToken);
 
         var editionIds = lines.Select(l => l.EditionId).Distinct().ToList();
@@ -204,6 +205,11 @@ public static class StockReceiptQueryHelper
             var lineCopies = copiesByLine.GetValueOrDefault(l.Id) ?? [];
             var barcodes = lineCopies.Select(c => c.CopyBarcode).ToList();
             var sampleCopy = lineCopies.FirstOrDefault();
+            var effectiveCopyStatus = lineCopies.Any(c => c.Status == BookCopyStatus.PENDING_RECEIPT)
+                ? BookCopyStatus.PENDING_RECEIPT
+                : lineCopies.Any(c => c.Status == BookCopyStatus.AVAILABLE)
+                    ? BookCopyStatus.AVAILABLE
+                    : sampleCopy?.Status;
 
             return new StockReceiptLineResponse(
                 l.Id,
@@ -228,7 +234,7 @@ public static class StockReceiptQueryHelper
                 barcodes.FirstOrDefault(),
                 barcodes.LastOrDefault(),
                 barcodes,
-                sampleCopy?.Status);
+                effectiveCopyStatus);
         }).ToList();
 
         var partnerCode = supplier is not null

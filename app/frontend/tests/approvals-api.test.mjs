@@ -34,3 +34,41 @@ test('overview request failure remains an error instead of showing fabricated ze
   client.defaults.adapter = async () => { throw new Error('network unavailable') }
   await assert.rejects(approvals.getOverviewStats(), /network unavailable/)
 })
+
+test('updateAdjustmentStatus forwards dto.reason for REJECTED and approval notes', async () => {
+  let sentBody
+  client.defaults.adapter = async (config) => {
+    sentBody = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+    return {
+      config,
+      data: {
+        id: 'adj-1',
+        requestCode: 'KK-001',
+        copyId: 'c-1',
+        copyBarcode: 'BC00000001',
+        titleName: 'Doraemon',
+        originalStatus: 'AVAILABLE',
+        requestedStatus: 'DAMAGED',
+        varianceType: 'DAMAGED',
+        status: 'REJECTED',
+        reason: 'Bìa rách',
+        requestedBy: 'u-1',
+        requestedAt: '2026-12-24T00:00:00Z',
+        auditLogs: [],
+      },
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }
+  }
+
+  await approvals.updateAdjustmentStatus('adj-1', {
+    status: 'REJECTED',
+    reason: 'Chưa đủ ảnh chứng minh hư hỏng',
+  })
+
+  assert.deepEqual(sentBody, {
+    status: 'REJECTED',
+    reason: 'Chưa đủ ảnh chứng minh hư hỏng',
+  })
+})

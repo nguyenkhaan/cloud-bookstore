@@ -126,7 +126,18 @@ export function readableSiblingPathFor(
   return workspace ? firstReadablePathIn(workspace, role, permissionCodes, permissionStatus) : undefined
 }
 
-const preferredWorkspaces: readonly WorkspaceItem[] = ['overview', 'pos', 'customers', 'hr', 'settings']
+const preferredWorkspaces: readonly WorkspaceItem[] = [
+  'overview',
+  'pos',
+  'inventory',
+  'warehouse',
+  'customers',
+  'hr',
+  'approvals',
+  'reports',
+  'audit',
+  'settings',
+]
 
 export function getFirstAllowedWorkspacePath(
   role: AppRole,

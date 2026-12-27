@@ -41,6 +41,53 @@ test('resolveReceiptStage distinguishes CANCELLED, AVAILABLE, BARCODE_READY, and
     }),
     'AVAILABLE',
   )
+  assert.equal(
+    utils.resolveReceiptStage({
+      status: 'COMPLETED',
+      lines: [{ generatedCopyCount: 3, copyStatus: 'SOLD' }],
+    }),
+    'AVAILABLE',
+  )
+  assert.equal(
+    utils.resolveReceiptStage({
+      status: 'PENDING_APPROVAL',
+      sourceType: 'CUSTOMER_BUYBACK',
+      lines: [{ generatedCopyCount: 0, copyStatus: null }],
+    }),
+    'BUYBACK_PENDING',
+  )
+  assert.equal(utils.canEditReceiptDraft('BUYBACK_PENDING', true), false)
+  assert.equal(utils.canEditReceiptPricing('BUYBACK_PENDING', true), false)
+})
+
+test('resolveSavedLineIdMatchesByEditionEvenWhenOrderDiffers', () => {
+  const savedLines = [
+    { id: 'saved-b', editionId: 'ed-b' },
+    { id: 'saved-a', editionId: 'ed-a' },
+  ]
+  const used = new Set()
+  assert.equal(utils.matchSavedLineIdForEdition(savedLines, 'ed-a', used), 'saved-a')
+  assert.equal(utils.matchSavedLineIdForEdition(savedLines, 'ed-b', used), 'saved-b')
+})
+
+test('buildLineFromEdition uses edition.titleName fallback and preserveDraftPricing keeps entered prices on draft save', () => {
+  const line = utils.buildLineFromEdition(
+    { id: 'ed-101', titleId: 't-101', titleName: 'Thám tử lừng danh Conan', coverPrice: 25000 },
+    undefined,
+    'line-101',
+    2,
+  )
+  assert.equal(line.titleName, 'Thám tử lừng danh Conan')
+
+  const preserved = utils.preserveDraftPricing(
+    [{ id: 'saved-1', editionId: 'ed-101', sellingPrice: 0, rentalRate: 0 }],
+    [{ id: 'line-101', editionId: 'ed-101', sellingPrice: 45000, rentalRate: 3000 }],
+  )
+  assert.equal(preserved[0].sellingPrice, 45000)
+  assert.equal(preserved[0].rentalRate, 3000)
+
+  assert.equal(utils.canEditReceiptPricing('BARCODE_READY', false, true), true)
+  assert.equal(utils.canEditReceiptPricing('BARCODE_READY', true, false), false)
 })
 
 test('receiptStatusBadgeMeta formats Vietnamese labels including CANCELLED', () => {
@@ -100,21 +147,23 @@ test('canPrintReceiptBarcodes only permits printing after real barcodes exist', 
 
 test('StockReceiptsPage removes fake debt/default lines and wires cancel, quick supplier, and edit locks', () => {
   const page = readSource('features', 'catalog', 'pages', 'StockReceiptsPage.tsx')
+  const workflow = readSource('features', 'catalog', 'components', 'stock-receipts', 'useStockReceiptWorkflow.ts')
   const quickSupplier = readSource('features', 'catalog', 'components', 'stock-receipts', 'QuickSupplierModal.tsx')
   const recentModal = readSource('features', 'catalog', 'components', 'stock-receipts', 'RecentStockReceiptsModal.tsx')
   const supplierCard = readSource('features', 'catalog', 'components', 'stock-receipts', 'StockReceiptSupplierCard.tsx')
   const pricingCard = readSource('features', 'catalog', 'components', 'stock-receipts', 'StockReceiptPricingCard.tsx')
 
   assert.doesNotMatch(page, /defaultLines/)
+  assert.doesNotMatch(workflow, /defaultLines/)
   assert.doesNotMatch(page, /PAYMENT_STATUS_OPTIONS/)
   assert.doesNotMatch(page, /paidAmount/)
   assert.doesNotMatch(page, /dueDate/)
-  assert.match(page, /useCancelStockReceiptMutation/)
+  assert.match(workflow, /useCancelStockReceiptMutation/)
   assert.match(page, /QuickSupplierModal/)
   assert.match(quickSupplier, /useCreateSupplierMutation/)
   assert.match(page, /RecentStockReceiptsModal/)
   assert.match(supplierCard, /Phiếu nhập \(\{recentReceiptCount\}\)/)
-  assert.match(page, /activeReceiptsSupplierId/)
+  assert.match(workflow, /activeReceiptsSupplierId/)
   assert.match(recentModal, /Chỉ NCC đang chọn/)
   assert.match(recentModal, /Tất cả NCC/)
   assert.match(recentModal, /Thu mua từ khách/)

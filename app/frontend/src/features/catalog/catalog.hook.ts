@@ -176,7 +176,7 @@ export function useCreateStockOutMutation() {
   return useMutation({
     mutationFn: (request: CreateStockOutRequest) => createStockOut(request),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['catalog', 'stock-outs'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
       queryClient.invalidateQueries({ queryKey: ['approvals'] })
     },
   })
@@ -335,10 +335,11 @@ export function useAllEditionsQuery() {
   })
 }
 
-export function useSuppliersQuery(filters: SupplierListFilters = {}) {
+export function useSuppliersQuery(filters: SupplierListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: catalogQueryKeys.suppliers(filters),
     queryFn: () => listSuppliers(filters),
+    enabled,
   })
 }
 
@@ -346,6 +347,7 @@ export function useSuppliersPageQuery(filters: SupplierListFilters = {}) {
   return useQuery({
     queryKey: catalogQueryKeys.suppliersPage(filters),
     queryFn: () => listSuppliersPage(filters),
+    placeholderData: keepPreviousData,
   })
 }
 
