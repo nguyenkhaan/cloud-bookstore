@@ -24,5 +24,6 @@ test('title and edition pages use the zoomable cover, which opens a dialog with 
   assert.match(read('features/catalog/pages/EditionDetailPage.tsx'), /<ZoomableCover [^>]*imageUrl=\{edition\.coverImageUrl\}/)
   const cover = read('features/catalog/components/ZoomableCover.tsx')
   assert.match(cover, /<Dialog title=\{`Ảnh bìa \$\{title\}`\} size="lg"[\s\S]*?triggerRef=\{triggerRef\}>/)
-  assert.match(cover, /max-h-\[75dvh\][^"]*object-contain/)
+  // One frame size for every image: small and large covers open the same dialog.
+  assert.match(cover, /className="h-\[70dvh\] w-full[^"]*object-contain"/)
 })

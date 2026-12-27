@@ -9,7 +9,7 @@ type ZoomableCoverProps = {
   className?: string
 }
 
-/** A cover that opens full size in a dialog. The magnifier cursor shows only when there is an image to enlarge. */
+/** A cover that opens in a fixed-size dialog (every image fits the same frame). The magnifier cursor shows only when there is an image to enlarge. */
 export function ZoomableCover({ imageUrl, title, className }: ZoomableCoverProps) {
   const [isOpen, setIsOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -28,7 +28,7 @@ export function ZoomableCover({ imageUrl, title, className }: ZoomableCoverProps
       </button>
       {isOpen && (
         <Dialog title={`Ảnh bìa ${title}`} size="lg" onClose={() => setIsOpen(false)} triggerRef={triggerRef}>
-          <img alt={`Bìa ${title}`} className="mx-auto max-h-[75dvh] w-auto rounded-lg object-contain" src={imageUrl} />
+          <img alt={`Bìa ${title}`} className="h-[70dvh] w-full rounded-lg bg-slate-50 object-contain" src={imageUrl} />
         </Dialog>
       )}
     </>
