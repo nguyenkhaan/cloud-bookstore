@@ -194,12 +194,10 @@ export default function PayrollPage() {
                 Bạn chưa có quyền truy cập bảng lương
               </h2>
               <p className="text-sm text-slate-600">
-                Bảng lương toàn cửa hàng, phê duyệt và xác nhận chi trả chỉ dành
-                cho Admin.
+                Bảng lương toàn cửa hàng chỉ dành cho Admin.
               </p>
               <p className="text-sm text-slate-600">
-                {effectiveRoleLabel} có thể xem phiếu lương của chính mình. Liên
-                hệ Admin để kiểm tra phân quyền.
+                {effectiveRoleLabel} xem được phiếu lương của mình.
               </p>
               <div className="pt-2">
                 <Link

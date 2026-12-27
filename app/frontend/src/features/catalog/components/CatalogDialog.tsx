@@ -49,7 +49,7 @@ export function CatalogDialog({ children, onClose, size = 'md', title, triggerRe
       >
         <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
           <div>
-            <p className="text-[10px] font-bold tracking-[0.16em] text-indigo-600">CATALOG / THIẾT LẬP</p>
+            <p className="text-[11px] font-bold tracking-[0.16em] text-indigo-600">CATALOG / THIẾT LẬP</p>
             <h2 className="mt-1 text-base font-bold text-slate-900">{title}</h2>
           </div>
           <button

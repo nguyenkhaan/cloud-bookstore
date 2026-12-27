@@ -59,7 +59,7 @@ export function RbacMatrixSettings({ isAdmin }: { isAdmin: boolean }) {
       <Button disabled={!draft || mutation.isPending} variant="secondary" onClick={() => setDraft(null)}>Hủy thay đổi</Button>
       <Button disabled={!draft || !reason.trim() || mutation.isPending} onClick={() => setConfirm(true)}>Xem lại & Lưu quyền</Button>
     </div>
-    {confirm && <ConfirmationDialog title="Áp dụng quyền mới ngay?" message="Người đang đăng nhập cũng chịu quyền mới từ request tiếp theo. Lịch sử lưu người thay đổi, lý do và giá trị trước/sau."
+    {confirm && <ConfirmationDialog title="Áp dụng quyền mới ngay?" message="Quyền mới áp dụng ngay, kể cả với người đang đăng nhập."
       onClose={() => { if (!mutation.isPending) setConfirm(false) }} actions={<>
         <Button variant="secondary" disabled={mutation.isPending} onClick={() => setConfirm(false)}>Hủy</Button>
         <Button loading={mutation.isPending} onClick={() => void save()}>Xác nhận lưu</Button>

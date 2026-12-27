@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react'
 import { Search, Trash2 } from 'lucide-react'
-import { Button, Card, SelectBox } from '@/components/common'
+import { Button, Card, MoneyInput, NumberInput, SelectBox } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { formatVnd, type DraftReceiptLine } from './stock-receipts.utils'
 
@@ -152,31 +152,23 @@ export function StockReceiptCatalogCard({
                     {line.discountPct.toFixed(2)}%
                   </td>
                   <td className="px-3 py-3.5 align-top">
-                    <input
+                    <NumberInput
                       aria-label={`Số lượng nhập ${line.titleName}`}
                       className="w-18 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
                       disabled={!canEditDraft}
                       min={1}
-                      onChange={(e) =>
-                        onUpdateLine(line.id, { quantity: Math.max(1, Math.trunc(Number(e.target.value) || 1)) })
-                      }
-                      type="number"
+                      onValueChange={(quantity) => onUpdateLine(line.id, { quantity })}
                       value={line.quantity}
                     />
                   </td>
                   <td className="px-3 py-3.5 align-top">
-                    <input
+                    <MoneyInput
                       aria-label={`Giá vốn ${line.titleName}`}
-                      className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                      className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
                       disabled={!canEditDraft}
-                      min={0}
-                      onChange={(e) =>
-                        onUpdateLine(line.id, { unitCost: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
-                      }
+                      onValueChange={(digits) => onUpdateLine(line.id, { unitCost: Number(digits) || 0 })}
                       placeholder="Nhập giá vốn"
-                      step={1000}
-                      type="number"
-                      value={line.unitCost > 0 ? line.unitCost : ''}
+                      value={line.unitCost > 0 ? String(line.unitCost) : ''}
                     />
                   </td>
                   <td className="px-3 py-3.5 text-slate-700 font-medium align-top">

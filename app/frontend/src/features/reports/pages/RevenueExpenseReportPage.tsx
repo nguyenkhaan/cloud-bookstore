@@ -277,7 +277,7 @@ export default function RevenueExpenseReportPage() {
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3.5 py-2.5 text-[11px] text-indigo-700">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" aria-hidden="true" />
               <span>
-                Cọc mất sách chỉ ghi nhận một lần vào doanh thu bán; không thu phí thuê / trễ cho cuốn mất.
+                Cọc sách mất tính một lần vào doanh thu bán, không thu phí thuê.
               </span>
             </div>
           </Card>
@@ -313,7 +313,7 @@ export default function RevenueExpenseReportPage() {
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[11px] text-amber-800">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
               <span>
-                Chi phí được tổng hợp theo chứng từ hợp lệ. Bảng lương nháp, phiếu nhập chưa hoàn tất không được tính.
+                Chỉ tính chứng từ đã hoàn tất; bảng lương nháp và phiếu nhập dở không tính.
               </span>
             </div>
           </Card>

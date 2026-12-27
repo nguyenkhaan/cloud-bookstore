@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, History } from 'lucide-react'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Badge, Button, Card, SelectBox, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import {
@@ -15,12 +15,21 @@ import {
   formatTierName,
   resolveDefaultRenewalDays,
 } from '../pos-rental.utils'
-import { formatVnd } from '../pos-transaction.utils'
+import { bookLabel, formatVnd } from '../pos-transaction.utils'
 import { PosScannerField } from './PosScannerField'
+import { RenewalHistoryCard } from './RenewalHistoryCard'
 
-export function PosRenewalPanel() {
+interface PosRentalActionPanelProps {
+  /** Slip chosen on the shared "Phiếu thuê" lookup (spec A3.4); hides this panel's own lookup. */
+  initialSlipId?: string | null
+  /** Called when the action finishes, so the shared page can return to its lookup. */
+  onDone?: () => void
+}
+
+export function PosRenewalPanel({ initialSlipId, onDone }: PosRentalActionPanelProps = {}) {
+  const isEmbedded = initialSlipId !== undefined
   const [searchTerm, setSearchTerm] = useState('')
-  const [selectedSlipId, setSelectedSlipId] = useState<string | null>(null)
+  const [selectedSlipId, setSelectedSlipId] = useState<string | null>(initialSlipId ?? null)
   const [chosenDays, setChosenDays] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -140,7 +149,8 @@ export function PosRenewalPanel() {
         },
       })
       const nextDue = updated.lines[0]?.dueAt ? formatRentalDateTime(updated.lines[0].dueAt) : projectedNewDueAt
-      resetForm()
+      if (isEmbedded) onDone?.()
+      else resetForm()
       notify.success(`Đã gia hạn phiếu ${updated.slipNo} thêm ${requestedDays} ngày (hạn mới: ${nextDue}).`)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Không thể thực hiện gia hạn phiếu thuê.'
@@ -154,7 +164,7 @@ export function PosRenewalPanel() {
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
       <div className="space-y-4">
-        <Card title="Tra cứu phiếu đang cho thuê" bodyClassName="space-y-4">
+        {!isEmbedded && <Card title="Tra cứu phiếu đang cho thuê" bodyClassName="space-y-4">
           <PosScannerField
             key={scannerResetKey}
             label="Mã phiếu thuê / CopyBarcode / SĐT khách"
@@ -199,10 +209,10 @@ export function PosRenewalPanel() {
                       </Badge>
                     </div>
                     <div className="truncate text-slate-600">
-                      {item.customerName} · {item.customerPhone}
+                      {item.customerName}, {item.customerPhone}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      {item.bookCount} cuốn · Gia hạn {item.maxExtensionCountUsed}/{item.maxExtensionsAllowed} · Hạn{' '}
+                      {item.bookCount} cuốn, đã gia hạn {item.maxExtensionCountUsed}/{item.maxExtensionsAllowed}, hạn{' '}
                       {formatRentalDateTime(item.latestDueAt)}
                     </div>
                   </button>
@@ -218,7 +228,7 @@ export function PosRenewalPanel() {
                   <div>
                     <div className="font-mono text-sm font-semibold text-slate-900">{detail.slipNo}</div>
                     <div className="mt-1 text-xs text-slate-500">
-                      {detail.customer.fullName} · {detail.customer.phone} · Hạng {formatTierName(detail.tier.name)}
+                      {detail.customer.fullName}, {detail.customer.phone}, hạng {formatTierName(detail.tier.name)}
                     </div>
                   </div>
                   <Badge variant={detail.isOverdue ? 'danger' : 'success'} dot>
@@ -245,7 +255,7 @@ export function PosRenewalPanel() {
 
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="min-w-full text-left text-xs">
-                  <thead className="bg-indigo-50/70 text-[10px] uppercase tracking-wide text-slate-500">
+                  <thead className="bg-indigo-50/70 text-[11px] uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-3 py-3">CopyBarcode / Đầu sách</th>
                       <th className="px-3 py-3 text-right">Cọc (100%)</th>
@@ -258,10 +268,9 @@ export function PosRenewalPanel() {
                       <tr key={line.id}>
                         <td className="px-3 py-3">
                           <div className="font-semibold text-slate-800">
-                            {line.titleName}
-                            {line.volumeLabel ? ` · ${line.volumeLabel}` : ''}
+                            {bookLabel(line.titleName, line.volumeLabel)}
                           </div>
-                          <div className="font-mono text-[10px] text-slate-400">{line.copyBarcode}</div>
+                          <div className="font-mono text-[11px] text-slate-400">{line.copyBarcode}</div>
                         </td>
                         <td className="px-3 py-3 text-right">{formatVnd(line.depositAmount)}</td>
                         <td className="px-3 py-3 text-right">{formatVnd(line.dailyRate)}</td>
@@ -273,48 +282,9 @@ export function PosRenewalPanel() {
               </div>
             </>
           )}
-        </Card>
+        </Card>}
 
-        <Card title="Lịch sử gia hạn" action={<History aria-hidden="true" className="size-4 text-slate-400" />}>
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-xs">
-              <thead className="text-[10px] uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-2 py-2">Lần</th>
-                  <th className="px-2 py-2">CopyBarcode</th>
-                  <th className="px-2 py-2">Thực hiện</th>
-                  <th className="px-2 py-2">Hạn cũ → Hạn mới</th>
-                  <th className="px-2 py-2 text-right">Phí ghi nhận</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!detail || detail.extensions.length === 0 ? (
-                  <tr className="border-t border-slate-100">
-                    <td colSpan={5} className="px-2 py-6 text-center text-slate-400">
-                      Chưa có lịch sử gia hạn nào.
-                    </td>
-                  </tr>
-                ) : (
-                  detail.extensions.map((ext) => (
-                    <tr key={ext.id} className="border-t border-slate-100">
-                      <td className="px-2 py-3 font-semibold">
-                        {ext.seq}/{maxExtensions}
-                      </td>
-                      <td className="px-2 py-3 font-mono">{ext.copyBarcode}</td>
-                      <td className="px-2 py-3">
-                        {formatRentalDateTime(ext.extendedAt)} · {ext.performedByName}
-                      </td>
-                      <td className="px-2 py-3">
-                        {formatRentalDateTime(ext.oldDueAt)} → {formatRentalDateTime(ext.newDueAt)} (+{ext.daysAdded} ngày)
-                      </td>
-                      <td className="px-2 py-3 text-right font-semibold">{formatVnd(ext.extensionFee)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+        <RenewalHistoryCard detail={detail} maxExtensions={maxExtensions} />
       </div>
 
       <div className="space-y-4">

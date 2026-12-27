@@ -115,7 +115,7 @@ export const RevenueDonutChart: React.FC<RevenueDonutChartProps> = ({ structure 
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
             <span className="text-base font-bold text-slate-900">{centerText}</span>
-            <span className="text-[10px] text-slate-500">Tổng đã quyết toán</span>
+            <span className="text-[11px] text-slate-500">Tổng đã quyết toán</span>
           </div>
         </div>
       </div>

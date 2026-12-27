@@ -73,6 +73,8 @@ public sealed class RbacCatalogCoverageTests
     [InlineData("AuditLog.Search", false, true, true)]
     [InlineData("Editions.GetStockAlerts", false, true, true)]
     [InlineData("Editions.UpdateEditionThresholds", false, true, true)]
+    [InlineData("Editions.SearchAvailableCopies", true, true, true)]
+    [InlineData("Editions.GetEditionAvailability", true, true, true)]
     [InlineData("BookSeries.UpdateBookSeriesImage", false, true, true)]
     [InlineData("BookSeries.DeleteBookSeriesImage", false, true, true)]
     [InlineData("BookTitles.UpdateTitleImage", false, true, true)]

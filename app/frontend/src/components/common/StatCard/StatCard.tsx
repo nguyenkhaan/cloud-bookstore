@@ -42,7 +42,7 @@ export const StatCard: React.FC<StatCardProps> = ({
         {value}
       </div>
       {description && (
-        <div className="mt-1 text-[10px] text-slate-600 leading-tight">
+        <div className="mt-1 text-[11px] text-slate-600 leading-tight">
           {description}
         </div>
       )}

@@ -211,7 +211,7 @@ function PayrollZaloPreviewModalBody({
           <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
             {mode === 'single'
               ? `Chỉ gửi lại phiếu cho ${previewTarget.fullName}. Lịch sử gửi được ghi nhận theo từng lần gửi.`
-              : `Chỉ gửi cho ${selectedIds.length} nhân viên đã xác nhận. Kết quả Đã gửi / Lỗi gửi sẽ cập nhật tại từng dòng trong bảng.`}
+              : `Gửi cho ${selectedIds.length} nhân viên đã xác nhận. Kết quả hiện ở từng dòng.`}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">

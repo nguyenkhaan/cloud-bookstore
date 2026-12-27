@@ -1,3 +1,4 @@
+import type { BookCopy } from '@/features/catalog/catalog.type'
 import type {
   ApiApprovalStatus,
   ApiMembershipTierName,
@@ -101,4 +102,16 @@ export function resolveDefaultRenewalDays(maxDaysPerRenewal?: number): number {
 export function clampRenewalDays(days: number, maxDaysPerRenewal?: number): number {
   if (!maxDaysPerRenewal || maxDaysPerRenewal <= 0 || !Number.isFinite(days)) return 1
   return Math.max(1, Math.min(days, maxDaysPerRenewal))
+}
+
+/**
+ * Client-side check for a copy scanned before the customer is chosen (PDR-012 §2). Mirrors the server's
+ * rental eligibility so obvious problems show at once; the server still decides when the copy is held.
+ */
+export function rentableProblem(copy: Pick<BookCopy, 'status' | 'availability' | 'sellingPrice' | 'rentalRate'>): string | null {
+  if (copy.status !== 'AVAILABLE') return 'Bản này không sẵn sàng để thuê.'
+  if (copy.availability === 'SALE_ONLY') return 'Bản này chỉ để bán.'
+  if (!(copy.sellingPrice && copy.sellingPrice > 0)) return 'Bản này chưa có giá bán để tính cọc.'
+  if (!(copy.rentalRate && copy.rentalRate > 0)) return 'Bản này chưa có giá thuê.'
+  return null
 }

@@ -1,4 +1,4 @@
-import { Card } from '@/components/common'
+import { Card, NumberInput } from '@/components/common'
 import type { CashDenomination } from '../pos-shift.type'
 
 type CashCountPanelProps = {
@@ -34,16 +34,15 @@ export function CashCountPanel({ denominations, readOnly = false, countedTotal, 
               <tr key={row.denomination}>
                 <th scope="row" className="px-2 py-2.5 font-semibold text-slate-800 sm:px-3">{formatVnd(row.denomination)}</th>
                 <td className="px-2 py-2.5 sm:px-3">
-                  {readOnly ? <span className="text-slate-500">-</span> : <input
+                  {readOnly ? <span className="text-slate-500">-</span> : <NumberInput
                     aria-label={`Số tờ mệnh giá ${formatVnd(row.denomination)}`}
                     className="min-h-11 w-20 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800 outline-none transition focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15 sm:w-24"
                     disabled={readOnly}
                     id={`cash-${row.denomination}`}
-                    min="0"
-                    onChange={(event) => onChange(row.denomination, Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+                    min={0}
                     step="1"
-                    type="number"
                     value={row.noteCount}
+                    onValueChange={(count) => onChange(row.denomination, count)}
                   />}
                 </td>
                 <td className="px-2 py-2.5 text-right text-slate-500 sm:px-3">{readOnly ? '-' : formatVnd(row.denomination * row.noteCount)}</td>

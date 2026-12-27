@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { Button } from '@/components/common'
-import type { StockOutDetail } from '../../catalog.type'
+import { Button, SearchInput, SelectBox } from '@/components/common'
+import type { StockOutDetail, StockReceiptStatus } from '../../catalog.type'
 import { CatalogDialog } from '../CatalogDialog'
 import { formatDateTimeVi, formatVnd, stockOutStatusBadgeMeta } from './stock-out.utils'
 
@@ -14,6 +14,10 @@ type RecentStockOutsModalProps = {
   slips: readonly StockOutDetail[]
   totalCount: number
   pagination?: ReactNode
+  search: string
+  onSearchChange: (value: string) => void
+  status: StockReceiptStatus | ''
+  onStatusChange: (value: StockReceiptStatus | '') => void
 }
 
 export function RecentStockOutsModal({
@@ -26,6 +30,10 @@ export function RecentStockOutsModal({
   slips,
   totalCount,
   pagination,
+  search,
+  onSearchChange,
+  status,
+  onStatusChange,
 }: RecentStockOutsModalProps) {
   return (
     <CatalogDialog
@@ -34,6 +42,23 @@ export function RecentStockOutsModal({
       title={`Phiếu xuất kho (${totalCount})`}
     >
       <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+          <SearchInput label="Tìm phiếu (mã, lý do)" value={search} onChange={(event) => onSearchChange(event.target.value)} />
+          <SelectBox
+            label="Trạng thái"
+            searchable={false}
+            value={status}
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'PENDING_APPROVAL', label: 'Chờ duyệt' },
+              { value: 'APPROVED', label: 'Đã duyệt' },
+              { value: 'COMPLETED', label: 'Đã xuất kho' },
+              { value: 'REJECTED', label: 'Từ chối' },
+              { value: 'CANCELLED', label: 'Đã hủy' },
+            ]}
+            onChange={(value) => onStatusChange(value as StockReceiptStatus | '')}
+          />
+        </div>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="min-w-full divide-y divide-slate-100 text-xs">

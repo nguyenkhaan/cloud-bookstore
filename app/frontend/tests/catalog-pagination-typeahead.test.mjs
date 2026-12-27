@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const readSrc = (...parts) => readFileSync(path.resolve(__dirname, '..', 'src', ...parts), 'utf8')
+const readSrc = (...parts) => withPanelParts(path.join(...parts), readFileSync(path.resolve(__dirname, '..', 'src', ...parts), 'utf8'))
 
 test('catalog list pages use server-side pagination instead of 20-row truncation (U1)', () => {
   const seriesPage = readSrc('features', 'catalog', 'pages', 'SeriesListPage.tsx')

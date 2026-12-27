@@ -178,7 +178,7 @@ function EditCustomerDialogForm({
               Chỉnh sửa thông tin khách hàng
             </h2>
             <p className="mt-1 text-xs text-slate-600" id="edit-customer-desc">
-              Cập nhật thông tin liên hệ, định danh CCCD và trạng thái theo dõi thuê sách.
+              Sửa liên hệ, CCCD và trạng thái theo dõi thuê sách.
             </p>
           </div>
           <button
@@ -299,7 +299,7 @@ function EditCustomerDialogForm({
                   Cần theo dõi / Chặn quyền thuê sách mới
                 </span>
                 <span className="block text-[11px] text-slate-600">
-                  Bật khi khách hàng có nghĩa vụ chưa thanh toán hoặc vi phạm cần tạm khóa thuê sách.
+                  Bật khi khách còn nợ hoặc vi phạm, cần tạm khóa thuê sách.
                 </span>
               </span>
             </label>

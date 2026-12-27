@@ -13,7 +13,17 @@ public sealed record RentalQuery(
 
 public sealed record CreateRentalRequest(
     Guid CustomerId,
-    short? RentalDays = null);
+    short? RentalDays = null,
+    IReadOnlyList<string>? CopyBarcodes = null)
+{
+    /// <summary>Upper bound for copies held in one create call (PDR-012 §2: scan first, pick customer later).</summary>
+    public const int MaxCopyBarcodes = 50;
+}
+
+/// <summary>A scanned copy that could not be held when the draft was created, with the counter-facing reason.</summary>
+public sealed record RentalRejectedLineResponse(
+    string CopyBarcode,
+    string Reason);
 
 public sealed record AddRentalLineRequest(
     string CopyBarcode,
@@ -27,7 +37,9 @@ public sealed record CompleteRentalRequest(
     string IdempotencyKey,
     long? CashReceived = null,
     string? BankReference = null,
-    short? RentalDays = null);
+    short? RentalDays = null,
+    string? NationalId = null,
+    string? Address = null);
 
 public sealed record ExtendRentalRequest(
     short DaysAdded,
@@ -116,7 +128,9 @@ public sealed record RentalLineItemResponse(
     ApprovalStatus? DamageApprovalStatus,
     long ChargedDamagePenalty,
     Guid? DamageApprovedBy,
-    string? DamageApprovalReason);
+    string? DamageApprovalReason,
+    /// <summary>Edition of the copy, used to group lines as "× N" at the counter (spec A3.1).</summary>
+    Guid? EditionId = null);
 
 public sealed record RentalExtensionItemResponse(
     Guid Id,
@@ -177,7 +191,11 @@ public sealed record RentalDetailResponse(
     short? PreviewDays,
     long? PreviewFeeForRequestedDays,
     bool IsOverdue,
-    RentalPolicySnapshotResponse Policy);
+    RentalPolicySnapshotResponse Policy)
+{
+    /// <summary>Copies from <see cref="CreateRentalRequest.CopyBarcodes"/> that were not held; empty otherwise.</summary>
+    public IReadOnlyList<RentalRejectedLineResponse> RejectedLines { get; init; } = [];
+}
 
 public sealed record ReturnLineQuoteItemResponse(
     Guid RentalLineId,

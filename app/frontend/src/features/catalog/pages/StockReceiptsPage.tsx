@@ -219,6 +219,10 @@ export default function StockReceiptsPage() {
           filterMode={workflow.recentFilterMode}
           isLoading={workflow.isLoadingReceipts}
           onChangeFilterMode={workflow.handleChangeRecentFilterMode}
+          search={workflow.recentReceiptsSearch}
+          onSearchChange={workflow.setRecentReceiptsSearch}
+          status={workflow.recentReceiptsStatus}
+          onStatusChange={workflow.setRecentReceiptsStatus}
           onClose={() => setIsRecentReceiptsOpen(false)}
           onSelectReceipt={async (receiptId) => {
             const loaded = await workflow.handleLoadReceipt(receiptId)
@@ -273,7 +277,7 @@ export default function StockReceiptsPage() {
               </Button>
             </>
           }
-          message={`Bạn có chắc muốn hủy phiếu nhập nháp ${workflow.activeReceiptCode}? Phiếu đã hủy sẽ không thể chỉnh sửa hoặc sinh mã vạch.`}
+          message={`Hủy phiếu nhập nháp ${workflow.activeReceiptCode}? Phiếu đã hủy không sửa được nữa.`}
           onClose={() => setIsCancelConfirmOpen(false)}
           title="Xác nhận hủy phiếu nhập nháp"
         />

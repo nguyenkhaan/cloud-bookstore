@@ -229,7 +229,7 @@ test('Phase 2: Refinement verification (no modal info notices, requests pageSize
     /Chỉ Admin được thay đổi vai trò hoặc trạng thái/,
   )
   assert.match(requestsPage, /MY_REQUESTS_PAGE_SIZE = 10/)
-  assert.match(sidebar, /data-testid="sidebar-hr-submenu"/)
+  assert.match(sidebar, /sidebar-hr-submenu/)
 
   for (const page of [
     'EmployeeListPage.tsx',

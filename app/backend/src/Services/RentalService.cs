@@ -90,7 +90,43 @@ public sealed class RentalService(
             new AuditLogContext(actorId, auditContext.IpAddress),
             cancellationToken);
 
-        return await BuildDetailAsync(slip.Id, request.RentalDays, cancellationToken);
+        var rejected = new List<RentalRejectedLineResponse>();
+        var barcodes = NormalizeRequestedBarcodes(request.CopyBarcodes);
+        if (barcodes.Count > 0)
+        {
+            var lineDays = request.RentalDays ?? (short)Math.Min(7, (int)tier.MaxRentalDays);
+            foreach (var barcode in barcodes)
+            {
+                try
+                {
+                    await AddLineToDraftAsync(slip, tier, barcode, lineDays, cancellationToken);
+                }
+                catch (Exception ex) when (ex is BadRequestException or NotFoundException or ConflictException)
+                {
+                    rejected.Add(new RentalRejectedLineResponse(barcode, ex.Message));
+                }
+            }
+        }
+
+        var detail = await BuildDetailAsync(slip.Id, request.RentalDays, cancellationToken);
+        return detail with { RejectedLines = rejected };
+    }
+
+    private static List<string> NormalizeRequestedBarcodes(IReadOnlyList<string>? raw)
+    {
+        if (raw is null || raw.Count == 0) return [];
+        if (raw.Count > CreateRentalRequest.MaxCopyBarcodes)
+        {
+            throw new BadRequestException(
+                $"Mỗi lần lập phiếu giữ tối đa {CreateRentalRequest.MaxCopyBarcodes} bản sách.");
+        }
+
+        return raw
+            .Select(BookCopyValidator.NormalizeBarcode)
+            .Where(b => b is not null)
+            .Select(b => b!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
     }
 
     public async Task<RentalDetailResponse> AddLineAsync(
@@ -106,10 +142,26 @@ public sealed class RentalService(
         }
 
         var tier = await RentalValidator.RequireTierAsync(dbContext, slip.TierId, cancellationToken);
-        RentalValidator.ValidateRentalDays(request.RentalDays, tier);
-
         var barcode = BookCopyValidator.NormalizeBarcode(request.CopyBarcode)
             ?? throw new BadRequestException("Vui lòng nhập hoặc quét CopyBarcode của bản sách.");
+
+        await AddLineToDraftAsync(slip, tier, barcode, request.RentalDays, cancellationToken);
+        return await BuildDetailAsync(slip.Id, previewDays: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Validates and holds one copy on a DRAFT slip. On a failed save the pending line is detached so a
+    /// caller holding several copies in one request can continue with the next copy.
+    /// </summary>
+    private async Task AddLineToDraftAsync(
+        RentalSlipModel slip,
+        MembershipTierModel tier,
+        string barcode,
+        short rentalDays,
+        CancellationToken cancellationToken)
+    {
+        RentalValidator.ValidateRentalDays(rentalDays, tier);
+        var slipId = slip.Id;
 
         var copy = await dbContext.BookCopies.AsNoTracking()
             .FirstOrDefaultAsync(c => c.CopyBarcode.ToUpper() == barcode, cancellationToken)
@@ -140,7 +192,7 @@ public sealed class RentalService(
         var sellingPrice = copy.SellingPrice!.Value;
         var dailyRate = copy.RentalRate!.Value;
 
-        dbContext.RentalLines.Add(new RentalLineModel
+        var line = new RentalLineModel
         {
             Id = Guid.NewGuid(),
             SlipId = slip.Id,
@@ -149,22 +201,29 @@ public sealed class RentalService(
             BookPriceSnapshot = sellingPrice,
             DepositAmount = sellingPrice,
             RentDiscountPct = tier.RentDiscountPct,
-            InitialDays = request.RentalDays,
-            TotalDays = request.RentalDays,
-            DueAt = now.AddDays(request.RentalDays),
+            InitialDays = rentalDays,
+            TotalDays = rentalDays,
+            DueAt = now.AddDays(rentalDays),
             ExtensionCount = 0,
-            BaseRentFee = RentalPricingHelper.CalculateDiscountedFee(request.RentalDays, dailyRate, tier.RentDiscountPct),
+            BaseRentFee = RentalPricingHelper.CalculateDiscountedFee(rentalDays, dailyRate, tier.RentDiscountPct),
             ExtensionFeeTotal = 0L,
             LockedLatePenalty = 0L,
             Status = RentalLineStatus.PENDING_DEPOSIT
-        });
+        };
+        dbContext.RentalLines.Add(line);
 
-        await RentalValidator.SaveChangesHandlingConflictAsync(
-            dbContext,
-            $"Bản sách '{copy.CopyBarcode}' vừa được khóa bởi một giao dịch khác.",
-            cancellationToken);
-
-        return await BuildDetailAsync(slip.Id, previewDays: null, cancellationToken);
+        try
+        {
+            await RentalValidator.SaveChangesHandlingConflictAsync(
+                dbContext,
+                $"Bản sách '{copy.CopyBarcode}' vừa được khóa bởi một giao dịch khác.",
+                cancellationToken);
+        }
+        catch
+        {
+            dbContext.Entry(line).State = EntityState.Detached;
+            throw;
+        }
     }
 
     public async Task<RentalDetailResponse> RemoveLineAsync(
@@ -189,8 +248,21 @@ public sealed class RentalService(
                 $"Chỉ có thể bỏ dòng sách ở trạng thái PENDING_DEPOSIT (hiện tại: {line.Status}).");
         }
 
+        // A line still waiting for its deposit was never handed over, so it cannot own real extensions or return
+        // photos. Old seed/demo data may still carry them; drop them with the line instead of failing on the FK.
+        var strayExtensions = await dbContext.RentalExtensions
+            .Where(e => e.RentalLineId == line.Id)
+            .ToListAsync(cancellationToken);
+        var strayImages = await dbContext.RentalLineImages
+            .Where(i => i.RentalLineId == line.Id)
+            .ToListAsync(cancellationToken);
+        dbContext.RentalExtensions.RemoveRange(strayExtensions);
+        dbContext.RentalLineImages.RemoveRange(strayImages);
         dbContext.RentalLines.Remove(line);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await RentalValidator.SaveChangesHandlingConflictAsync(
+            dbContext,
+            $"Không bỏ được bản sách khỏi phiếu {slip.SlipNo}. Vui lòng tải lại phiếu và thử lại.",
+            cancellationToken);
         return await BuildDetailAsync(slip.Id, previewDays: null, cancellationToken);
     }
 
@@ -261,6 +333,7 @@ public sealed class RentalService(
         var idempotencyKey = RentalValidator.RequireIdempotencyKey(request.IdempotencyKey, "thu tiền cọc");
         var bankReference = RentalValidator.NormalizeOptionalText(
             request.BankReference, "Mã tham chiếu chuyển khoản", RentalValidator.MaxBankReferenceLength);
+        var identityUpdate = RentalValidator.NormalizeIdentityUpdate(request.NationalId, request.Address);
 
         var existingPayment = await RentalWorkflowHelper.FindMatchingIdempotentPaymentAsync(
             dbContext,
@@ -286,9 +359,16 @@ public sealed class RentalService(
             throw new BadRequestException("Phiếu thuê phải có ít nhất một bản sách trước khi thu cọc.");
         }
 
-        var customer = await dbContext.Customers.AsNoTracking()
+        // Tracked only when the counter sends identity with the deposit (PDR-012 §1), so it saves in the same transaction.
+        var customerQuery = identityUpdate is null ? dbContext.Customers.AsNoTracking() : dbContext.Customers;
+        var customer = await customerQuery
             .FirstOrDefaultAsync(c => c.Id == slip.CustomerId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy khách hàng của phiếu thuê '{slip.SlipNo}'.");
+        if (identityUpdate is { } identity)
+        {
+            if (identity.NationalId is not null) customer.NationalId = identity.NationalId;
+            if (identity.Address is not null) customer.Address = identity.Address;
+        }
 
         RentalValidator.ValidateCustomerProfile(customer);
         var tier = await RentalValidator.RequireTierAsync(dbContext, slip.TierId, cancellationToken);

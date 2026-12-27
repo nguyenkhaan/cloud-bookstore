@@ -113,7 +113,7 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
                   <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>
                     <p className="font-semibold text-slate-700">Không có yêu cầu xuất hủy hoặc đảo hóa đơn nào</p>
                     <p className="text-[11px] text-slate-400 mt-1">
-                      Các yêu cầu hủy hóa đơn bán lẻ trong 24h hoặc thanh lý sách hư hỏng sẽ xuất hiện tại đây.
+                      Yêu cầu hủy hóa đơn trong 24 giờ và thanh lý sách hỏng sẽ hiện ở đây.
                     </p>
                   </td>
                 </tr>

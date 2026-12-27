@@ -207,7 +207,7 @@ export default function SuppliersPage() {
             </>
           }
           error={deleteError}
-          message={`Bạn có chắc chắn muốn xóa nhà cung cấp "${selectedSupplier.name}"? Chỉ nhà cung cấp chưa phát sinh phiếu nhập kho mới có thể xóa.`}
+          message={`Xóa nhà cung cấp "${selectedSupplier.name}"? Chỉ xóa được nhà cung cấp chưa có phiếu nhập.`}
           onClose={() => setConfirmDeleteOpen(false)}
           title={`Xóa ${selectedSupplier.name}`}
         />

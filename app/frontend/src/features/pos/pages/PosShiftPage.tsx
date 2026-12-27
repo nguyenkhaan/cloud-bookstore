@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, SelectBox, TextField } from '@/components/common'
+import { Button, Card, MoneyField, SelectBox, TextField } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { MainLayout as AppLayout } from '@/components/layout'
 import { AuthContext } from '@/context/AuthProvider'
@@ -83,11 +83,11 @@ export default function PosShiftPage() {
   const canOpen = permissions.permissionCodes.has('CashSessions.Open')
   const validBalance = openingBalance !== '' && Number.isSafeInteger(Number(openingBalance)) && Number(openingBalance) >= 0
   return <AppLayout
-    breadcrumbs={[ { label: 'Quầy giao dịch', to: posPaths.root }, { label: 'Ca làm việc & Két tiền mặt' }]}
+    breadcrumbs={[ { label: 'Quầy giao dịch', to: posPaths.root }, { label: 'Két tiền' }]}
     currentPath="pos"
     onNavigate={(item) => { const path = workspacePathFor(item, auth?.session?.user?.roleCode, permissions.permissionCodes, permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'); if (path) navigate(path) }}
     onSignOut={auth?.signOut}
-    pageTitle={<span className="flex flex-col items-start gap-1"><Button aria-label="Quay lại Quầy giao dịch" className="-ml-2 size-11 p-0" icon={<ArrowLeft aria-hidden="true" className="size-4" />} onClick={() => navigate(posPaths.root)} size="sm" variant="ghost" /><span>Ca làm việc & Két tiền mặt</span></span>}
+    pageTitle={<span className="flex flex-col items-start gap-1"><Button aria-label="Về Quầy giao dịch" className="-ml-2 size-11 p-0" icon={<ArrowLeft aria-hidden="true" className="size-4" />} onClick={() => navigate(posPaths.root)} size="sm" variant="ghost" /><span>Két tiền</span></span>}
     actionButton={<Button onClick={() => window.print()} variant="secondary">In biên bản bàn giao</Button>}
     user={currentUser}
   >
@@ -100,7 +100,7 @@ export default function PosShiftPage() {
           if (!validBalance || !canOpen || opening.isPending) return
           opening.mutate({ openingBalance: Number(openingBalance), note: openingNote.trim() || null }, { onSuccess: () => { setSelectedId(null); setOpeningBalance(''); setOpeningNote(''); notify.success('Đã mở ca két.') } })
         }}>
-          <TextField id="opening-balance" label="Tiền đầu ca (VNĐ)" variant="outlined" type="number" min="0" step="1" required invalid={openingBalance !== '' && !validBalance} hint={openingBalance !== '' && !validBalance ? 'Tiền đầu ca phải là số nguyên không âm.' : undefined} value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} />
+          <MoneyField id="opening-balance" label="Tiền đầu ca" variant="outlined" required placeholder="0" invalid={openingBalance !== '' && !validBalance} hint={openingBalance !== '' && !validBalance ? 'Số tiền quá lớn.' : undefined} value={openingBalance} onValueChange={setOpeningBalance} />
           <TextField id="opening-note" label="Ghi chú mở ca" variant="outlined" maxLength={500} value={openingNote} onChange={(event) => setOpeningNote(event.target.value)} />
           {opening.isError && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{opening.error.message}</p>}
           <div className="sm:col-span-2"><Button type="submit" variant="primary" disabled={!validBalance || !canOpen || opening.isPending}>{opening.isPending ? 'Đang mở ca...' : 'Mở ca'}</Button></div>

@@ -135,11 +135,11 @@ export function PosBuybackConfirmDialog({
                 Tổng cộng {totalCopies} bản sách vật lý sẽ được nhập kho
               </span>
             </div>
-            <span className="text-xl font-black text-indigo-700">{formatVnd(totalPayout)}</span>
+            <span className="text-xl font-black text-slate-900">{formatVnd(totalPayout)}</span>
           </div>
 
           <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-amber-900">
-            Sau khi chi tiền, phiếu thu mua không thể hủy hoặc xóa; sửa sai bằng giao dịch đảo.
+            Chi tiền xong sẽ không hủy được phiếu; sửa sai bằng giao dịch đảo.
           </div>
         </div>
 

@@ -118,6 +118,24 @@ internal static class RentalValidator
         }
     }
 
+    internal const int MaxNationalIdLength = 20;
+    internal const int MaxAddressLength = 500;
+
+    internal sealed record IdentityUpdate(string? NationalId, string? Address);
+
+    /// <summary>Trims identity sent with a deposit; blank values leave the stored profile unchanged.</summary>
+    internal static IdentityUpdate? NormalizeIdentityUpdate(string? nationalId, string? address)
+    {
+        var id = string.IsNullOrWhiteSpace(nationalId) ? null : nationalId.Trim();
+        var addr = string.IsNullOrWhiteSpace(address) ? null : address.Trim();
+        if (id is null && addr is null) return null;
+        if (id is { Length: > MaxNationalIdLength })
+            throw new BadRequestException($"CCCD/CMND tối đa {MaxNationalIdLength} ký tự.");
+        if (addr is { Length: > MaxAddressLength })
+            throw new BadRequestException($"Địa chỉ tối đa {MaxAddressLength} ký tự.");
+        return new IdentityUpdate(id, addr);
+    }
+
     internal static void ValidateIdentityRequirementForDeposit(CustomerModel customer, long totalDeposit)
     {
         if (totalDeposit <= RentalPricingHelper.IdentityVerificationThresholdVnd)
@@ -279,9 +297,10 @@ internal static class RentalValidator
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
                                            {
-                                               SqlState: PostgresErrorCodes.UniqueViolation
+                                               SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation
                                            })
         {
+            // A concurrent hold (unique) or a row still referenced elsewhere (FK) is a business conflict, not a 500.
             throw new ConflictException(conflictMessage);
         }
     }

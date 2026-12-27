@@ -10,9 +10,10 @@ import {
   metadataSourceLabel,
   normalizeIsbnInput,
 } from '../src/features/catalog/isbn-lookup.utils.ts'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const source = (...parts) => readFileSync(path.join(frontendRoot, 'src', ...parts), 'utf8')
+const source = (...parts) => withPanelParts(path.join(...parts), readFileSync(path.join(frontendRoot, 'src', ...parts), 'utf8'))
 
 test('isbn lookup utils normalize and validate ISBN-10 and ISBN-13 inputs', () => {
   assert.equal(normalizeIsbnInput('978-0-13-235088-4'), '9780132350884')
@@ -54,7 +55,7 @@ test('EditionEditorDialog supports ISBN lookup, metadataSource tracking, and man
   assert.match(dialog, /Áp dụng gợi ý/)
   assert.match(dialog, /metadataSource/)
   assert.match(dialog, /Chuyển về thủ công/)
-  assert.match(dialog, /Vui lòng kiểm tra lại NXB, năm xuất bản, lần in, định dạng và giá bìa trước khi lưu/)
+  assert.match(dialog, /Kiểm tra lại NXB, năm, lần in, định dạng và giá bìa/)
 })
 
 test('StockReceiptsPage integrates inline ISBN lookup and registration modal', () => {

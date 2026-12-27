@@ -241,7 +241,7 @@ export function StockOutApprovalSidebar({
         </div>
 
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          Chỉ được xác nhận xuất kho sau khi phiếu đã ở trạng thái Đã duyệt. Mọi thao tác được lưu nhật ký kiểm toán.
+          Chỉ xuất kho được khi phiếu đã duyệt. Mọi thao tác đều được ghi nhật ký.
         </p>
       </Card>
     </div>

@@ -354,8 +354,7 @@ function PayrollBatchPayoutModalForm({
               </div>
 
               <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                Chuyển khoản được thực hiện ngoài hệ thống. Xác nhận này ghi nhận
-                chứng từ cho đúng {selectedRows.length} nhân viên đã chọn.
+                Chuyển khoản làm ngoài hệ thống. Ở đây chỉ ghi nhận cho {selectedRows.length} nhân viên đã chọn.
               </div>
             </div>
           ) : (

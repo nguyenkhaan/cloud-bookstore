@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { Button } from '@/components/common'
-import type { StockReceiptSummary } from '../../catalog.type'
+import { Button, SearchInput, SelectBox } from '@/components/common'
+import type { StockReceiptStatus, StockReceiptSummary } from '../../catalog.type'
 import { CatalogDialog } from '../CatalogDialog'
 import { formatDateVi, formatVnd, receiptStatusBadgeMeta } from './stock-receipts.utils'
 
@@ -17,6 +17,10 @@ type RecentStockReceiptsModalProps = {
   receipts: readonly StockReceiptSummary[]
   totalCount: number
   pagination?: ReactNode
+  search: string
+  onSearchChange: (value: string) => void
+  status: StockReceiptStatus | ''
+  onStatusChange: (value: StockReceiptStatus | '') => void
 }
 
 export function RecentStockReceiptsModal({
@@ -30,6 +34,10 @@ export function RecentStockReceiptsModal({
   receipts,
   totalCount,
   pagination,
+  search,
+  onSearchChange,
+  status,
+  onStatusChange,
 }: RecentStockReceiptsModalProps) {
   const isFilteringBySupplier = filterMode === 'supplier'
   const isBuybackMode = filterMode === 'buyback'
@@ -93,6 +101,23 @@ export function RecentStockReceiptsModal({
               Thu mua từ khách
             </button>
           </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+          <SearchInput label="Tìm phiếu (mã, ghi chú)" value={search} onChange={(event) => onSearchChange(event.target.value)} />
+          <SelectBox
+            label="Trạng thái"
+            searchable={false}
+            value={status}
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'DRAFT', label: 'Bản nháp' },
+              { value: 'PENDING_APPROVAL', label: 'Chờ duyệt' },
+              { value: 'COMPLETED', label: 'Hoàn tất' },
+              { value: 'CANCELLED', label: 'Đã hủy' },
+            ]}
+            onChange={(value) => onStatusChange(value as StockReceiptStatus | '')}
+          />
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">

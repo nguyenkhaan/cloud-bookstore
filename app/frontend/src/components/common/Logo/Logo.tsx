@@ -15,7 +15,7 @@ export interface LogoProps {
 }
 
 const sizeClasses: Record<LogoSize, { mark: string; name: string; tagline: string }> = {
-  md: { mark: 'h-11', name: 'text-base', tagline: 'text-[9px]' },
+  md: { mark: 'h-11', name: 'text-base', tagline: 'text-[11px]' },
   lg: { mark: 'h-14', name: 'text-2xl', tagline: 'text-[11px]' },
 };
 

@@ -22,7 +22,7 @@ export const RECEIPT_STAGE_BADGE_MAP: Record<ReceiptStage, { label: string; clas
     className: 'bg-amber-50 text-amber-800 border-amber-200',
   },
   BARCODE_READY: {
-    label: 'Đã sinh Barcode - Chờ mở bán',
+    label: 'Chờ mở bán',
     className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   },
   AVAILABLE: {

@@ -8,6 +8,7 @@ import { useResendSinglePayslipZaloMutation, useRespondPayslipDisputeMutation } 
 import { formatVietnamDateTime, formatVnd } from '../hr-payroll.utils'
 import type { PayslipDetailDto } from '../hr-payroll.type'
 import { PayrollZaloPreviewModal } from './PayrollZaloPreviewModal'
+import { MoneyInput } from '@/components/common'
 
 export interface PayslipAdminReconcilePanelProps {
   payslip: PayslipDetailDto
@@ -283,14 +284,12 @@ export function PayslipAdminReconcilePanel({
                 >
                   Số tiền bù trừ kỳ sau (đ) <span className="text-rose-600">*</span>
                 </label>
-                <input
+                <MoneyInput
                   className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-600"
                   id={adjustmentAmountId}
-                  min={1}
-                  onChange={(event) => setAdjustmentAmountInput(event.target.value)}
+                  onValueChange={setAdjustmentAmountInput}
                   placeholder="Nhập số tiền bù trừ..."
                   required
-                  type="number"
                   value={adjustmentAmountInput}
                 />
               </div>

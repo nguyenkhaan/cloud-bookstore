@@ -6,12 +6,15 @@ import type { ScreenId } from '@/routes/screen-access.policy'
 export const posTabs = [
   { id: 'sale', label: 'Bán hàng', screenId: 'posSale' },
   { id: 'rental', label: 'Cho thuê', screenId: 'posRental' },
-  { id: 'renewal', label: 'Gia hạn', screenId: 'posRenewal' },
-  { id: 'return', label: 'Trả & quyết toán', screenId: 'posReturn' },
+  { id: 'rentals', label: 'Phiếu thuê', screenId: 'posRentals' },
   { id: 'buyback', label: 'Thu mua', screenId: 'posBuyback' },
 ] as const
 
 export type PosTabDefinition = (typeof posTabs)[number]
+
+export function isPosTab(value: string | undefined): value is PosTabDefinition['id'] {
+  return posTabs.some((tab) => tab.id === value)
+}
 
 export function getVisiblePosTabs(
   roleCode?: string | null,

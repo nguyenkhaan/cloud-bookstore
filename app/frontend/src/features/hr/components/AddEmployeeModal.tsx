@@ -8,6 +8,7 @@ import { notify } from '@/components/common/Toast'
 import { HR_EMPLOYEE_ROLE_OPTIONS } from '../hr-employees.constants'
 import { useCreateHrEmployeeMutation } from '../hr-employees.hook'
 import type { BackendRoleName, HrEmployee } from '../hr-employees.type'
+import { MoneyField } from '@/components/common'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -252,19 +253,17 @@ function AddEmployeeModalForm({
               variant="outlined"
             />
 
-            <TextField
+            <MoneyField
               hint={hourlyRateError}
               id={hourlyRateId}
               invalid={Boolean(hourlyRateError)}
               label="Lương theo giờ (VNĐ/giờ)"
-              min={0}
-              onChange={(event) => {
-                setHourlyRateInput(event.target.value)
+              onValueChange={(digits) => {
+                setHourlyRateInput(digits)
                 if (hourlyRateError) setHourlyRateError(null)
               }}
-              placeholder="25000"
-              step="any"
-              type="number"
+              placeholder="25.000"
+              suffix={<span className="text-sm text-slate-500">đ/giờ</span>}
               value={hourlyRateInput}
               variant="outlined"
             />

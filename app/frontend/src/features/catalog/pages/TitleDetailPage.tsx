@@ -11,6 +11,7 @@ import { CatalogPagination } from '../components/CatalogPagination'
 import { CatalogWorkspace } from '../components/CatalogWorkspace'
 import { CoverTile } from '../components/CoverTile'
 import { EditionEditorDialog } from '../components/EditionEditorDialog'
+import { EditionInlineCopies } from '../components/EditionInlineCopies'
 import { TitleEditorDialog } from '../components/TitleEditorDialog'
 import { ErrorState, LoadingRows } from './SeriesListPage'
 
@@ -20,6 +21,7 @@ export default function TitleDetailPage() {
   const canCreateEdition = can('Editions.CreateEdition')
   const { titleId = '' } = useParams()
   const [isTitleEditorOpen, setIsTitleEditorOpen] = useState(false)
+  const [expandedEditionId, setExpandedEditionId] = useState<string | null>(null)
   const [isEditionEditorOpen, setIsEditionEditorOpen] = useState(false)
   const [editionsPageNumber, setEditionsPageNumber] = useState(1)
   const titleQuery = useTitleQuery(titleId)
@@ -49,7 +51,7 @@ export default function TitleDetailPage() {
         <div className="grid gap-5 p-5 sm:grid-cols-[130px_1fr]">
           <CoverTile className="aspect-[3/4] w-30 rounded-xl border border-slate-200 shadow-md" imageUrl={title.coverImageUrl} title={title.name} />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-bold tracking-[0.16em] text-indigo-600">ĐẦU SÁCH / NỘI DUNG CHUNG</p><h2 className="mt-1 text-lg font-bold text-slate-900">{title.name}</h2><p className="mt-1 text-sm text-slate-500">{title.author || 'Chưa cập nhật tác giả'} {title.volumeLabel ? `• ${title.volumeLabel}` : ''}</p></div><ActiveBadge active={title.isActive} /></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[11px] font-bold tracking-[0.16em] text-indigo-600">ĐẦU SÁCH / NỘI DUNG CHUNG</p><h2 className="mt-1 text-lg font-bold text-slate-900">{title.name}</h2><p className="mt-1 text-sm text-slate-500">{title.author || 'Chưa cập nhật tác giả'} {title.volumeLabel ? `• ${title.volumeLabel}` : ''}</p></div><ActiveBadge active={title.isActive} /></div>
             <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-3"><Info label="Bộ sách" value={title.seriesName || 'Sách độc lập'} /><Info label="Số ấn bản" value={String(totalEditionsCount)} /><Info label="Ảnh bìa" value={title.coverImageUrl ? 'Đã tải lên Cloudinary' : 'Chưa có'} /></dl>
             <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-600">{title.description || 'Chưa có mô tả cho đầu sách này.'}</p>
           </div>
@@ -57,11 +59,35 @@ export default function TitleDetailPage() {
       </Card>
 
       <section aria-labelledby="editions-heading">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-bold tracking-[0.14em] text-indigo-600">CẤP 3 / ẤN BẢN</p><h2 className="mt-1 text-base font-bold text-slate-900" id="editions-heading">Các ấn bản đã xác nhận</h2></div><span className="text-xs text-slate-500">ISBN có thể trùng giữa các lần in; không dùng thay CopyBarcode.</span></div>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><h2 className="mt-1 text-base font-bold text-slate-900" id="editions-heading">Các ấn bản đã xác nhận</h2></div></div>
         {editionsQuery.isLoading ? <LoadingRows /> : editionsQuery.error ? <ErrorState message="Không thể tải các ấn bản." /> : (
           <div className="space-y-4">
             <div className="grid gap-4 lg:grid-cols-2">
-              {editions.map((edition) => <Link className="group block" key={edition.id} to={catalogPaths.editionDetail(edition.id)}><Card className="h-full p-5 transition group-hover:border-indigo-200 group-hover:shadow-sm" padding="none"><div className="flex items-start justify-between gap-4"><div><p className="text-sm font-bold text-slate-900">{edition.editionStatement || 'Ấn bản chưa đặt tên'}</p><p className="mt-1 text-xs text-slate-500">{edition.publisher || 'Chưa có NXB'} {edition.publishYear ? `• ${edition.publishYear}` : ''}</p></div><ActiveBadge active={edition.isActive} /></div><dl className="mt-4 grid grid-cols-2 gap-3 text-xs"><Info label="ISBN" value={edition.isbn || 'Không ISBN'} /><Info label="Giá bìa" value={formatVnd(edition.coverPrice)} /><Info label="Lần in" value={edition.printingStatement || '—'} /><Info label="Định dạng" value={edition.format || '—'} /></dl><p className="mt-4 text-xs font-bold text-indigo-600">Quản lý bản vật lý →</p></Card></Link>)}
+              {editions.map((edition) => {
+                const isExpanded = expandedEditionId === edition.id
+                return (
+                  <Card className="h-full p-5" key={edition.id} padding="none">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <Link className="text-sm font-bold text-slate-900 hover:text-indigo-700 hover:underline" to={catalogPaths.editionDetail(edition.id)}>{edition.editionStatement || 'Ấn bản chưa đặt tên'}</Link>
+                        <p className="mt-1 text-xs text-slate-500">{edition.publisher || 'Chưa có NXB'} {edition.publishYear ? `• ${edition.publishYear}` : ''}</p>
+                      </div>
+                      <ActiveBadge active={edition.isActive} />
+                    </div>
+                    <dl className="mt-4 grid grid-cols-2 gap-3 text-xs"><Info label="ISBN" value={edition.isbn || 'Không ISBN'} /><Info label="Giá bìa" value={formatVnd(edition.coverPrice)} /><Info label="Lần in" value={edition.printingStatement || '—'} /><Info label="Định dạng" value={edition.format || '—'} /></dl>
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      aria-controls={`edition-copies-${edition.id}`}
+                      onClick={() => setExpandedEditionId(isExpanded ? null : edition.id)}
+                      className="mt-4 inline-flex min-h-11 items-center text-xs font-bold text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                    >
+                      {isExpanded ? 'Ẩn bản sách' : 'Xem bản sách'}
+                    </button>
+                    {isExpanded && <div id={`edition-copies-${edition.id}`}><EditionInlineCopies editionId={edition.id} /></div>}
+                  </Card>
+                )
+              })}
               {!editions.length && <Card className="p-8 text-center text-sm text-slate-500" padding="none">Chưa có ấn bản. Hãy tạo ấn bản trước khi thêm bản sách vật lý.</Card>}
             </div>
             {totalEditionPages > 1 && (
@@ -87,5 +113,5 @@ export default function TitleDetailPage() {
 }
 
 function Info({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg bg-slate-50 px-3 py-2"><dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</dt><dd className="mt-1 truncate font-semibold text-slate-700" title={value}>{value}</dd></div>
+  return <div className="rounded-lg bg-slate-50 px-3 py-2"><dt className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</dt><dd className="mt-1 truncate font-semibold text-slate-700" title={value}>{value}</dd></div>
 }

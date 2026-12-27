@@ -379,7 +379,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
             {isPeriodLocked ? (
               <p>Kỳ công & lương tháng <strong>{month}</strong> hiện đang ở trạng thái <strong>đã chốt ({periodStatus === 'settled' ? 'đã chi trả hoàn tất' : periodStatus === 'partially_paid' ? 'đang chi trả' : 'đã duyệt'})</strong>.</p>
             ) : periodExists ? (
-              <p>Kỳ tháng <strong>{month}</strong> đang ở trạng thái Nháp. Bấm nút bên dưới để chốt và khóa chỉnh sửa ca chấm công.</p>
+              <p>Kỳ tháng <strong>{month}</strong> đang là nháp. Bấm nút bên dưới để chốt và khóa chấm công.</p>
             ) : (
               <p>Tháng <strong>{month}</strong> chưa khởi tạo kỳ lương. Bấm nút bên dưới để tổng hợp công và chốt khóa kỳ.</p>
             )}
@@ -400,7 +400,7 @@ export function IntegratedAttendanceWorkspace({ isAdminView }: { isAdminView: bo
           <div className="space-y-2.5">
             <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
               {canUnlockPeriod
-                ? `Kỳ tháng ${month} đang khóa. Nhập lý do để mở khóa và cho phép điều chỉnh chấm công/lương.`
+                ? `Kỳ tháng ${month} đang khóa. Nhập lý do để mở khóa và sửa công, lương.`
                 : periodStatus === 'partially_paid' || periodStatus === 'settled'
                   ? `Kỳ tháng ${month} đã phát sinh chi trả, không thể mở khóa.`
                   : `Kỳ tháng ${month} hiện chưa bị khóa.`}

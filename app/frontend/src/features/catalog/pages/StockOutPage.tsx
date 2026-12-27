@@ -64,11 +64,11 @@ export default function StockOutPage() {
       title="Lập Phiếu xuất kho ngoài bán hàng"
     >
       <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 flex items-center gap-2.5">
-        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-600 text-[10px] font-bold text-amber-700">
+        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-600 text-[11px] font-bold text-amber-700">
           !
         </span>
         <span>
-          Phiếu xuất ngoài bán hàng chỉ cập nhật tồn và giá vốn xuất. Cần Quản lý phê duyệt trước khi chuyển trạng thái bản sách.
+          Xuất kho ngoài bán hàng. Cần Admin duyệt trước khi bản sách rời kho.
         </span>
       </div>
 
@@ -139,6 +139,10 @@ export default function StockOutPage() {
           isLoading={workflow.isLoadingSlips}
           onClose={() => setIsRecentSlipsOpen(false)}
           onRetry={workflow.refetchSlips}
+          search={workflow.recentSlipsSearch}
+          onSearchChange={workflow.setRecentSlipsSearch}
+          status={workflow.recentSlipsStatus}
+          onStatusChange={workflow.setRecentSlipsStatus}
           onSelectSlip={(slip) => {
             workflow.applySlipDetail(slip)
             setIsRecentSlipsOpen(false)
@@ -179,7 +183,7 @@ export default function StockOutPage() {
               </Button>
             </>
           }
-          message={`Bạn có chắc muốn xác nhận xuất kho phiếu ${workflow.activeSlip.code} (${workflow.activeSlip.copyCount} bản sách)? Trạng thái các bản sách sẽ được chuyển sang xuất hủy / rời kho và không thể hoàn tác.`}
+          message={`Xuất kho phiếu ${workflow.activeSlip.code} (${workflow.activeSlip.copyCount} bản)? Các bản sẽ rời kho và không hoàn tác được.`}
           onClose={() => setIsConfirmModalOpen(false)}
           title="Xác nhận hoàn tất xuất kho"
         />
@@ -190,7 +194,7 @@ export default function StockOutPage() {
           confirmLabel="Xác nhận từ chối"
           isPending={workflow.isRejecting}
           label="Lý do từ chối *"
-          message={`Từ chối phiếu xuất ${workflow.activeSlip.code}? Toàn bộ bản sách đang khóa sẽ được mở khóa về trạng thái trước đó.`}
+          message={`Từ chối phiếu xuất ${workflow.activeSlip.code}? Các bản đang khóa được trả về như cũ.`}
           onChangeReason={setRejectReason}
           onClose={() => setIsRejectModalOpen(false)}
           onConfirm={() => {
@@ -213,7 +217,7 @@ export default function StockOutPage() {
           confirmLabel="Xác nhận hủy phiếu"
           isPending={workflow.isCancelling}
           label="Lý do hủy (tùy chọn)"
-          message={`Hủy phiếu xuất ${workflow.activeSlip.code}? Toàn bộ bản sách đang khóa sẽ được trả về trạng thái trước đó.`}
+          message={`Hủy phiếu xuất ${workflow.activeSlip.code}? Các bản đang khóa được trả về như cũ.`}
           onChangeReason={setCancelReason}
           onClose={() => setIsCancelModalOpen(false)}
           onConfirm={() => {

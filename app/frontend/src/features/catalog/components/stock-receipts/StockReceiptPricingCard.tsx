@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Printer } from 'lucide-react'
-import { Button, Card, SelectBox } from '@/components/common'
+import { Button, Card, MoneyInput, SelectBox } from '@/components/common'
 import {
   AVAILABILITY_OPTIONS,
   type DraftReceiptLine,
@@ -66,7 +66,7 @@ export function StockReceiptPricingCard({
         <div>
           <h2 className="text-sm font-bold text-slate-900">Giá bán & mã vạch</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Giá bán thực tế là căn cứ thu cọc 100% trong giao dịch thuê; bản sách cho phép thuê bắt buộc có đơn giá thuê/ngày lớn hơn 0 (PDR-010).
+            Tiền cọc khi thuê bằng giá bán thực tế. Bản cho thuê cần giá thuê/ngày lớn hơn 0.
           </p>
         </div>
 
@@ -137,33 +137,23 @@ export function StockReceiptPricingCard({
                     <tr className="hover:bg-slate-50/60" key={line.id}>
                       <td className="px-4 py-3.5 font-bold text-slate-900">{line.titleName}</td>
                       <td className="px-3 py-3.5">
-                        <input
+                        <MoneyInput
                           aria-label={`Giá bán niêm yết ${line.titleName}`}
-                          className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                          className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
                           disabled={!canEditPricing}
-                          min={1000}
-                          onChange={(e) =>
-                            onUpdateLine(line.id, { sellingPrice: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
-                          }
+                          onValueChange={(digits) => onUpdateLine(line.id, { sellingPrice: Number(digits) || 0 })}
                           placeholder="Nhập giá bán"
-                          step={1000}
-                          type="number"
-                          value={line.sellingPrice > 0 ? line.sellingPrice : ''}
+                          value={line.sellingPrice > 0 ? String(line.sellingPrice) : ''}
                         />
                       </td>
                       <td className="px-3 py-3.5">
-                        <input
+                        <MoneyInput
                           aria-label={`Đơn giá thuê mỗi ngày ${line.titleName}`}
                           className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-indigo-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
                           disabled={!canEditPricing || line.availability === 'SALE_ONLY'}
-                          min={0}
-                          onChange={(e) =>
-                            onUpdateLine(line.id, { rentalRate: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })
-                          }
+                          onValueChange={(digits) => onUpdateLine(line.id, { rentalRate: Number(digits) || 0 })}
                           placeholder={line.availability === 'SALE_ONLY' ? 'Không áp dụng' : 'Nhập giá thuê'}
-                          step={500}
-                          type="number"
-                          value={line.availability === 'SALE_ONLY' ? '' : line.rentalRate > 0 ? line.rentalRate : ''}
+                          value={line.availability === 'SALE_ONLY' ? '' : line.rentalRate > 0 ? String(line.rentalRate) : ''}
                         />
                       </td>
                       <td className="px-3 py-3.5 min-w-38">
@@ -181,7 +171,7 @@ export function StockReceiptPricingCard({
                       <td className="px-4 py-3.5">
                         {line.status === 'AVAILABLE' ? (
                           <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                            Khả dụng (AVAILABLE)
+                            Sẵn sàng
                           </span>
                         ) : line.status === 'BARCODE_GENERATED' ? (
                           <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 border border-indigo-200">
@@ -202,7 +192,7 @@ export function StockReceiptPricingCard({
         </div>
 
         <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-950">
-          Bản sách tiếp tục ở trạng thái Chờ hoàn tất nhập cho đến khi xác nhận đầy đủ Giá bán niêm yết. Chưa được bán hoặc cho thuê tại POS.
+          Bản sách chưa bán hay cho thuê được cho đến khi có đủ giá bán.
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -212,7 +202,7 @@ export function StockReceiptPricingCard({
             type="button"
             variant="primary"
           >
-            {isCompleting ? 'Đang sinh Barcode...' : 'Xác nhận nhập kho & Sinh Barcode'}
+            {isCompleting ? 'Đang hoàn tất…' : 'Hoàn tất nhập kho & mở bán'}
           </Button>
           <Button
             disabled={!canPrintBarcodes}
@@ -235,7 +225,7 @@ export function StockReceiptPricingCard({
             type="button"
             variant="secondary"
           >
-            {isActivating ? 'Đang kích hoạt...' : 'Xác nhận giá bán'}
+            {isActivating ? 'Đang mở bán…' : 'Mở bán các bản còn chờ'}
           </Button>
           <p className="text-xs text-slate-500 flex-1">
             Chỉ bật sau khi phiếu đã sinh Barcode. Xác nhận giá bán cho đủ {totalCopies} bản để mở bán / cho thuê.

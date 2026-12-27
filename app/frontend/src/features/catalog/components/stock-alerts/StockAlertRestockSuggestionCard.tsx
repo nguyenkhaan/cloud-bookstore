@@ -61,7 +61,7 @@ export function StockAlertRestockSuggestionCard({
       </div>
 
       <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950">
-        Chuyển đề xuất thành Phiếu nhập NCC theo đúng ấn bản đang chọn. Tồn khả dụng chỉ tăng khi xác nhận giá bán và hoàn tất nhập kho.
+        Tạo phiếu nhập cho ấn bản này. Tồn chỉ tăng khi phiếu nhập hoàn tất.
       </div>
 
       {onCreateRestockReceipt && (

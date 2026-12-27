@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react'
 import { BookOpen } from 'lucide-react'
-import { Button, Card, SelectBox, TextField } from '@/components/common'
+import { Button, Card, MoneyField, SelectBox, TextField } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import { IsbnCandidateList } from '@/features/catalog/components/IsbnCandidateList'
 import type {
@@ -131,7 +131,7 @@ export function PosBuybackEvaluatorCard({
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          Máy quét đang lắng nghe - Quét ISBN để tra cứu danh mục nội bộ & Google Books / Open Library
+          Quét ISBN để tra trong kho và Google Books / Open Library
         </p>
       </form>
 
@@ -160,7 +160,7 @@ export function PosBuybackEvaluatorCard({
                       {ed.titleName || 'Ấn bản'} {ed.editionStatement ? `- ${ed.editionStatement}` : ''}
                     </p>
                     <p className="text-slate-600">
-                      {[ed.publisher, ed.publishYear, ed.format].filter(Boolean).join(' · ') || 'Chưa rõ NXB'} · Giá bìa {formatVnd(ed.coverPrice)}
+                      {[ed.publisher, ed.publishYear, ed.format].filter(Boolean).join(', ') || 'Chưa rõ NXB'}, giá bìa {formatVnd(ed.coverPrice)}
                     </p>
                   </div>
                   <Button
@@ -248,11 +248,10 @@ export function PosBuybackEvaluatorCard({
             onChange={(e) => onChangeAuthorPublisher(e.target.value)}
             value={currentAuthorPublisher}
           />
-          <TextField
-            label="Giá bìa tham chiếu (VNĐ)"
-            onChange={(e) => onChangeCoverPrice(Math.max(0, Number(e.target.value) || 0))}
-            type="number"
-            value={String(currentCoverPrice)}
+          <MoneyField
+            label="Giá bìa tham chiếu"
+            value={currentCoverPrice > 0 ? String(currentCoverPrice) : ''}
+            onValueChange={(digits) => onChangeCoverPrice(Number(digits) || 0)}
           />
         </div>
       )}
@@ -293,7 +292,7 @@ export function PosBuybackEvaluatorCard({
 
       {isCurrentItemOverLimit && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 flex items-center gap-2.5">
-          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-600 text-[10px] font-bold text-amber-700">
+          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-600 text-[11px] font-bold text-amber-700">
             !
           </span>
           <span>

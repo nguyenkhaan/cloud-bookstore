@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ShieldCheck, X } from 'lucide-react'
-import { Button, TextField } from '@/components/common'
+import { Button, NumberField, TextField } from '@/components/common'
 import { approvalsService } from '@/features/approvals/approvals.service'
 import type { RentalLineItem } from '../pos-rental.type'
 import { formatVnd } from '../pos-transaction.utils'
@@ -158,14 +158,14 @@ export function DamageReviewModal({
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextField
+            <NumberField
               label="Tỷ lệ bồi thường đề xuất (%) *"
-              type="number"
               min={1}
               max={100}
-              value={String(penaltyPct)}
+              integer={false}
+              value={penaltyPct}
               disabled={isSubmitting}
-              onChange={(event) => setPenaltyPct(Number(event.target.value))}
+              onValueChange={setPenaltyPct}
               variant="outlined"
             />
             <div className="flex flex-col justify-end rounded-xl bg-rose-50 px-4 py-3 text-rose-700">
@@ -204,7 +204,7 @@ export function DamageReviewModal({
             </label>
           ) : (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-              Yêu cầu sẽ gửi tới Trung tâm Phê duyệt. Phiếu trả sẽ mở khóa quyết toán ngay sau khi Admin duyệt.
+              Phiếu trả quyết toán được ngay khi Admin duyệt.
             </div>
           )}
 

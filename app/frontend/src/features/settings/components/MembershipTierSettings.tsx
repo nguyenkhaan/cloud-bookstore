@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { NumberInput } from '@/components/common'
 import { Button } from '@/components/common/Button'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -50,7 +51,7 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
       !Number.isInteger(tier.maxRentalDays) || tier.maxRentalDays <= 0 ||
       [tier.rentDiscountPct, tier.saleDiscountPct].some(pct => !Number.isFinite(pct) || pct < 0 || pct > 100)
     )) {
-      return 'Chi tiêu phải không âm; số sách và ngày thuê phải là số nguyên dương; chiết khấu từ 0 đến 100%.'
+      return 'Chi tiêu từ 0, số sách và ngày thuê là số nguyên dương, giảm giá 0–100%.'
     }
 
     const reg = tiers.find((t) => t.name === 'REGULAR')
@@ -69,7 +70,7 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
       reg.maxRentalDays > sil.maxRentalDays || sil.maxRentalDays > gld.maxRentalDays ||
       reg.rentDiscountPct > sil.rentDiscountPct || sil.rentDiscountPct > gld.rentDiscountPct ||
       reg.saleDiscountPct > sil.saleDiscountPct || sil.saleDiscountPct > gld.saleDiscountPct) {
-      return 'Quyền lợi (số sách, ngày thuê, chiết khấu) của hạng cao hơn không được thấp hơn hạng thấp hơn.'
+      return 'Hạng cao phải có quyền lợi bằng hoặc hơn hạng thấp.'
     }
     return null
   }
@@ -112,7 +113,7 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
       })
       setShowConfirmModal(false)
       setImpactPreview(null)
-      notify.success('Chính sách hạng thành viên đã được lưu và tự động tính lại hạng cho toàn bộ khách hàng.')
+      notify.success('Đã lưu hạng thành viên và tính lại hạng cho mọi khách.')
     } catch (err) {
       notify.error(err instanceof Error ? err.message : 'Đã có lỗi xảy ra khi lưu.')
     }
@@ -276,36 +277,34 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
                     )}
                   </td>
                   <td className="py-3.5 px-4">
-                    <input
-                      type="number"
-                      min="1"
-                      max="20"
+                    <NumberInput
+                      min={1}
+                      max={20}
                       disabled={!canEdit}
                       value={tier.maxBooks}
-                      onChange={(e) => handleTierChange(idx, 'maxBooks', Number(e.target.value))}
+                      onValueChange={(value) => handleTierChange(idx, 'maxBooks', value)}
                       className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs font-bold focus:border-indigo-600 focus:outline-none"
                     />
                   </td>
                   <td className="py-3.5 px-4">
-                    <input
-                      type="number"
-                      min="1"
-                      max="90"
+                    <NumberInput
+                      min={1}
+                      max={90}
                       disabled={!canEdit}
                       value={tier.maxRentalDays}
-                      onChange={(e) => handleTierChange(idx, 'maxRentalDays', Number(e.target.value))}
+                      onValueChange={(value) => handleTierChange(idx, 'maxRentalDays', value)}
                       className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs font-bold focus:border-indigo-600 focus:outline-none"
                     />
                   </td>
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
+                      <NumberInput
+                      integer={false}
+                        min={0}
+                        max={100}
                         disabled={!canEdit}
                         value={tier.rentDiscountPct}
-                        onChange={(e) => handleTierChange(idx, 'rentDiscountPct', Number(e.target.value))}
+                        onValueChange={(value) => handleTierChange(idx, 'rentDiscountPct', value)}
                         className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs font-bold text-indigo-600 focus:border-indigo-600 focus:outline-none"
                       />
                       <span>%</span>
@@ -313,13 +312,13 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
                   </td>
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
+                      <NumberInput
+                      integer={false}
+                        min={0}
+                        max={100}
                         disabled={!canEdit}
                         value={tier.saleDiscountPct}
-                        onChange={(e) => handleTierChange(idx, 'saleDiscountPct', Number(e.target.value))}
+                        onValueChange={(value) => handleTierChange(idx, 'saleDiscountPct', value)}
                         className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs font-bold text-indigo-600 focus:border-indigo-600 focus:outline-none"
                       />
                       <span>%</span>
@@ -349,7 +348,7 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
             <p>Phí gia hạn đã quyết toán khi trả sách.</p>
           </div>
           <div className="bg-amber-50 text-amber-800 text-xs p-3 rounded-xl border border-amber-100">
-            <p>Không tính: tiền cọc nhận / hoàn, tiền phạt, tiền thu mua trả khách và phí thuê / gia hạn chưa quyết toán.</p>
+            <p>Không tính tiền cọc, tiền phạt, tiền thu mua và phí thuê chưa quyết toán.</p>
           </div>
         </div>
 
@@ -385,7 +384,7 @@ export const MembershipTierSettings: React.FC<MembershipTierSettingsProps> = ({ 
                 Xác nhận lưu thay đổi hạng thành viên
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Các ngưỡng chi tiêu và mức chiết khấu mới sẽ có hiệu lực ngay lập tức và tự động tính lại hạng cho toàn bộ khách hàng.
+                Ngưỡng và ưu đãi mới áp dụng ngay; hạng của mọi khách được tính lại.
               </p>
             </div>
 

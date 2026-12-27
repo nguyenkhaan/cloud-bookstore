@@ -16,7 +16,8 @@ internal static class RentalQueryHelper
         string CopyBarcode,
         string TitleName,
         string? VolumeLabel,
-        ConditionGrade ConditionGrade);
+        ConditionGrade ConditionGrade,
+        Guid? EditionId = null);
 
     internal sealed record DetailQuerySpec(Guid SlipId, short? PreviewDays, DateTime NowUtc);
 
@@ -255,7 +256,8 @@ internal static class RentalQueryHelper
                           copy.CopyBarcode,
                           title.Name,
                           title.VolumeLabel,
-                          copy.ConditionGrade))
+                          copy.ConditionGrade,
+                          copy.EditionId))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
     }
 

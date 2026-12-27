@@ -1,11 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button } from '@/components/common'
-import { notify } from '@/components/common/Toast'
 import { useApprovalsStatsQuery } from '@/features/approvals/approvals.hook'
 import { AdjustmentDetailDrawer } from '@/features/approvals/components/AdjustmentDetailDrawer'
-import { CreateAdjustmentModal } from '@/features/approvals/components/CreateAdjustmentModal'
-import type { DiscrepancyRow } from '@/features/approvals/components/CreateAdjustmentModal'
 import { useAuth } from '@/features/auth/auth.hook'
 import { usePermissions } from '@/hooks/usePermissions'
 import { BookCopyLifecycleDrawer } from '../components/BookCopyLifecycleDrawer'
@@ -15,17 +11,11 @@ import { InventoryCatalogControls } from '../components/inventory-check/Inventor
 import { InventoryCatalogTable } from '../components/inventory-check/InventoryCatalogTable'
 import { InventoryCountPanel } from '../components/inventory-check/InventoryCountPanel'
 import { useInventoryCheckCatalog } from '../components/inventory-check/useInventoryCheckCatalog'
-import {
-  buildDiscrepancyRowsFromCopies,
-  toSelectedInventoryCopy,
-  type SelectedInventoryCopy,
-} from '../components/inventory-check/inventory-check.utils'
 
 export default function InventoryCheckPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
   const { can } = usePermissions()
-  const canCreateRequest = can('InventoryAdjustmentRequests.CreateRequest')
   const canDecideRequest = can('InventoryAdjustmentRequests.UpdateRequestStatus')
   const canReadStats = can('InventoryAdjustmentRequests.GetStats')
   const canReadCounts = can('InventoryCounts.GetCounts')
@@ -42,31 +32,8 @@ export default function InventoryCheckPage() {
   const { data: stats } = useApprovalsStatsQuery(canReadStats)
 
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false)
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [modalSeed, setModalSeed] = useState(0)
-  const [modalRows, setModalRows] = useState<DiscrepancyRow[] | undefined>(undefined)
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null)
   const [lifecycleCopyId, setLifecycleCopyId] = useState<string | null>(null)
-
-  const openModal = (rows?: DiscrepancyRow[]) => {
-    if (!canCreateRequest) return
-    setModalRows(rows)
-    setModalSeed((seed) => seed + 1)
-    setIsModalOpen(true)
-  }
-
-  const handleCreateFromCopies = (copies: readonly SelectedInventoryCopy[]) => {
-    if (!canCreateRequest || copies.length === 0) return
-    const rows = buildDiscrepancyRowsFromCopies(copies)
-    if (rows.length === 0) {
-      notify.error('Các bản sách đã chọn đang ở trạng thái Đã bán / Đang cho thuê / Đã thanh lý nên không thể lập đề nghị điều chỉnh.')
-      return
-    }
-    if (rows.length < copies.length) {
-      notify.error(`Đã bỏ qua ${copies.length - rows.length} bản sách không thể điều chỉnh thủ công (Đã bán / Đang cho thuê / Đã thanh lý).`)
-    }
-    openModal(rows)
-  }
 
   const activeLifecycleCopy = useMemo(
     () => catalog.catalogItems.find((c) => c.id === lifecycleCopyId) ?? null,
@@ -75,13 +42,6 @@ export default function InventoryCheckPage() {
 
   return (
     <WarehouseWorkspace
-      action={
-        canCreateRequest ? (
-          <Button onClick={() => openModal()} type="button" variant="primary">
-            Lập đề nghị điều chỉnh
-          </Button>
-        ) : undefined
-      }
       title="Kiểm kê"
     >
       <div className="space-y-6">
@@ -107,7 +67,7 @@ export default function InventoryCheckPage() {
         >
           <InventoryCatalogControls
             availabilityFilter={catalog.availabilityFilter}
-            canCreateRequest={canCreateRequest}
+            canCreateRequest={false}
             catalogTotalCount={catalog.catalogTotalCount}
             categoryFilter={catalog.categoryFilter}
             categoryOptions={catalog.categoryOptions}
@@ -123,7 +83,7 @@ export default function InventoryCheckPage() {
             onChangeShowSelectedOnly={catalog.setShowSelectedOnly}
             onChangeStatusFilter={catalog.setStatusFilter}
             onClearSelection={catalog.clearSelection}
-            onCreateFromSelected={() => handleCreateFromCopies(catalog.selectedCopies)}
+            onCreateFromSelected={() => undefined}
             onNavigateApprovals={() => navigate('/approvals')}
             onOpenRequestsModal={() => setIsRequestsModalOpen(true)}
             onResetFilters={catalog.handleResetFilters}
@@ -141,7 +101,7 @@ export default function InventoryCheckPage() {
           />
 
           <InventoryCatalogTable
-            canCreateRequest={canCreateRequest}
+            canCreateRequest={false}
             copies={catalog.visibleCopies}
             currentPage={catalog.visibleCurrentPage}
             isError={catalog.isError}
@@ -149,7 +109,7 @@ export default function InventoryCheckPage() {
             isLoading={catalog.isLoading}
             lastScannedCopyId={catalog.lastScannedCopyId}
             onChangePage={catalog.setPage}
-            onCreateRequestForCopy={(copy) => handleCreateFromCopies([toSelectedInventoryCopy(copy)])}
+            onCreateRequestForCopy={() => undefined}
             onOpenLifecycle={(copyId) => setLifecycleCopyId(copyId)}
             onRetry={catalog.refetchCopies}
             onToggleAllVisible={catalog.handleToggleAllVisible}
@@ -190,21 +150,6 @@ export default function InventoryCheckPage() {
         onClose={() => setLifecycleCopyId(null)}
       />
 
-      {canCreateRequest && (
-        <CreateAdjustmentModal
-          initialRows={modalRows}
-          isOpen={isModalOpen}
-          key={modalSeed}
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={() => {
-            notify.success(
-              'Đã gửi đề nghị điều chỉnh kho thành công! Bạn có thể tiếp tục kiểm kê hoặc xem trong "Đề nghị đã lập".',
-            )
-            catalog.clearSelection()
-            setIsModalOpen(false)
-          }}
-        />
-      )}
     </WarehouseWorkspace>
   )
 }

@@ -287,6 +287,121 @@ public sealed class RentalServiceTests
     }
 
     [Fact]
+    public async Task CreateDraft_WithCopyBarcodes_HoldsValidCopies_AndReportsEachRejectedLine()
+    {
+        // PDR-012 §2 / spec A1.7: scan first, pick the customer later, hold every copy in one request.
+        await using var db = NewDb();
+        var (service, actorId, regular, _) = CreateSut(db);
+        var customer = AddCustomer(db, regular);
+        var other = AddCustomer(db, regular, phone: "0907777777", fullName: "Khách khác");
+        AddCopy(db, "BC-H-01");
+        AddCopy(db, "BC-H-02");
+        AddCopy(db, "BC-H-03");
+        AddCopy(db, "BC-H-04");
+        AddCopy(db, "BC-SALE-ONLY", availability: BookChannelAvailability.SALE_ONLY);
+        AddCopy(db, "BC-TAKEN");
+        var otherDraft = await service.CreateDraftAsync(new CreateRentalRequest(other.Id), ActorContext(actorId));
+        await service.AddLineAsync(otherDraft.Id, new AddRentalLineRequest("BC-TAKEN", 3));
+
+        var draft = await service.CreateDraftAsync(
+            new CreateRentalRequest(customer.Id, RentalDays: 5, CopyBarcodes:
+                ["bc-h-01", "BC-H-01", "BC-SALE-ONLY", "BC-TAKEN", "BC-MISSING", "BC-H-02", "BC-H-03", "BC-H-04"]),
+            ActorContext(actorId));
+
+        // Regular tier holds at most 3 books; the fourth valid copy is rejected for quota.
+        Assert.Equal(["BC-H-01", "BC-H-02", "BC-H-03"], draft.Lines.Select(l => l.CopyBarcode).Order());
+        Assert.All(draft.Lines, l => Assert.Equal(5, l.InitialDays));
+        Assert.Equal(["BC-H-04", "BC-MISSING", "BC-SALE-ONLY", "BC-TAKEN"], draft.RejectedLines.Select(r => r.CopyBarcode).Order());
+        Assert.All(draft.RejectedLines, r => Assert.False(string.IsNullOrWhiteSpace(r.Reason)));
+        Assert.Contains("hạn mức", draft.RejectedLines.Single(r => r.CopyBarcode == "BC-H-04").Reason);
+
+        // The rejected copies stay free: the other customer still holds BC-TAKEN, BC-H-04 can be rented elsewhere.
+        Assert.Equal(1, await db.RentalLines.CountAsync(l => l.SlipId == otherDraft.Id));
+        Assert.Equal(3, await db.RentalLines.CountAsync(l => l.SlipId == draft.Id));
+    }
+
+    [Fact]
+    public async Task CreateDraft_WithoutCopyBarcodes_KeepsEmptyRejectedLines_AndRejectsOversizedBatch()
+    {
+        await using var db = NewDb();
+        var (service, actorId, regular, _) = CreateSut(db);
+        var customer = AddCustomer(db, regular);
+
+        var plain = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id), ActorContext(actorId));
+        Assert.Empty(plain.Lines);
+        Assert.Empty(plain.RejectedLines);
+
+        var tooMany = Enumerable.Range(1, CreateRentalRequest.MaxCopyBarcodes + 1).Select(i => $"BC-{i:D4}").ToList();
+        var other = AddCustomer(db, regular, phone: "0908888888");
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.CreateDraftAsync(new CreateRentalRequest(other.Id, CopyBarcodes: tooMany), ActorContext(actorId)));
+    }
+
+    [Fact]
+    public async Task Complete_WithIdentityInRequest_SavesProfileInSameCall_AndBlankValuesKeepExisting()
+    {
+        // Spec A1.9: CCCD/address go with the deposit instead of a separate customer update.
+        await using var db = NewDb();
+        var (service, actorId, regular, _) = CreateSut(db);
+        db.CashSessions.Add(new CashSessionModel { OpenedBy = actorId, OpeningBalance = 0, Status = CashSessionStatus.OPEN });
+        await db.SaveChangesAsync();
+        var customer = AddCustomer(db, regular, phone: "0933333333", nationalId: null, address: null);
+        AddCopy(db, "BC-ID-01", sellingPrice: 1_500_000, rentalRate: 10_000);
+
+        var draft = await service.CreateDraftAsync(
+            new CreateRentalRequest(customer.Id, RentalDays: 3, CopyBarcodes: ["BC-ID-01"]), ActorContext(actorId));
+
+        var completed = await service.CompleteAsync(
+            draft.Id,
+            new CompleteRentalRequest(PaymentMethod.CASH, "idem-identity-1", CashReceived: 1_500_000,
+                NationalId: "  079123456789 ", Address: " 12 Lê Lợi, Quận 1 "),
+            ActorContext(actorId));
+
+        Assert.Equal(RentalSlipStatus.ACTIVE, completed.Status);
+        var saved = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == customer.Id);
+        Assert.Equal("079123456789", saved.NationalId);
+        Assert.Equal("12 Lê Lợi, Quận 1", saved.Address);
+
+        // Blank identity on a later deposit does not erase the stored profile.
+        AddCopy(db, "BC-ID-02", sellingPrice: 1_200_000, rentalRate: 10_000);
+        var second = await service.CreateDraftAsync(
+            new CreateRentalRequest(customer.Id, RentalDays: 3, CopyBarcodes: ["BC-ID-02"]), ActorContext(actorId));
+        await service.CompleteAsync(
+            second.Id,
+            new CompleteRentalRequest(PaymentMethod.CASH, "idem-identity-2", CashReceived: 1_200_000, NationalId: " ", Address: ""),
+            ActorContext(actorId));
+        var unchanged = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == customer.Id);
+        Assert.Equal("079123456789", unchanged.NationalId);
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.CompleteAsync(
+                second.Id,
+                new CompleteRentalRequest(PaymentMethod.CASH, "idem-identity-3", NationalId: new string('9', 21)),
+                ActorContext(actorId)));
+    }
+
+    [Fact]
+    public async Task RemoveLine_DropsStrayExtensionsAndImages_OfAnUndeliveredLine()
+    {
+        // Seed slip PT-000001 has a PENDING_DEPOSIT line with an extension row; removing it used to fail on the FK (500).
+        await using var db = NewDb();
+        var (service, actorId, regular, _) = CreateSut(db);
+        var customer = AddCustomer(db, regular);
+        AddCopy(db, "BC-STRAY-01");
+        var draft = await service.CreateDraftAsync(new CreateRentalRequest(customer.Id, 3, ["BC-STRAY-01"]), ActorContext(actorId));
+        var line = Assert.Single(draft.Lines);
+        db.RentalExtensions.Add(new RentalExtensionModel { RentalLineId = line.Id, Seq = 1, DaysAdded = 3, PerformedBy = actorId });
+        db.RentalLineImages.Add(new RentalLineImageModel { RentalLineId = line.Id, PublicImageId = "stray" });
+        await db.SaveChangesAsync();
+
+        var updated = await service.RemoveLineAsync(draft.Id, line.Id);
+
+        Assert.Empty(updated.Lines);
+        Assert.False(await db.RentalExtensions.AnyAsync(e => e.RentalLineId == line.Id));
+        Assert.False(await db.RentalLineImages.AnyAsync(i => i.RentalLineId == line.Id));
+    }
+
+    [Fact]
     public async Task CancelDraft_ReleasesCopyLocks_AndRejectsActiveSlip()
     {
         await using var db = NewDb();

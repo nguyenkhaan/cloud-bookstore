@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { NumberInput } from '@/components/common'
 import { Eye, EyeOff } from 'lucide-react'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -159,7 +160,7 @@ export const IntegrationSettings: React.FC<IntegrationSettingsProps> = ({ isAdmi
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-xs text-slate-600">Thông số kết nối PayOS cấu hình ở máy chủ; tại đây chỉ chỉnh thời gian chờ thanh toán.</p>
+      <p className="text-xs text-slate-600">Khóa PayOS đặt ở máy chủ. Ở đây chỉ chỉnh thời gian chờ.</p>
 
       <section aria-labelledby="payos-gateway-title" className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -171,16 +172,15 @@ export const IntegrationSettings: React.FC<IntegrationSettingsProps> = ({ isAdmi
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="w-full max-w-sm rounded-xl border border-slate-200 p-3 focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/15">
             <label htmlFor="payos-expire" className="block text-xs font-semibold text-slate-600">Thời gian chờ thanh toán (phút)</label>
-            <input
+            <NumberInput
               id="payos-expire"
-              type="number"
-              min="5"
-              max="60"
+              min={5}
+              max={60}
               step="1"
               disabled={payOsFieldsDisabled}
               value={payOs.expireMinutes}
               aria-describedby="payos-expire-hint"
-              onChange={(event) => setPayOs({ ...payOs, expireMinutes: Number(event.target.value) })}
+              onValueChange={(value) => setPayOs({ ...payOs, expireMinutes: value })}
               className="min-h-11 w-full text-sm text-slate-900 focus:outline-none"
             />
             <p id="payos-expire-hint" className="mt-1 text-xs text-slate-500">Hợp lệ từ 5 đến 60 phút.</p>
@@ -433,12 +433,11 @@ export const IntegrationSettings: React.FC<IntegrationSettingsProps> = ({ isAdmi
             <div className="border border-slate-200 rounded-xl p-3 bg-white">
               <label htmlFor="smtp-port" className="text-[11px] font-semibold text-slate-500 block mb-1">Port / Bảo mật</label>
               <div className="flex items-center gap-1.5">
-                <input
+                <NumberInput
                   id="smtp-port"
-                  type="number"
                   disabled={!isAdmin || updateMutation.isPending}
                   value={smtp.port}
-                  onChange={(e) => setSmtp({ ...smtp, port: Number(e.target.value) })}
+                  onValueChange={(value) => setSmtp({ ...smtp, port: value })}
                   className="w-14 text-xs font-semibold text-slate-900 border border-slate-200 rounded px-1.5 py-0.5"
                 />
                 <span className="text-xs text-slate-600">/ {smtp.security}</span>

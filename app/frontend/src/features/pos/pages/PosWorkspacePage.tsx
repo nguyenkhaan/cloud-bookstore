@@ -1,125 +1,95 @@
-import { useContext, useMemo, useState } from 'react'
-import { useCurrentCashSessionQuery } from '../cash-session.hook'
-import { ExternalLink, RotateCcw } from 'lucide-react'
+import { useContext, useEffect, useState } from 'react'
+import { Keyboard, RotateCcw } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
 import { MainLayout as AppLayout } from '@/components/layout'
 import { AuthContext } from '@/context/AuthProvider'
 import { normalizeRoleCode } from '@/features/auth/role'
+import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { usePermissions } from '@/hooks/usePermissions'
 import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
-import { workspacePathFor } from '@/features/workspace/workspace.route'
-import { posPaths } from '../pos.route'
-import type { PosTab } from '../pos-transaction.type'
+import { useCurrentCashSessionQuery } from '../cash-session.hook'
+import { warnNoCashSession } from '../cash-session-toast'
 import { PosBuybackPanel } from '../components/PosBuybackPanel'
+import { PosCashBadge } from '../components/PosCashBadge'
 import { PosRentalPanel } from '../components/PosRentalPanel'
-import { PosRenewalPanel } from '../components/PosRenewalPanel'
-import { PosReturnPanel } from '../components/PosReturnPanel'
+import { PosRentalsPanel } from '../components/PosRentalsPanel'
 import { PosSalePanel } from '../components/PosSalePanel'
-import { PosSalesHistoryDrawer } from '../components/PosSalesHistoryDrawer'
-import { PosPaymentHistoryDrawer } from '../components/PosPaymentHistoryDrawer'
-import { PaymentReconciliationDrawer } from '../components/PaymentReconciliationDrawer'
-import { usePaymentReconciliationsQuery } from '../pos-payment.hook'
+import { PosShortcutsDialog } from '../components/PosShortcutsDialog'
+import { usePosShortcuts } from '../hooks/usePosShortcuts'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
-import { getVisiblePosTabs } from '../pos-tabs'
+import type { PosTabDefinition } from '../pos-tabs'
+import type { PosTab } from '../pos-transaction.type'
+import { posPaths } from '../pos.route'
 
-export default function PosWorkspacePage() {
+interface PosWorkspacePageProps {
+  activeTab: PosTab
+  visibleTabs: readonly PosTabDefinition[]
+}
+
+/**
+ * Counter tasks share one page; each task has its own URL (`/pos/:tab`). History, cash drawer and the
+ * customer display live on their own pages (PDR-012 §5, spec A2.4), so the header keeps two actions.
+ */
+export default function PosWorkspacePage({ activeTab, visibleTabs }: PosWorkspacePageProps) {
   const navigate = useNavigate()
   const { search } = useLocation()
   const auth = useContext(AuthContext)
   const permissions = usePermissions()
   const roleCode = auth?.session?.user?.roleCode
   const role = normalizeRoleCode(roleCode)
-  const permissionStatus = permissions.isError
-    ? 'error'
-    : permissions.isPending
-      ? 'loading'
-      : 'ready'
-  const visibleTabs = useMemo(
-    () => getVisiblePosTabs(roleCode, permissions.permissionCodes, permissionStatus),
-    [permissionStatus, permissions.permissionCodes, roleCode],
-  )
-  const firstVisibleTab = visibleTabs[0]?.id ?? 'buyback'
-  const [selectedTab, setSelectedTab] = useState<PosTab>(firstVisibleTab)
-  const activeTab = visibleTabs.some((tab) => tab.id === selectedTab) ? selectedTab : firstVisibleTab
+  const permissionStatus = permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'
   const [saleResetKey, setSaleResetKey] = useState(0)
-  const [isSalesHistoryOpen, setIsSalesHistoryOpen] = useState(false)
-  const [isPaymentHistoryOpen, setIsPaymentHistoryOpen] = useState(false)
-  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false)
-  const canViewPayments = permissions.permissionCodes.has('Payments.GetPayments')
-  const canReconcile = role === 'ADMIN' && permissions.permissionCodes.has('Payments.GetReconciliations')
-  const reconciliationQueue = usePaymentReconciliationsQuery(canReconcile)
-  const currentUser = auth?.session?.user
-  const canOpenCustomerDisplay = role !== null && canReadAccess(
-    resolveEffectiveScreenAccess('posCustomerDisplay', role, permissions.permissionCodes, permissionStatus),
-  )
-  const canOpenShift = role !== null && canReadAccess(
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  usePosShortcuts(() => setShowShortcuts(true))
+  const canOpenCash = role !== null && canReadAccess(
     resolveEffectiveScreenAccess('posShift', role, permissions.permissionCodes, permissionStatus),
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
-  const cashSessionQuery = useCurrentCashSessionQuery(canOpenShift)
-  const currentCashSession = cashSessionQuery.data?.session
-  const cashSessionLabel = !currentCashSession
-    ? (cashSessionQuery.isSuccess ? 'Mở ca két' : 'Ca két')
-    : currentCashSession.status === 'OPEN' ? 'Ca két · Đang mở' : 'Ca két · Chờ duyệt chênh lệch'
-
-  const changeTab = (tab: PosTab) => {
-    if (visibleTabs.some((candidate) => candidate.id === tab)) setSelectedTab(tab)
-  }
+  const cashQuery = useCurrentCashSessionQuery(canOpenCash)
+  const noOpenDrawer = canOpenCash && cashQuery.isSuccess && cashQuery.data?.session?.status !== 'OPEN'
+  // Tell the cashier once, as a toast, instead of a banner inside the cart (the header badge stays).
+  useEffect(() => {
+    if (noOpenDrawer) warnNoCashSession(() => navigate(posPaths.cash))
+  }, [noOpenDrawer, navigate])
+  const activeLabel = visibleTabs.find((tab) => tab.id === activeTab)?.label ?? 'Quầy giao dịch'
 
   return (
     <AppLayout
-      breadcrumbs={[ { label: 'Quầy giao dịch', to: posPaths.root }]}
+      breadcrumbs={[{ label: 'Quầy giao dịch', to: posPaths.root }, { label: activeLabel }]}
       currentPath="pos"
       onNavigate={(item) => { const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
       pageTitle="Quầy giao dịch"
-      actionButton={(canOpenCustomerDisplay || canOpenShift || canStartSale || canReconcile) ? (
-        <div className="flex flex-wrap gap-2">
-          {canOpenShift && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => navigate(posPaths.shift)}>{cashSessionLabel}</Button>
-          )}
-          {canReconcile && (
-            <Button type="button" size="sm" data-testid="open-reconciliation-btn" variant="secondary" onClick={() => setIsReconciliationOpen(true)}>
-              Đối soát PayOS
-              {reconciliationQueue.data && reconciliationQueue.data.pendingCount > 0 && (
-                <span aria-label={`${reconciliationQueue.data.pendingCount} sự kiện chờ đối soát`} className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{reconciliationQueue.data.pendingCount}</span>
-              )}
-            </Button>
-          )}
-          {canOpenCustomerDisplay && (
-            <a target="_blank" href={posPaths.customerDisplay}>
-              <Button type="button" size="sm" variant="secondary" icon={<ExternalLink aria-hidden="true" className="size-3.5" />}>Màn hình chuyển khoản</Button>
-            </a>
-          )}
+      pageHeaderContent={
+        <PosWorkspaceTabs
+          activeId={activeTab}
+          label="Nghiệp vụ quầy"
+          tabs={visibleTabs.map((tab) => ({ id: tab.id, label: tab.label, href: posPaths.tab(tab.id) }))}
+        />
+      }
+      actionButton={(canOpenCash || canStartSale) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <PosCashBadge enabled={canOpenCash} />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="min-h-11 min-w-11"
+            aria-label="Phím tắt (phím ?)"
+            title="Phím tắt (?)"
+            onClick={() => setShowShortcuts(true)}
+            icon={<Keyboard aria-hidden="true" className="size-4" />}
+          />
           {canStartSale && (
             <Button
               type="button"
               size="sm"
               variant="secondary"
-              onClick={() => setIsSalesHistoryOpen(true)}
-            >
-              Hóa đơn bán
-            </Button>
-          )}
-          {canViewPayments && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => setIsPaymentHistoryOpen(true)}
-            >
-              Giao dịch thanh toán
-            </Button>
-          )}
-          {canStartSale && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
+              className="min-h-11"
               onClick={() => {
-                setSelectedTab('sale')
                 setSaleResetKey((value) => value + 1)
+                if (activeTab !== 'sale') navigate(posPaths.tab('sale'))
               }}
               icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
             >
@@ -128,21 +98,13 @@ export default function PosWorkspacePage() {
           )}
         </div>
       ) : undefined}
-      user={currentUser}
+      user={auth?.session?.user}
     >
-      <div className="space-y-4">
-        <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
-
-
-        {activeTab === 'sale' && <PosSalePanel key={search} resetSignal={saleResetKey} />}
-        {activeTab === 'rental' && <PosRentalPanel />}
-        {activeTab === 'renewal' && <PosRenewalPanel />}
-        {activeTab === 'return' && <PosReturnPanel />}
-        {activeTab === 'buyback' && <PosBuybackPanel />}
-      </div>
-      <PosSalesHistoryDrawer open={canStartSale && isSalesHistoryOpen} onClose={() => setIsSalesHistoryOpen(false)} />
-      <PosPaymentHistoryDrawer open={canViewPayments && isPaymentHistoryOpen} onClose={() => setIsPaymentHistoryOpen(false)} />
-      <PaymentReconciliationDrawer open={canReconcile && isReconciliationOpen} onClose={() => setIsReconciliationOpen(false)} />
+      {activeTab === 'sale' && <PosSalePanel key={search} resetSignal={saleResetKey} />}
+      {activeTab === 'rental' && <PosRentalPanel />}
+      {activeTab === 'rentals' && <PosRentalsPanel />}
+      {activeTab === 'buyback' && <PosBuybackPanel />}
+      {showShortcuts && <PosShortcutsDialog onClose={() => setShowShortcuts(false)} />}
     </AppLayout>
   )
 }

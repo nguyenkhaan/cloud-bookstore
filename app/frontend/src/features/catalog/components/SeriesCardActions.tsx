@@ -218,7 +218,7 @@ export function SeriesCardActions({ series }: { series: BookSeries }) {
         <ConfirmationDialog
           actions={<><Button onClick={() => setActiveDialog(null)} type="button" variant="ghost">Hủy</Button><Button loading={deleteSeries.isPending} onClick={() => void handleDelete()} type="button" variant="danger">{deleteSeries.isPending ? 'Đang xóa…' : 'Xóa bộ sách'}</Button></>}
           error={deleteError}
-          message={`Chỉ có thể xóa bộ sách “${series.name}” khi chưa chứa đầu sách/tập. Nếu đã có tập, hãy chuyển sang ngừng sử dụng.`}
+          message={`Chỉ xóa được bộ “${series.name}” khi chưa có tập nào. Đã có tập thì ngừng sử dụng.`}
           onClose={() => setActiveDialog(null)}
           title="Xóa bộ sách"
           triggerRef={deleteTriggerRef}

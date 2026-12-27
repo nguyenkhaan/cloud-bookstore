@@ -16,6 +16,7 @@ import type {
   HrEmployee,
   HrEmployeeStatus,
 } from '../hr-employees.type'
+import { MoneyField } from '@/components/common'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -70,7 +71,7 @@ function EditEmployeeModalForm({
   const [roleCode, setRoleCode] = useState<BackendRoleName>(employee.roleCode)
   const [jobTitle, setJobTitle] = useState(employee.jobTitle ?? '')
   const [hourlyRateInput, setHourlyRateInput] = useState(
-    employee.hourlyRate > 0 ? String(employee.hourlyRate) : '',
+    employee.hourlyRate > 0 ? String(Math.round(employee.hourlyRate)) : '',
   )
   const [bankName, setBankName] = useState(employee.bankName ?? '')
   const [bankAccountNumber, setBankAccountNumber] = useState(
@@ -294,19 +295,17 @@ function EditEmployeeModalForm({
               variant="outlined"
             />
 
-            <TextField
+            <MoneyField
               hint={hourlyRateError}
               id={hourlyRateId}
               invalid={Boolean(hourlyRateError)}
               label="Lương theo giờ (VNĐ/giờ)"
-              min={0}
-              onChange={(event) => {
-                setHourlyRateInput(event.target.value)
+              onValueChange={(digits) => {
+                setHourlyRateInput(digits)
                 if (hourlyRateError) setHourlyRateError(null)
               }}
-              placeholder="25000"
-              step="any"
-              type="number"
+              placeholder="25.000"
+              suffix={<span className="text-sm text-slate-500">đ/giờ</span>}
               value={hourlyRateInput}
               variant="outlined"
             />
@@ -356,7 +355,7 @@ function EditEmployeeModalForm({
             >
               <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               <span>
-                RootAdmin không thể bị khóa, xóa hoặc hạ quyền. Đây là tài khoản khôi phục quyền quản trị cao nhất của cửa hàng.
+                Tài khoản quản trị gốc không khóa, xóa hay hạ quyền được.
               </span>
             </div>
           )}

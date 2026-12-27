@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { createServer } from 'vite'
+import { withPanelParts } from './support/pos-panel-source.mjs'
 
 const src = (path) => new URL(`../src/${path}`, import.meta.url)
-const read = (path) => readFileSync(src(path), 'utf8')
+const read = (path) => withPanelParts(src(path), readFileSync(src(path), 'utf8'))
 
 let server
 let utils

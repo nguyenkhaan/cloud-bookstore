@@ -190,7 +190,7 @@ const DamagePenaltyDetailDrawerContent: React.FC<DamagePenaltyDetailDrawerProps 
                           target="_blank"
                         >
                           <img alt={`Bằng chứng hư hỏng ${idx + 1}`} className="h-full w-full object-cover group-hover:scale-105 transition" src={img} />
-                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
                             Phóng to ↗
                           </span>
                         </a>

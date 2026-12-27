@@ -117,6 +117,10 @@ export type BookTitle = {
 export type MetadataSource = NonNullable<components['schemas']['MetadataSource']>
 export type IsbnLookupCandidate = components['schemas']['IsbnLookupCandidateDto']
 export type IsbnLookupResponse = components['schemas']['IsbnLookupResponse']
+export type AvailableCopySearchItem = components['schemas']['AvailableCopySearchItemResponse']
+export type EditionAvailabilityDetail = components['schemas']['EditionAvailabilityDetailResponse']
+export type AvailableCopy = components['schemas']['AvailableCopyResponse']
+export type TransactionChannel = 'SALE' | 'RENTAL'
 
 export type BookEdition = {
   id: string

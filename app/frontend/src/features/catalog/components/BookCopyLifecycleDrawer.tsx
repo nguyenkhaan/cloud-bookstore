@@ -472,7 +472,7 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
             </div>
           ) : (
             <p className="text-center text-xs text-slate-500">
-              Chế độ chỉ đọc (chỉ Quản trị viên / Quản lý kho được tái in tem hoặc chuyển vị trí kệ).
+              Chỉ xem. Admin và Quản lý kho mới in lại tem hay đổi kệ được.
             </p>
           )}
         </div>

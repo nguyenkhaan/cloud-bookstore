@@ -4,6 +4,59 @@
  */
 
 export interface paths {
+    "/api/approvals/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Type?: string;
+                    Status?: string;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ApprovalInboxResponse"];
+                        "application/json": components["schemas"]["ApprovalInboxResponse"];
+                        "text/json": components["schemas"]["ApprovalInboxResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/overview/stats": {
         parameters: {
             query?: never;
@@ -5230,6 +5283,121 @@ export interface paths {
                         "text/plain": components["schemas"]["EditionStockAlertDashboardResponse"];
                         "application/json": components["schemas"]["EditionStockAlertDashboardResponse"];
                         "text/json": components["schemas"]["EditionStockAlertDashboardResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/available-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Channel?: string;
+                    Limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AvailableCopySearchItemResponse"][];
+                        "application/json": components["schemas"]["AvailableCopySearchItemResponse"][];
+                        "text/json": components["schemas"]["AvailableCopySearchItemResponse"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    channel?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EditionAvailabilityDetailResponse"];
+                        "application/json": components["schemas"]["EditionAvailabilityDetailResponse"];
+                        "text/json": components["schemas"]["EditionAvailabilityDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
                     };
                 };
             };
@@ -12513,6 +12681,42 @@ export interface components {
             afterData: null | string;
             reason: null | string;
         };
+        ApprovalInboxItemResponse: {
+            type: string;
+            /** Format: uuid */
+            sourceId: string;
+            referenceCode: string;
+            title: string;
+            /** Format: int64 */
+            amount: null | number;
+            requestedByName: null | string;
+            /** Format: date-time */
+            requestedAt: string;
+            status: string;
+            decidedByName: null | string;
+            /** Format: date-time */
+            decidedAt: null | string;
+            bulkApprovable: boolean;
+            /** Format: uuid */
+            parentId?: null | string;
+        };
+        ApprovalInboxResponse: {
+            items: components["schemas"]["ApprovalInboxItemResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            pendingByType: components["schemas"]["ApprovalInboxTypeCount"][];
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        ApprovalInboxTypeCount: {
+            type: string;
+            /** Format: int32 */
+            pending: number;
+        };
         ApprovalsOverviewStatsResponse: {
             /** Format: int32 */
             totalCount: number;
@@ -12621,6 +12825,44 @@ export interface components {
         AuthenticationResponse: {
             csrfToken: string;
             user?: null | components["schemas"]["BrowserSessionUser"];
+        };
+        AvailableCopyResponse: {
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            shelfCode: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            availability: components["schemas"]["BookChannelAvailability"];
+            /** Format: int64 */
+            sellingPrice: null | number;
+            /** Format: int64 */
+            rentalRate: null | number;
+            canSell: boolean;
+            canRent: boolean;
+        };
+        AvailableCopySearchItemResponse: {
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            shelfCode: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            availability: components["schemas"]["BookChannelAvailability"];
+            /** Format: int64 */
+            sellingPrice: null | number;
+            /** Format: int64 */
+            rentalRate: null | number;
+            canSell: boolean;
+            canRent: boolean;
+            /** Format: uuid */
+            editionId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            editionStatement: null | string;
+            isbn: null | string;
+            /** Format: int32 */
+            editionAvailableForSale: number;
+            /** Format: int32 */
+            editionAvailableForRental: number;
         };
         AvailableReceiptLineResponse: {
             /** Format: uuid */
@@ -13322,6 +13564,8 @@ export interface components {
             bankReference?: null | string;
             /** Format: int16 */
             rentalDays?: null | number;
+            nationalId?: null | string;
+            address?: null | string;
         };
         CompleteSaleRequest: {
             idempotencyKey: string;
@@ -13609,6 +13853,7 @@ export interface components {
             customerId: string;
             /** Format: int16 */
             rentalDays?: null | number;
+            copyBarcodes?: null | string[];
         };
         CreateSaleRequest: {
             /** Format: uuid */
@@ -14092,6 +14337,25 @@ export interface components {
             /** Format: date-time */
             approvedAt: null | string;
             rejectReason: null | string;
+        };
+        EditionAvailabilityDetailResponse: {
+            /** Format: uuid */
+            editionId: string;
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            author: null | string;
+            editionStatement: null | string;
+            isbn: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            /** Format: int32 */
+            availableForSale: number;
+            /** Format: int32 */
+            availableForRental: number;
+            copies: components["schemas"]["AvailableCopyResponse"][];
         };
         EditionCopySummary: {
             /** Format: uuid */
@@ -15828,6 +16092,7 @@ export interface components {
             previewFeeForRequestedDays: null | number;
             isOverdue: boolean;
             policy: components["schemas"]["RentalPolicySnapshotResponse"];
+            rejectedLines?: components["schemas"]["RentalRejectedLineResponse"][];
         };
         RentalExtensionItemResponse: {
             /** Format: uuid */
@@ -15891,6 +16156,8 @@ export interface components {
             /** Format: uuid */
             damageApprovedBy: null | string;
             damageApprovalReason: null | string;
+            /** Format: uuid */
+            editionId?: null | string;
         };
         /** @enum {unknown} */
         RentalLineStatus: "PENDING_DEPOSIT" | "RENTING" | "RETURNED" | "LOST" | "CANCELLED";
@@ -15990,6 +16257,10 @@ export interface components {
             /** Format: double */
             latePenaltyRatePct: number;
             damagePenalties: components["schemas"]["DamagePenaltyConfigDto"][];
+        };
+        RentalRejectedLineResponse: {
+            copyBarcode: string;
+            reason: string;
         };
         /** @enum {unknown} */
         RentalSlipStatus: "DRAFT" | "AWAITING_DEPOSIT" | "ACTIVE" | "RETURNED" | "CANCELLED";

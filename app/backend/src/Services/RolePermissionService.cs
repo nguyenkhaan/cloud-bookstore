@@ -97,7 +97,7 @@ public sealed class RolePermissionService(AppDbContext db, IMemoryCache? cache =
             ["BookSeries"] = "Bộ sách", ["BookTitles"] = "Đầu sách", ["Editions"] = "Ấn bản",
             ["BookCopies"] = "Bản sách vật lý", ["Categories"] = "Thể loại", ["Customers"] = "Khách hàng",
             ["CustomerHistory"] = "Lịch sử khách hàng", ["Membership"] = "Chính sách thành viên",
-            ["InventoryAdjustmentRequests"] = "Điều chỉnh tồn kho", ["InventoryCounts"] = "Kiểm kê theo phạm vi", ["ApprovalsOverview"] = "Tổng hợp phê duyệt",
+            ["InventoryAdjustmentRequests"] = "Điều chỉnh tồn kho", ["InventoryCounts"] = "Kiểm kê theo phạm vi", ["ApprovalsOverview"] = "Tổng hợp phê duyệt", ["ApprovalsInbox"] = "Việc cần duyệt",
             ["BuybackApprovals"] = "Phê duyệt thu mua", ["DamagePenaltyApprovals"] = "Phê duyệt phạt hư hỏng",
             ["DisposalReversalApprovals"] = "Phê duyệt xuất hủy/đảo giao dịch", ["AuditLog"] = "Nhật ký kiểm toán",
             ["Settings"] = "Cấu hình hệ thống", ["Employee"] = "Vai trò nhân viên", ["Employees"] = "Quản lý nhân viên",
@@ -156,6 +156,9 @@ public sealed class RolePermissionService(AppDbContext db, IMemoryCache? cache =
                     "ListAdjustments" => "điều chỉnh két", "DecideAdjustment" => "duyệt điều chỉnh két",
                     "DecideVariance" => "duyệt chênh lệch ca két",
                     "LookupEditionByIsbn" => "tra cứu ISBN",
+                    "SearchAvailableCopies" => "tìm bản sách giao dịch được",
+                    "GetInbox" => "hộp việc cần duyệt",
+                    "GetEditionAvailability" => "bản khả dụng của ấn bản",
                     "ChangeRole" => "vai trò", _ => http.Template switch {
                         null or "" => verb == "GET" ? "danh sách" : "mới",
                         var t when t.Contains("image") => "ảnh", var t when t.Contains("status") => "trạng thái",

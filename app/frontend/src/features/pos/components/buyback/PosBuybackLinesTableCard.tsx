@@ -146,7 +146,7 @@ export function PosBuybackLinesTableCard({
                     <td className="px-4 py-3.5 text-slate-700">
                       {item.totalCopies} cuốn ({item.generatedCopyCount} mã vạch)
                     </td>
-                    <td className="px-4 py-3.5 font-bold text-indigo-700">{formatVnd(item.totalAmount)}</td>
+                    <td className="px-4 py-3.5 font-bold text-slate-900">{formatVnd(item.totalAmount)}</td>
                     <td className="px-6 py-3.5">
                       {item.status === 'COMPLETED' ? (
                         <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">

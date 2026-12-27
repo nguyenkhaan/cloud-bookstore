@@ -6,6 +6,7 @@ import { SelectBox } from '@/components/common/SelectBox'
 import { notify } from '@/components/common/Toast'
 import { useAdjustDraftPayrollMutation } from '../hr-payroll.hook'
 import type { PayrollEmployeeRow } from '../hr-payroll.type'
+import { MoneyInput } from '@/components/common'
 
 export interface PayrollManualAdjustModalProps {
   isOpen: boolean
@@ -52,9 +53,9 @@ function PayrollManualAdjustModalForm({
   const [employeeId, setEmployeeId] = useState(rows[0].id)
   const currentRow = rows.find((r) => r.id === employeeId) ?? rows[0]
 
-  const [bonus, setBonus] = useState(String(currentRow.bonus))
-  const [allowance, setAllowance] = useState(String(currentRow.allowance))
-  const [deduction, setDeduction] = useState(String(currentRow.deduction))
+  const [bonus, setBonus] = useState(String(Math.round(currentRow.bonus)))
+  const [allowance, setAllowance] = useState(String(Math.round(currentRow.allowance)))
+  const [deduction, setDeduction] = useState(String(Math.round(currentRow.deduction)))
   const [note, setNote] = useState('')
 
   const adjustMutation = useAdjustDraftPayrollMutation()
@@ -73,9 +74,9 @@ function PayrollManualAdjustModalForm({
     setEmployeeId(nextId)
     const found = rows.find((r) => r.id === nextId)
     if (found) {
-      setBonus(String(found.bonus))
-      setAllowance(String(found.allowance))
-      setDeduction(String(found.deduction))
+      setBonus(String(Math.round(found.bonus)))
+      setAllowance(String(Math.round(found.allowance)))
+      setDeduction(String(Math.round(found.deduction)))
     }
   }
 
@@ -154,12 +155,10 @@ function PayrollManualAdjustModalForm({
               >
                 Thưởng (đ)
               </label>
-              <input
+              <MoneyInput
                 className="mt-1 w-full text-sm font-medium text-slate-900 outline-none"
                 id={bonusId}
-                min={0}
-                onChange={(event) => setBonus(event.target.value)}
-                type="number"
+                onValueChange={setBonus}
                 value={bonus}
               />
             </div>
@@ -171,12 +170,10 @@ function PayrollManualAdjustModalForm({
               >
                 Phụ cấp (đ)
               </label>
-              <input
+              <MoneyInput
                 className="mt-1 w-full text-sm font-medium text-slate-900 outline-none"
                 id={allowanceId}
-                min={0}
-                onChange={(event) => setAllowance(event.target.value)}
-                type="number"
+                onValueChange={setAllowance}
                 value={allowance}
               />
             </div>
@@ -188,12 +185,10 @@ function PayrollManualAdjustModalForm({
               >
                 Khấu trừ (đ)
               </label>
-              <input
+              <MoneyInput
                 className="mt-1 w-full text-sm font-medium text-slate-900 outline-none"
                 id={deductionId}
-                min={0}
-                onChange={(event) => setDeduction(event.target.value)}
-                type="number"
+                onValueChange={setDeduction}
                 value={deduction}
               />
             </div>

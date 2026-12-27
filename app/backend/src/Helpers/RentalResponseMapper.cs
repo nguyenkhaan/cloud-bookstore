@@ -91,7 +91,8 @@ internal static class RentalResponseMapper
         RentalValidator.ResolveDamageApprovalStatus(line),
         line.ChargedDamagePenalty,
         line.DamageApprovedBy,
-        line.DamageApprovalReason);
+        line.DamageApprovalReason,
+        meta?.EditionId);
 
     internal static RentalExtensionItemResponse MapExtensionItem(
         RentalExtensionModel ext,

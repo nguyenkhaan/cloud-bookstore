@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { NumberInput } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useMembershipPolicy, useRentalPolicy, useUpdateRentalPolicy } from '../settings.hook'
@@ -144,14 +145,13 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
                   Số lần gia hạn tối đa *
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumberInput
                     id="max-extensions-input"
-                    type="number"
-                    min="0"
-                    max="10"
+                    min={0}
+                    max={10}
                     disabled={!canEdit}
                     value={maxExtensions}
-                    onChange={(e) => setMaxExtensions(Number(e.target.value))}
+                    onValueChange={(value) => setMaxExtensions(value)}
                     className="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-100"
                   />
                   <span className="text-xs text-slate-500">lần (Mặc định: 2 lần)</span>
@@ -164,14 +164,13 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
                   Số ngày gia hạn mỗi lần *
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumberInput
                     id="extension-days-input"
-                    type="number"
-                    min="1"
-                    max="30"
+                    min={1}
+                    max={30}
                     disabled={!canEdit}
                     value={extensionDays}
-                    onChange={(e) => setExtensionDays(Number(e.target.value))}
+                    onValueChange={(value) => setExtensionDays(value)}
                     className="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-100"
                   />
                   <span className="text-xs text-slate-500">ngày (Mặc định: 7 ngày)</span>
@@ -208,14 +207,13 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
                   Khung giờ miễn phạt *
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumberInput
                     id="grace-hours-input"
-                    type="number"
-                    min="0"
-                    max="24"
+                    min={0}
+                    max={24}
                     disabled={!canEdit}
                     value={graceHours}
-                    onChange={(e) => setGraceHours(Number(e.target.value))}
+                    onValueChange={(value) => setGraceHours(value)}
                     className="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-100"
                   />
                   <span className="text-xs text-slate-500">giờ sau 23:59 ngày đến hạn</span>
@@ -228,15 +226,15 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
                   Hệ số phạt trả trễ *
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumberInput
+                      integer={false}
                     id="late-rate-input"
-                    type="number"
-                    min="100"
-                    max="300"
+                    min={100}
+                    max={300}
                     step="10"
                     disabled={!canEdit}
                     value={latePenaltyRate}
-                    onChange={(e) => setLatePenaltyRate(Number(e.target.value))}
+                    onValueChange={(value) => setLatePenaltyRate(value)}
                     className="min-h-10 w-24 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-100"
                   />
                   <span className="text-xs text-slate-500">% đơn giá thuê/ngày gốc</span>
@@ -281,13 +279,13 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
                       <td className="py-3 px-4 font-bold text-rose-600">
                         {canEdit ? (
                           <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
+                            <NumberInput
+                      integer={false}
+                              min={0}
+                              max={100}
                               value={item.penaltyPct}
-                              onChange={(e) => {
-                                const newPct = Number(e.target.value)
+                              onValueChange={(value) => {
+                                const newPct = value
                                 setDamagePenalties((prev) =>
                                   prev.map((p, i) => (i === idx ? { ...p, penaltyPct: newPct } : p))
                                 )
@@ -310,7 +308,7 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
 
             <div className="bg-indigo-50 text-indigo-700 text-xs p-3.5 rounded-xl flex items-start gap-2 border border-indigo-100">
               <span>
-                Hoàn cọc = max(0, cọc − các khoản trừ). Không thu thêm nếu khoản trừ đã chạm trần tiền cọc. Tranh chấp / ngoài khung phải gửi Quản lý phê duyệt.
+                Hoàn cọc bằng cọc trừ các khoản, thấp nhất 0đ. Trường hợp tranh chấp cần Admin duyệt.
               </span>
             </div>
           </div>
@@ -335,7 +333,7 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
 
             <div className="bg-amber-50 text-amber-800 text-xs p-3 rounded-xl border border-amber-100">
               <p className="font-semibold mb-0.5">Hiệu lực:</p>
-              <p>Phiếu đang lưu hành và phiếu lịch sử giữ nguyên chính sách đã chốt khi tạo.</p>
+              <p>Phiếu đã lập giữ chính sách lúc lập.</p>
             </div>
 
             {canEdit && (
@@ -372,7 +370,7 @@ export const RentalPolicySettings: React.FC<RentalPolicySettingsProps> = ({ isAd
                 Xác nhận lưu chính sách · Trạng thái hỗ trợ
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Tham số mới sẽ áp dụng từ thời điểm này, không ảnh hưởng các phiếu thuê đang lưu hành hoặc lịch sử.
+                Tham số mới áp dụng từ bây giờ; phiếu đang thuê giữ tham số cũ.
               </p>
             </div>
 

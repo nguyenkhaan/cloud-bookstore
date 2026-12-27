@@ -78,7 +78,7 @@ describe('Approvals feature: types, presentation, and service mapping', () => {
   test('copyStatusLabel maps domain BookCopyStatus to readable labels', () => {
     assert.equal(presentationMod.copyStatusLabel('AVAILABLE'), 'Sẵn sàng')
     assert.equal(presentationMod.copyStatusLabel('DAMAGED'), 'Hư hỏng')
-    assert.equal(presentationMod.copyStatusLabel('LOST'), 'Mất sách')
+    assert.equal(presentationMod.copyStatusLabel('LOST'), 'Thất lạc')
     assert.equal(presentationMod.copyStatusLabel('RENTED'), 'Đang cho thuê')
     assert.equal(presentationMod.copyStatusLabel('SOLD'), 'Đã bán')
     assert.equal(presentationMod.copyStatusLabel('INVENTORY_LOCKED'), 'Khóa kiểm kê')

@@ -33,8 +33,7 @@ export const AttentionPanel: React.FC<AttentionPanelProps> = ({
             {attention.overdueSlipCount} phiếu quá hạn
           </Badge>
           <p className="mt-1.5 leading-relaxed text-slate-600">
-            {attention.overdueOver7DaysCustomerCount} khách đã quá hạn trên 7 ngày. Ưu tiên liên hệ để
-            thu hồi sách và quyết toán.
+            {attention.overdueOver7DaysCustomerCount} khách quá hạn trên 7 ngày. Nên gọi để thu hồi sách.
           </p>
         </div>
 

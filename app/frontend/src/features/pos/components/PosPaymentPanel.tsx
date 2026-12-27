@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Clock3, CreditCard, WalletCards } from 'lucide-react'
-import { Badge, Button, Card, TextField } from '@/components/common'
+import { Badge, Button, Card, MoneyField, TextField, groupMoneyDigits } from '@/components/common'
 import type { PaymentMethod, PaymentStatus } from '../pos-transaction.type'
 import { formatVnd, paymentStatusLabel } from '../pos-transaction.utils'
 import type { PaymentDetail } from '../pos-payment.service'
@@ -81,27 +81,21 @@ export function PosPaymentPanel({
         </button>
       </div>
 
-      <div className="rounded-2xl bg-indigo-50 px-4 py-3">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Tổng cần thanh toán</div>
-        <div className="mt-1 text-2xl font-bold tracking-tight text-indigo-600">{formatVnd(total)}</div>
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">Cần thu</div>
+        <div className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-slate-900">{formatVnd(total)}</div>
       </div>
 
       {method === 'cash' ? (
         <div className="space-y-3 text-xs">
           {onCashReceivedChange && !isSuccess ? (
             <div className="space-y-2">
-              <TextField
-                label="Tiền khách đưa (VNĐ)"
-                type="number"
-                min={0}
-                step={1000}
+              <MoneyField
+                label="Tiền khách đưa"
                 value={cashReceived > 0 ? String(cashReceived) : ''}
-                placeholder={total > 0 ? String(total) : 'Nhập số tiền khách đưa…'}
+                placeholder={total > 0 ? groupMoneyDigits(String(total)) : 'Nhập số tiền khách đưa…'}
                 disabled={busy}
-                onChange={(event) => {
-                  const parsed = Number(event.target.value)
-                  onCashReceivedChange(Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : 0)
-                }}
+                onValueChange={(digits) => onCashReceivedChange(Number(digits) || 0)}
                 variant="outlined"
               />
               {total > 0 && (
@@ -173,6 +167,7 @@ export function PosPaymentPanel({
           <Button
             type="button"
             size="sm"
+            data-pos-shortcut="pay"
             disabled={disabled || busy}
             loading={busy}
             onClick={onComplete}
