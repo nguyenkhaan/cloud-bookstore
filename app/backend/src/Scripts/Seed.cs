@@ -68,6 +68,16 @@ public static class Seed
         Console.WriteLine("Seed data imported successfully.");
     }
 
+    public static async Task RunIfEmptyAsync(IServiceProvider services, string contentRootPath)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (await context.Roles.AnyAsync())
+            return;
+
+        await RunAsync(services, contentRootPath);
+    }
+
     internal static IEnumerable<KeyValuePair<string, JsonElement>> GetTablesInDependencyOrder(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)

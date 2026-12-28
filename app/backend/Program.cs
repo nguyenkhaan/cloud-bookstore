@@ -18,7 +18,9 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 var authCookieSettings = builder.Configuration
     .GetSection(AuthCookieSettings.SectionName)
     .Get<AuthCookieSettings>() ?? new AuthCookieSettings();
@@ -175,6 +177,16 @@ builder.Services.AddScoped<SettingService>();
 builder.Services.AddScoped<SystemSettingsService>();
 builder.Services.AddDataProtection().SetApplicationName("CloudBookstore");
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddHttpClient(EmailService.ResendHttpClientName, (services, client) =>
+    {
+        var emailSettings = services.GetRequiredService<IOptions<EmailSettings>>().Value;
+        var baseUrl = string.IsNullOrWhiteSpace(emailSettings.ResendBaseUrl)
+            ? "https://api.resend.com/"
+            : emailSettings.ResendBaseUrl.Trim().TrimEnd('/') + "/";
+        client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+        client.Timeout = TimeSpan.FromSeconds(15);
+    })
+    .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<EmployeeService>();
 builder.Services.AddScoped<HrRequestService>();
@@ -247,6 +259,13 @@ builder.Services.AddHttpClient<IPayOsClient, PayOsHttpClient>((services, client)
     .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<InventoryAdjustmentService>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Render/cloud proxies sit outside loopback with dynamic IPs; trust the proxy headers they forward.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.BuybackApprovalService>();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.DamagePenaltyApprovalService>();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.DisposalReversalApprovalService>();
@@ -256,6 +275,22 @@ builder.Services.AddScoped<backend.src.Services.ReportServices.ReportsService>()
 //Dependency Injection -> builder.Services.AddScoped<AuthService>();
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+app.Use((context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+        context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+        context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+        return Task.CompletedTask;
+    });
+    return next(context);
+});
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     AllowStatusCode404Response = true
@@ -313,6 +348,21 @@ if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
 {
     await Seed.RunAsync(app.Services, app.Environment.ContentRootPath);
     return;
+}
+if (args.Contains("--migrate", StringComparer.OrdinalIgnoreCase) ||
+    app.Configuration.GetValue<bool>("Database:AutoMigrate"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await dbContext.Database.MigrateAsync();
+    if (args.Contains("--migrate", StringComparer.OrdinalIgnoreCase))
+    {
+        return;
+    }
+}
+if (app.Configuration.GetValue<bool>("Database:AutoSeed"))
+{
+    await Seed.RunIfEmptyAsync(app.Services, app.Environment.ContentRootPath);
 }
 app.UseAuthentication();
 app.UseMiddleware<CsrfProtectionMiddleware>();

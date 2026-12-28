@@ -1,0 +1,72 @@
+services:
+  - type: web
+    name: cloud-bookstore-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health/liveness
+    buildFilter:
+      paths:
+        - Dockerfile
+        - .dockerignore
+        - backend.sln
+        - app/backend/**
+        - render.yaml
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Database__AutoMigrate
+        value: "true"
+      - key: Database__AutoSeed
+        value: "true"
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: UpstashRedis__RestUrl
+        sync: false
+      - key: UpstashRedis__RestToken
+        sync: false
+      - key: Jwt__AccessSecret__Key
+        generateValue: true
+      - key: Jwt__RefreshSecret__Key
+        generateValue: true
+      - key: Jwt__VerifyRegisterSecret__Key
+        generateValue: true
+      - key: Jwt__ResetPasswordSecret__Key
+        generateValue: true
+      - key: AuthCookies__RequireSecure
+        value: "true"
+      - key: AuthCookies__AllowedOrigins__0
+        sync: false
+      - key: Email__Provider
+        value: Resend
+      - key: Email__FromAddress
+        sync: false
+      - key: Email__FromName
+        value: Cloud Bookstore
+      - key: Email__ResendApiKey
+        sync: false
+      - key: Email__FrontendBaseUrl
+        sync: false
+      - key: Cloudinary__CloudName
+        sync: false
+      - key: Cloudinary__ApiKey
+        sync: false
+      - key: Cloudinary__ApiSecret
+        sync: false
+      - key: PayOS__ClientId
+        sync: false
+      - key: PayOS__ApiKey
+        sync: false
+      - key: PayOS__ChecksumKey
+        sync: false
+      - key: PayOS__WebhookUrl
+        sync: false
+      - key: PayOS__ReturnUrl
+        sync: false
+      - key: PayOS__CancelUrl
+        sync: false
+      - key: BookMetadata__GoogleBooksApiKey
+        sync: false
