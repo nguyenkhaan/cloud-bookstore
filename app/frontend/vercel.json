@@ -6,6 +6,10 @@
   "outputDirectory": "dist_build",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://cloud-bookstore-api.onrender.com/api/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
