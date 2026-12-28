@@ -100,7 +100,7 @@ export function ExportCustomerDialog({
                 <Download aria-hidden="true" className="size-4 shrink-0 text-slate-600 group-hover:text-indigo-600" />
               </span>
               <span className="mt-1 block text-xs leading-relaxed text-slate-600">
-                Tải trực tiếp tệp bảng tính Microsoft Excel (.xlsx) đầy đủ cột và định dạng tiếng Việt.
+                Tệp Excel (.xlsx) đủ cột, hiển thị đúng tiếng Việt.
               </span>
             </span>
           </button>
@@ -122,7 +122,7 @@ export function ExportCustomerDialog({
                 <Download aria-hidden="true" className="size-4 shrink-0 text-slate-600 group-hover:text-indigo-600" />
               </span>
               <span className="mt-1 block text-xs leading-relaxed text-slate-600">
-                Tệp văn bản phân cách dấu phẩy chuẩn UTF-8 BOM, mở đúng tiếng Việt có dấu trên Excel.
+                Tệp CSV UTF-8, mở bằng Excel vẫn đúng dấu tiếng Việt.
               </span>
             </span>
           </button>

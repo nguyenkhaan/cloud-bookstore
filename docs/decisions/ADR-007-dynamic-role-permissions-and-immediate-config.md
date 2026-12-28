@@ -18,7 +18,7 @@ Cấu hình mới hiệu lực ngay khi lưu. Snapshot cũ/mới, actor, reason,
 Quyền cố định và cấu hình hẹn ngày hiệu lực không được chọn. Không diễn dịch nhãn tự do từ matrix cũ thành grant.
 
 ## Consequences
-Mã quyền dựa trên tên controller/action cần được giữ ổn định khi đổi tên API. Khi chưa có cấu hình, mặc định dựa trên role metadata. Sau khi đã lưu matrix, quyền thiếu hoặc API mới chưa có grant được từ chối cho tới khi Admin cấp; quyền Admin-only luôn giữ đường quản trị/khôi phục. Quyền không được lưu dài hạn trong JWT. Màn hình demo chưa có API không được quảng bá là đã có phân quyền backend.
+Mã quyền dựa trên tên controller/action cần được giữ ổn định khi đổi tên API. Khi chưa có cấu hình, mặc định dựa trên role metadata. Sau khi đã lưu matrix, các quyền đã lưu tường minh được giữ nguyên (kể cả khi thu hồi); các quyền mới thêm sau này chưa có trong dữ liệu đã lưu sẽ kế thừa giá trị mặc định từ catalog để tránh khóa ngoài ý muốn (đặc biệt là Admin), còn cấu hình hỏng/rỗng vẫn bị từ chối fail-closed. Quyền không được lưu dài hạn trong JWT. Màn hình demo chưa có API không được quảng bá là đã có phân quyền backend.
 
 ## Affected Artifacts
 RBAC-001–003, CONFIG-001–003, [spec](../specs/RBAC-002-CONFIG-002-dynamic-permissions.md), Controllers, authorization policy, SystemSettingsService và frontend.

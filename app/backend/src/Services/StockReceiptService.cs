@@ -147,10 +147,16 @@ public class StockReceiptService(
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu nhập kho với ID '{id}'.");
 
-        if (receipt.Status is ApprovalStatus.COMPLETED or ApprovalStatus.CANCELLED or ApprovalStatus.REJECTED)
+        if (receipt.SourceType != StockReceiptSourceType.SUPPLIER)
         {
             throw new ConflictException(
-                $"Không thể hoàn tất phiếu nhập {receipt.Code} đang ở trạng thái {receipt.Status}.");
+                $"Không thể hoàn tất phiếu thu mua khách hàng {receipt.Code} tại màn hình Nhập kho NCC.");
+        }
+
+        if (receipt.Status != ApprovalStatus.DRAFT)
+        {
+            throw new ConflictException(
+                $"Chỉ có thể hoàn tất phiếu nhập {receipt.Code} ở trạng thái DRAFT (hiện tại: {receipt.Status}).");
         }
 
         var lines = await dbContext.StockReceiptLines
@@ -223,6 +229,12 @@ public class StockReceiptService(
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu nhập kho với ID '{id}'.");
 
+        if (receipt.Status != ApprovalStatus.COMPLETED)
+        {
+            throw new ConflictException(
+                $"Chỉ có thể kích hoạt bản sách của phiếu nhập đã hoàn tất (trạng thái hiện tại: {receipt.Status}).");
+        }
+
         var lines = await dbContext.StockReceiptLines
             .Where(l => l.ReceiptId == id)
             .ToListAsync(cancellationToken);
@@ -237,9 +249,29 @@ public class StockReceiptService(
             throw new BadRequestException("Phiếu nhập chưa sinh bản sách vật lý nào để kích hoạt.");
         }
 
+        var pendingCopies = copies.Where(c => c.Status == BookCopyStatus.PENDING_RECEIPT).ToList();
+        if (pendingCopies.Count == 0)
+        {
+            throw new ConflictException(
+                $"Tất cả bản sách của phiếu nhập {receipt.Code} đã được kích hoạt hoặc không còn ở trạng thái chờ nhập kho.");
+        }
+
+        var pricingOverrides = request?.Lines ?? [];
         var activatedCount = StockReceiptWorkflowHelper.ApplyActivationAndPricingToCopies(
-            copies,
-            request?.Lines ?? []);
+            pendingCopies,
+            pricingOverrides);
+
+        // Keep StockReceiptLine.Availability in sync with overrides applied at activation time.
+        foreach (var line in lines)
+        {
+            var lineOverride = pricingOverrides.FirstOrDefault(p =>
+                (p.LineId.HasValue && p.LineId.Value == line.Id) ||
+                (!p.LineId.HasValue && p.EditionId.HasValue && p.EditionId.Value == line.EditionId));
+            if (lineOverride?.Availability is not null)
+            {
+                line.Availability = lineOverride.Availability.Value;
+            }
+        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -266,9 +298,16 @@ public class StockReceiptService(
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu nhập kho với ID '{id}'.");
 
-        if (receipt.Status == ApprovalStatus.COMPLETED)
+        if (receipt.SourceType != StockReceiptSourceType.SUPPLIER)
         {
-            throw new ConflictException("Không thể hủy phiếu nhập kho đã hoàn tất.");
+            throw new ConflictException(
+                $"Không thể hủy phiếu thu mua khách hàng {receipt.Code} tại màn hình Nhập kho NCC.");
+        }
+
+        if (receipt.Status != ApprovalStatus.DRAFT)
+        {
+            throw new ConflictException(
+                $"Chỉ có thể hủy phiếu nhập kho ở trạng thái DRAFT (hiện tại: {receipt.Status}).");
         }
 
         var lines = await dbContext.StockReceiptLines.AsNoTracking()

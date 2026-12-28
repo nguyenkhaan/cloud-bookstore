@@ -45,8 +45,14 @@ public sealed class MembershipService(AppDbContext dbContext)
                 "Chưa cấu hình hạng thành viên cho mức chi tiêu này.");
     }
 
+    public Task<MembershipTierModel> RecalculateCustomerTierAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default)
+        => RecalculateCustomerTierAsync(customerId, saveChanges: true, cancellationToken);
+
     public async Task<MembershipTierModel> RecalculateCustomerTierAsync(
         Guid customerId,
+        bool saveChanges,
         CancellationToken cancellationToken = default)
     {
         var customer = await dbContext.Customers
@@ -58,7 +64,10 @@ public sealed class MembershipService(AppDbContext dbContext)
         if (customer.TierId != tier.Id)
         {
             customer.TierId = tier.Id;
-            await dbContext.SaveChangesAsync(cancellationToken);
+            if (saveChanges)
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
         }
 
         return tier;

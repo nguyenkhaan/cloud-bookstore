@@ -16,7 +16,12 @@ export interface DisposalReversalDetailDrawerProps {
   isAdmin: boolean
 }
 
-export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawerProps> = ({
+export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <DisposalReversalDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const DisposalReversalDetailDrawerContent: React.FC<DisposalReversalDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
@@ -27,8 +32,6 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
 
   const [adminReason, setAdminReason] = useState('')
   const [actionError, setActionError] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy
@@ -156,24 +159,38 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
 
                   {detail.details && (
                     <div className="pt-2 border-t border-slate-200/60">
-                      <span className="text-slate-400 block">Ghi chú bổ sung:</span>
-                      <p className="mt-0.5 text-slate-700">{detail.details}</p>
+                      <span className="text-slate-400 block">
+                        {/^https?:\/\//i.test(detail.details.trim()) ? 'Ảnh bằng chứng:' : 'Ghi chú bổ sung:'}
+                      </span>
+                      {/^https?:\/\//i.test(detail.details.trim()) ? (
+                        <a
+                          className="mt-1.5 inline-block overflow-hidden rounded-lg border border-slate-200 bg-white"
+                          href={detail.details.trim()}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          <img
+                            alt="Ảnh bằng chứng xuất kho"
+                            className="max-h-44 w-auto object-contain"
+                            src={detail.details.trim()}
+                          />
+                        </a>
+                      ) : (
+                        <p className="mt-0.5 text-slate-700">{detail.details}</p>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {/* Hướng dẫn nghiệp vụ */}
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-indigo-900 space-y-1">
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <span>💡 Lưu ý nghiệp vụ:</span>
-                  </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-800 space-y-1">
+                  <div className="font-semibold">Khi duyệt</div>
                   {detail.requestType === 'HỦY_HÓA_ĐƠN_BÁN' ? (
-                    <p className="text-[11px] text-indigo-800">
-                      Khi Quản lý phê duyệt: Hóa đơn bán lẻ sẽ được chuyển sang trạng thái HỦY, hệ thống tự động hoàn tiền và chuyển các cuốn sách liên quan trở lại trạng thái KHẢ DỤNG trên giá kệ.
+                    <p className="text-[11px] text-slate-700">
+                      Hóa đơn bị hủy, tiền hoàn cho khách, các bản trở lại kệ.
                     </p>
                   ) : (
-                    <p className="text-[11px] text-indigo-800">
-                      Khi Quản lý phê duyệt: Cuốn sách sẽ chuyển sang trạng thái ĐÃ THANH LÝ (DISPOSED), ghi nhận giá trị vốn tổn thất vào chi phí khấu hao cửa hàng.
+                    <p className="text-[11px] text-slate-700">
+                      Bản sách chuyển sang Đã thanh lý; giá vốn tính vào chi phí tổn thất.
                     </p>
                   )}
                 </div>
@@ -230,7 +247,7 @@ export const DisposalReversalDetailDrawer: React.FC<DisposalReversalDetailDrawer
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  ⚠️ Bạn là người lập yêu cầu này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
+                  Bạn lập yêu cầu này nên không tự duyệt được. Cần một Admin khác duyệt.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

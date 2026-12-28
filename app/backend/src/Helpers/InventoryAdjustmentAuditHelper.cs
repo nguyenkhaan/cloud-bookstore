@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using backend.src.Data;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.BookCopyDto;
@@ -73,12 +74,13 @@ public static class InventoryAdjustmentAuditHelper
         IReadOnlyList<CreateAuditLogEntry> audits,
         CancellationToken cancellationToken = default)
     {
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
         await dbContext.SaveChangesAsync(cancellationToken);
         foreach (var audit in audits)
         {
             await auditLogService.CreateAuditLogEntryAsync(audit, cancellationToken);
         }
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 }

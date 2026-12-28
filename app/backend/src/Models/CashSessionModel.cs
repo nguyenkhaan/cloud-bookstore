@@ -11,6 +11,10 @@ public class CashSessionModel
     public long? ClosingExpected { get; set; }
     public long? ClosingCounted { get; set; }
     public string? VarianceNote { get; set; }
+    public DateTime? VarianceSubmittedAt { get; set; }
+    public DateTime? VarianceApprovedAt { get; set; }
+    public CashVarianceDecision? VarianceDecision { get; set; }
+    [MaxLength(500)] public string? VarianceApprovalNote { get; set; }
     public Guid? VarianceApprovedBy { get; set; }
     public Guid? ClosedBy { get; set; }
     public DateTime? ClosedAt { get; set; }

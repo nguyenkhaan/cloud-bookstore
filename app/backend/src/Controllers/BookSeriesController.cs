@@ -19,6 +19,9 @@ public class BookSeriesController(BookSeriesService bookSeriesService) : Control
     private const string StaffRoles =
         $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}";
 
+    private const string WriteRoles =
+        $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
+
     [HttpGet]
     [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]
     [ProducesResponseType<PagedResult<BookSeriesResponse>>(StatusCodes.Status200OK)]
@@ -98,7 +101,7 @@ public class BookSeriesController(BookSeriesService bookSeriesService) : Control
     }
 
     [HttpPut("{id:guid}/image")]
-    [Permission(StaffRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<BookSeriesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -115,7 +118,7 @@ public class BookSeriesController(BookSeriesService bookSeriesService) : Control
     }
 
     [HttpDelete("{id:guid}/image")]
-    [Permission(StaffRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteBookSeriesImage(

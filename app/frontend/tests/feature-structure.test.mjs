@@ -70,11 +70,6 @@ test('phase 11 routes and display types stay in their owning features', () => {
     ['features', 'pos', 'pos.route.ts'],
     ['features', 'pos', 'pos-shift.type.ts'],
     ['features', 'hr', 'hr.route.ts'],
-    ['features', 'hr', 'hr-shift.type.ts'],
-    ['features', 'hr', 'attendance.data.ts'],
-    ['features', 'hr', 'components', 'AttendanceCard.tsx'],
-    ['features', 'hr', 'components', 'AttendanceDateFilter.tsx'],
-    ['features', 'hr', 'components', 'AdminAttendanceSection.tsx'],
   ]
 
   for (const parts of expectedFiles) {
@@ -82,9 +77,14 @@ test('phase 11 routes and display types stay in their owning features', () => {
   }
 
   for (const obsolete of [
+    ['features', 'hr', 'hr-shift.type.ts'],
     ['features', 'hr', 'admin-hr.route.ts'],
     ['features', 'hr', 'components', 'AdminHrTabs.tsx'],
     ['features', 'hr', 'pages', 'AdminAttendancePage.tsx'],
+    ['features', 'hr', 'attendance.data.ts'],
+    ['features', 'hr', 'components', 'AdminAttendanceSection.tsx'],
+    ['features', 'hr', 'components', 'ShiftRecordDrawer.tsx'],
+    ['features', 'bookseries'],
   ]) {
     assert.ok(!existsSync(src(...obsolete)), `obsolete src/${obsolete.join('/')} must not exist`)
   }

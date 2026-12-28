@@ -86,6 +86,30 @@ public sealed class BookHierarchyImageServiceTests
     }
 
     [Fact]
+    public async Task GetTitles_pages_same_name_volumes_in_a_stable_order_without_gaps()
+    {
+        // Volumes of one series share a name; ordering by name alone let pages overlap and hide a title.
+        await using var dbContext = CreateDbContext(NewDatabaseName());
+        var seriesId = Guid.NewGuid();
+        var created = DateTime.UtcNow;
+        for (var volume = 1; volume <= 5; volume++)
+        {
+            dbContext.Titles.Add(new TitleModel { Name = "Doraemon", VolumeLabel = $"Tập {volume}", SeriesId = seriesId, CreatedAt = created.AddMinutes(volume) });
+        }
+        await dbContext.SaveChangesAsync();
+        var service = CreateTitleService(dbContext, new FakeCloudinaryService(), new RecordingLogger<TitleService>());
+
+        var seen = new List<string?>();
+        for (var page = 1; page <= 3; page++)
+        {
+            var result = await service.GetTitlesAsync(new TitleQuery(SeriesId: seriesId, Page: page, PageSize: 2));
+            seen.AddRange(result.Items.Select(t => t.VolumeLabel));
+        }
+
+        Assert.Equal(["Tập 1", "Tập 2", "Tập 3", "Tập 4", "Tập 5"], seen);
+    }
+
+    [Fact]
     public async Task ReplaceImage_keeps_new_reference_when_destroy_fails()
     {
         var databaseName = NewDatabaseName();

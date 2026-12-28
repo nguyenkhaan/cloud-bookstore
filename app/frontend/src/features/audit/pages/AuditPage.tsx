@@ -94,7 +94,6 @@ export default function AuditPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Nhật ký kiểm toán' },
         { label: 'Nhật ký kiểm toán hệ thống' },
       ]}
@@ -186,7 +185,7 @@ export default function AuditPage() {
                   { value: '', label: 'Phân hệ: Tất cả' },
                   ...entityTypes.map((type) => ({
                     value: type,
-                    label: `${moduleDisplayLabel(type)} (${type})`,
+                    label: moduleDisplayLabel(type),
                   })),
                 ]}
               />

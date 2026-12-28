@@ -109,7 +109,6 @@ export default function DepositReconciliationPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Báo cáo & thuế' },
         { label: 'Báo cáo Đối soát Tiền cọc đang giữ' },
       ]}
@@ -263,7 +262,7 @@ export default function DepositReconciliationPage() {
           <span>
             {formatVnd(data?.openingDepositBalance)} + {formatVnd(data?.collectedInPeriod)} −{' '}
             {formatVnd(data?.refundedInPeriod)} − {formatVnd(data?.deductedAndLostTotalInPeriod)} ={' '}
-            <strong>{formatVnd(closingBalance)}</strong>. Phí chỉ ghi nhận khi quyết toán; cọc mất sách chuyển doanh thu bán một lần.
+            <strong>{formatVnd(closingBalance)}</strong>. Phí ghi nhận khi quyết toán.
           </span>
         </div>
 
@@ -378,10 +377,10 @@ export default function DepositReconciliationPage() {
             </div>
             <div className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600">
               <p>
-                Khoản trừ: thuê, gia hạn, phạt, cọc cuốn mất. Khi cọc hết, hoàn 0đ và không thu thêm.
+                Trừ phí thuê, gia hạn, phạt, cọc sách mất. Hết cọc thì hoàn 0đ.
               </p>
               <p>
-                Cuốn mất: giữ 100% cọc thành doanh thu bán, không cộng phí thuê / trễ của cuốn đó.
+                Sách mất: giữ toàn bộ cọc làm doanh thu bán, không tính phí thuê.
               </p>
             </div>
             <div className="mt-4">
@@ -395,7 +394,6 @@ export default function DepositReconciliationPage() {
         {/* Slip Obligations Table */}
         <Card
           title="Chi tiết phiếu thuê & Nghĩa vụ tiền cọc"
-          subtitle="Phí chưa quyết toán chỉ là nghĩa vụ dự kiến; chưa giảm số dư cọc đang giữ."
         >
           {reportQuery.isLoading ? (
             <div className="space-y-2.5">

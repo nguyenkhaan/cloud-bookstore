@@ -78,7 +78,6 @@ export default function CopyLifecycleLookupPage() {
       }}
       onSignOut={signOut}
       breadcrumbs={[
-        { label: 'Không gian làm việc', to: '/dashboard' },
         { label: 'Nhật ký kiểm toán', to: auditPaths.root },
         { label: 'Tra cứu bản sách 360°' },
       ]}

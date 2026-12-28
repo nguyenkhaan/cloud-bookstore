@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { SelectBox } from '@/components/common/SelectBox'
-import { formatVnd } from '../hr-payroll.mock'
+import { formatVnd } from '../hr-payroll.utils'
 import type { PayrollPeriodSummary, PayoutMethod } from '../hr-payroll.type'
 import { hrPaths } from '../hr.route'
 
@@ -83,7 +83,7 @@ export function PayrollBottomPanels({
                       Mã giao dịch
                     </p>
                     <p className="mt-1 text-sm font-medium text-slate-700">
-                      {summary.transactionRef ?? 'BANK-PAY-20261003-001'}
+                      {summary.transactionRef ?? '-'}
                     </p>
                   </div>
                   <div>
@@ -91,7 +91,7 @@ export function PayrollBottomPanels({
                       Ngày chi
                     </p>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
-                      {summary.payoutDate ?? '03/10/2026'}
+                      {summary.payoutDate ?? '-'}
                     </p>
                   </div>
                 </div>
@@ -118,8 +118,8 @@ export function PayrollBottomPanels({
                 <p className="text-xs text-slate-500">
                   Đã trả {summary.paidRowsCount}/{summary.allRowsCount} nhân viên
                   · {formatVnd(summary.kpi.paidAmount)} ·{' '}
-                  {summary.payoutConfirmedBy ?? 'Nguyễn Minh Anh'} xác nhận ngày{' '}
-                  {summary.payoutDate ?? '03/10/2026'}.
+                  {summary.payoutConfirmedBy ?? 'Admin'} xác nhận ngày{' '}
+                  {summary.payoutDate ?? '-'}.
                 </p>
               </div>
             ) : isDraft ? (
@@ -288,9 +288,9 @@ export function PayrollBottomPanels({
             <div className="space-y-4">
               <p className="text-xs leading-relaxed text-slate-600">
                 {isSettled
-                  ? 'Admin lập, điều chỉnh, duyệt và xác nhận chi trả. Bảng đã tất toán được giữ nguyên; sai sót được bù trừ ở kỳ sau.'
+                  ? 'Admin lập, duyệt và xác nhận chi trả. Sai sót sau tất toán được bù ở kỳ sau.'
                   : isPartiallyPaid
-                    ? 'Đã phát sinh khoản chi. Không thể mở khóa; sai sót phải được điều chỉnh vào kỳ sau.'
+                    ? 'Đã chi nên không mở khóa được. Sai sót bù vào kỳ sau.'
                     : isApprovedUnpaid
                       ? 'Admin có thể mở khóa kèm lý do khi chưa có bất kỳ khoản chi nào.'
                       : 'Admin đối chiếu, điều chỉnh và duyệt bảng lương. Chưa có chứng từ chi trả.'}
@@ -319,7 +319,7 @@ export function PayrollBottomPanels({
 
               <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800">
                 {isSettled
-                  ? `Bảng đã tất toán không được mở khóa. Dùng khoản điều chỉnh liên kết với kỳ ${summary.periodKey}.`
+                  ? `Bảng đã tất toán không mở khóa được. Thêm điều chỉnh cho kỳ ${summary.periodKey}.`
                   : isDraft
                     ? 'Bản nháp chưa được duyệt hoặc đưa vào chi trả.'
                     : 'Sau khi phát sinh khoản chi, sai sót được điều chỉnh sang kỳ sau.'}

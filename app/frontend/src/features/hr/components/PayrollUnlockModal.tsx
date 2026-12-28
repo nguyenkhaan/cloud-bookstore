@@ -122,8 +122,7 @@ function PayrollUnlockModalForm({
 
         <form className="space-y-4 px-6 py-5" noValidate onSubmit={handleSubmit}>
           <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-            Chỉ có thể mở khóa khi chưa phát sinh khoản chi. Sau khi chỉnh sửa,
-            bảng lương phải được duyệt lại.
+            Chỉ mở khóa được khi chưa chi. Sửa xong phải duyệt lại.
           </div>
 
           <div>

@@ -15,7 +15,12 @@ export interface DamagePenaltyDetailDrawerProps {
   isAdmin: boolean
 }
 
-export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps> = ({
+export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <DamagePenaltyDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const DamagePenaltyDetailDrawerContent: React.FC<DamagePenaltyDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
@@ -26,8 +31,6 @@ export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps>
 
   const [adminReason, setAdminReason] = useState('')
   const [actionError, setActionError] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy
@@ -187,7 +190,7 @@ export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps>
                           target="_blank"
                         >
                           <img alt={`Bằng chứng hư hỏng ${idx + 1}`} className="h-full w-full object-cover group-hover:scale-105 transition" src={img} />
-                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
                             Phóng to ↗
                           </span>
                         </a>
@@ -248,7 +251,7 @@ export const DamagePenaltyDetailDrawer: React.FC<DamagePenaltyDetailDrawerProps>
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  ⚠️ Bạn là người gửi yêu cầu duyệt này. Vui lòng để Quản lý khác xử lý.
+                  Bạn là người gửi yêu cầu duyệt này. Vui lòng để Quản lý khác xử lý.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

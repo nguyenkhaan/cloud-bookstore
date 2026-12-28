@@ -1,3 +1,4 @@
+using backend.src.Configurations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using backend.src.Dto.AuditLogDto;
@@ -18,7 +19,7 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
         $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}";
 
     [HttpGet]
-    [Authorize(Roles = StaffRoles)]
+    [Permission(StaffRoles)]
     [ProducesResponseType<PagedResult<CustomerBuybackDetailResponse>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<CustomerBuybackDetailResponse>>> GetBuybacks(
         [FromQuery] BuybackQuery query,
@@ -29,7 +30,7 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = StaffRoles)]
+    [Permission(StaffRoles)]
     [ProducesResponseType<CustomerBuybackDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CustomerBuybackDetailResponse>> GetBuybackById(
@@ -41,7 +42,7 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
     }
 
     [HttpGet("lookup-isbn/{query}")]
-    [Authorize(Roles = StaffRoles)]
+    [Permission(StaffRoles)]
     [ProducesResponseType<BuybackIsbnLookupResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -54,7 +55,7 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
     }
 
     [HttpPost]
-    [Authorize(Roles = StaffRoles)]
+    [Permission(StaffRoles)]
     [ProducesResponseType<CustomerBuybackDetailResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -71,7 +72,7 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
     }
 
     [HttpPost("{id:guid}/complete")]
-    [Authorize(Roles = StaffRoles)]
+    [Permission(StaffRoles)]
     [ProducesResponseType<CustomerBuybackDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -87,6 +88,30 @@ public class CustomerBuybacksController(CustomerBuybackService buybackService) :
             BuildAuditContext(),
             cancellationToken);
         return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/reversal-requests")]
+    [Permission(StaffRoles)]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RequestReversal(
+        [FromRoute] Guid id,
+        [FromBody] RequestBuybackReversalRequest request,
+        CancellationToken cancellationToken)
+    {
+        var approval = await buybackService.RequestReversalAsync(id, request, BuildAuditContext(), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            approval.Id,
+            approval.RequestType,
+            approval.ReferenceCode,
+            approval.Amount,
+            approval.Status,
+            approval.Reason,
+            approval.RequestedAt
+        });
     }
 
     private Guid? GetActorId()

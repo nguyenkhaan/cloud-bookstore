@@ -1,6 +1,7 @@
 namespace backend.src.Dto.EditionDto;
 
 public record EditionQuery(
+    string? Search = null,
     string? Isbn = null,
     Guid? TitleId = null,
     string? Publisher = null,

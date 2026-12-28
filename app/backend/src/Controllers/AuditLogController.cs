@@ -1,3 +1,4 @@
+using backend.src.Configurations;
 using backend.src.Dto.AuditLogDto;
 using backend.src.Dto.Common;
 using backend.src.Models.Enums;
@@ -9,7 +10,7 @@ namespace backend.src.Controllers;
 
 [ApiController]
 [Route("api/audit")]
-[Authorize(Roles = $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}")]
+[Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}")]
 public class AuditLogController(AuditLogService auditLogService) : ControllerBase
 {
     [HttpGet]

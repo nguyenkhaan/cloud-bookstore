@@ -1,4 +1,5 @@
 import type { CustomerHistoryTab, CustomerViolationItem } from './customers.type'
+import type { MembershipPolicyConfig } from '@/features/settings/settings.type'
 
 export type { CustomerExportFormat } from './customers.export'
 export { exportCustomersToFile } from './customers.export'
@@ -116,53 +117,23 @@ export type TierPolicy = {
   progressPercent: number
 }
 
-export function getTierPolicy(tierName: string | undefined, eligibleSpend: number): TierPolicy {
-  const normalized = (tierName ?? 'REGULAR').toUpperCase()
+export function getTierPolicy(tierName: string | undefined, eligibleSpend: number, policy: MembershipPolicyConfig | undefined): TierPolicy | null {
+  const normalized = (tierName ?? 'REGULAR').toUpperCase() as TierPolicy['tierKey']
+  const tier = policy?.tiers.find(item => item.name === normalized)
+  if (!tier) return null
+  const next = policy?.tiers.find(item => item.rankOrder === tier.rankOrder + 1)
   const safeSpend = Math.max(0, Number.isFinite(eligibleSpend) ? eligibleSpend : 0)
-
-  if (normalized === 'GOLD') {
-    return {
-      tierKey: 'GOLD',
-      label: 'Vàng',
-      maxBooks: 8,
-      maxRentalDays: 30,
-      rentDiscountPct: 10,
-      saleDiscountPct: 10,
-      nextTierLabel: null,
-      nextTierThreshold: null,
-      remainingToNextTier: 0,
-      progressPercent: 100,
-    }
-  }
-
-  if (normalized === 'SILVER') {
-    const threshold = 3_000_000
-    return {
-      tierKey: 'SILVER',
-      label: 'Bạc',
-      maxBooks: 5,
-      maxRentalDays: 21,
-      rentDiscountPct: 5,
-      saleDiscountPct: 5,
-      nextTierLabel: 'Vàng',
-      nextTierThreshold: threshold,
-      remainingToNextTier: Math.max(0, threshold - safeSpend),
-      progressPercent: Math.min(100, Math.round((safeSpend / threshold) * 100)),
-    }
-  }
-
-  const threshold = 1_000_000
   return {
-    tierKey: 'REGULAR',
-    label: 'Thường',
-    maxBooks: 3,
-    maxRentalDays: 14,
-    rentDiscountPct: 0,
-    saleDiscountPct: 0,
-    nextTierLabel: 'Bạc',
-    nextTierThreshold: threshold,
-    remainingToNextTier: Math.max(0, threshold - safeSpend),
-    progressPercent: Math.min(100, Math.round((safeSpend / threshold) * 100)),
+    tierKey: normalized,
+    label: tier.displayName,
+    maxBooks: tier.maxBooks,
+    maxRentalDays: tier.maxRentalDays,
+    rentDiscountPct: tier.rentDiscountPct,
+    saleDiscountPct: tier.saleDiscountPct,
+    nextTierLabel: next?.displayName ?? null,
+    nextTierThreshold: next?.minSpend ?? null,
+    remainingToNextTier: next ? Math.max(0, next.minSpend - safeSpend) : 0,
+    progressPercent: next && next.minSpend > 0 ? Math.min(100, Math.round((safeSpend / next.minSpend) * 100)) : 100,
   }
 }
 

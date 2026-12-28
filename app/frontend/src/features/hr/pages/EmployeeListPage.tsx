@@ -6,12 +6,12 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { SearchIcon } from '@/components/common/Icons'
 import { SelectBox } from '@/components/common/SelectBox'
-import { StatCard } from '@/components/common/StatCard'
 import { MainLayout } from '@/components/layout'
 import { useAuth } from '@/features/auth/auth.hook'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { AddEmployeeModal } from '../components/AddEmployeeModal'
-import { HR_EMPLOYEE_STATUS_LABELS } from '../hr-employees.mock'
+import { extractHrApiErrorMessage } from '../hr-employees.service'
+import { HR_EMPLOYEE_STATUS_LABELS } from '../hr-employees.constants'
 import { useHrEmployeesQuery } from '../hr-employees.hook'
 import type { BackendRoleName, HrEmployeeStatus } from '../hr-employees.type'
 import { formatHrRoleLabel, isHrAdmin, resolveHrRoleCode } from '../hr-role.util'
@@ -22,6 +22,7 @@ const STATUS_BADGE_VARIANTS: Record<HrEmployeeStatus, BadgeVariant> = {
   in_shift: 'info',
   pending_activation: 'warning',
   locked: 'danger',
+  revoked: 'danger',
 }
 
 const PAGE_SIZE = 6
@@ -38,15 +39,11 @@ export default function EmployeeListPage() {
   const [page, setPage] = useState(1)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
 
-  const currentUser = session?.user ?? {
-    name: 'Nguyễn Minh Anh',
-    role: 'Quản trị viên',
-    roleCode: 'ADMIN',
-  }
+  const currentUser = session?.user
   const effectiveRoleCode = resolveHrRoleCode(currentUser)
   const isAdmin = isHrAdmin(effectiveRoleCode)
 
-  const { data, isLoading } = useHrEmployeesQuery({
+  const { data, isLoading, isError, error, refetch } = useHrEmployeesQuery({
     search,
     roleCode: roleFilter,
     status: statusFilter,
@@ -58,12 +55,6 @@ export default function EmployeeListPage() {
   const totalCount = data?.totalCount ?? 0
   const totalPages = data?.totalPages ?? 1
   const currentPage = data?.page ?? page
-  const kpi = data?.kpi ?? {
-    activeCount: 12,
-    newAccountsCount: 2,
-    inShiftCount: 5,
-    rootAdminCount: 1,
-  }
 
   const handleResetFilters = () => {
     setSearch('')
@@ -75,6 +66,10 @@ export default function EmployeeListPage() {
   const navigateFromSidebar = (id: string) => {
     const targetPath = workspacePathFor(id)
     if (targetPath) navigate(targetPath)
+  }
+
+  if (!currentUser) {
+    return null
   }
 
   const startRow = totalCount === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1
@@ -96,7 +91,6 @@ export default function EmployeeListPage() {
         ) : undefined
       }
       breadcrumbs={[
-        { label: 'Không gian làm việc' },
         { label: 'Nhân sự & tiền lương', to: '/hr' },
         { label: 'Danh sách nhân viên' },
       ]}
@@ -107,29 +101,6 @@ export default function EmployeeListPage() {
       user={currentUser}
     >
       <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            description="Tài khoản nội bộ đang quản lý"
-            label="Nhân sự đang hoạt động"
-            value={kpi.activeCount}
-          />
-          <StatCard
-            description="Chờ thiết lập mật khẩu"
-            label="Tài khoản mới"
-            value={kpi.newAccountsCount}
-          />
-          <StatCard
-            description="Ca sáng · 08:00–13:00"
-            label="Đang trong ca"
-            value={kpi.inShiftCount}
-          />
-          <StatCard
-            description="RootAdmin · Được bảo vệ"
-            label="Tài khoản gốc"
-            value={kpi.rootAdminCount}
-          />
-        </div>
-
         <Card padding="lg" title="Nhân viên cửa hàng">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1 min-w-0">
@@ -186,6 +157,7 @@ export default function EmployeeListPage() {
                   { value: 'in_shift', label: 'Đang trong ca' },
                   { value: 'pending_activation', label: 'Chờ kích hoạt' },
                   { value: 'locked', label: 'Đã khóa' },
+                  { value: 'revoked', label: 'Đã thu hồi' },
                 ]}
                 searchable={false}
                 value={statusFilter}
@@ -193,7 +165,7 @@ export default function EmployeeListPage() {
             </div>
           </div>
 
-          <div className="mt-5 max-w-5xl overflow-x-auto">
+          <div className="mt-5 w-full overflow-x-auto">
             <table className="w-full min-w-[700px] text-left text-xs">
               <thead>
                 <tr className="bg-indigo-50/50 text-[11px] font-semibold text-slate-500">
@@ -209,6 +181,30 @@ export default function EmployeeListPage() {
                   <tr>
                     <td className="py-12 text-center text-slate-500" colSpan={5}>
                       Đang tải danh sách nhân viên...
+                    </td>
+                  </tr>
+                ) : isError ? (
+                  <tr>
+                    <td className="py-10" colSpan={5}>
+                      <div className="mx-auto max-w-md rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center" role="alert">
+                        <p className="text-sm font-semibold text-rose-800">
+                          Không thể tải danh sách nhân viên
+                        </p>
+                        <p className="mt-1 text-xs text-rose-700">
+                          {extractHrApiErrorMessage(error, 'Đã xảy ra lỗi khi tải dữ liệu từ máy chủ.')}
+                        </p>
+                        <div className="mt-4">
+                          <Button
+                            className="min-h-[44px]"
+                            onClick={() => void refetch()}
+                            size="sm"
+                            type="button"
+                            variant="primary"
+                          >
+                            Thử lại
+                          </Button>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ) : employees.length === 0 ? (

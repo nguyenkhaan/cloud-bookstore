@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { approvalsService } from './approvals.service'
 import type {
+  ApprovalInboxQuery,
   ApprovalQuery,
   CancelInventoryAdjustmentRequest,
   CreateInventoryAdjustmentRequest,
@@ -12,6 +13,7 @@ import type {
 export const approvalsQueryKeys = {
   all: ['approvals'] as const,
   overviewStats: () => [...approvalsQueryKeys.all, 'overview-stats'] as const,
+  inbox: (query: ApprovalInboxQuery) => [...approvalsQueryKeys.all, 'inbox', query] as const,
   buybacks: (query?: ApprovalQuery) => [...approvalsQueryKeys.all, 'buybacks', query] as const,
   buybackDetail: (id: string | null) => [...approvalsQueryKeys.all, 'buyback-detail', id] as const,
   damagePenalties: (query?: ApprovalQuery) => [...approvalsQueryKeys.all, 'damage-penalties', query] as const,
@@ -22,6 +24,16 @@ export const approvalsQueryKeys = {
   inventoryStats: () => [...approvalsQueryKeys.all, 'inventory-stats'] as const,
   inventoryDetail: (id: string | null) => [...approvalsQueryKeys.all, 'inventory-detail', id] as const,
   bookCopies: () => [...approvalsQueryKeys.all, 'book-copies'] as const,
+}
+
+// --- Admin inbox (spec A2.6) ---
+export function useApprovalsInboxQuery(query: ApprovalInboxQuery, enabled = true) {
+  return useQuery({
+    queryKey: approvalsQueryKeys.inbox(query),
+    queryFn: () => approvalsService.getInbox(query),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
 }
 
 // --- Overview Stats ---
@@ -113,15 +125,16 @@ export function useUpdateDisposalReversalStatusMutation() {
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.all })
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.disposalReversalDetail(variables.id) })
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] })
     },
   })
 }
 
 // --- Tab 3: Inventory Adjustments ---
-export function useAllBookCopiesQuery(enabled: boolean = true) {
+export function useAllBookCopiesQuery(enabled = true, copyBarcode = '') {
   return useQuery({
-    queryKey: approvalsQueryKeys.bookCopies(),
-    queryFn: () => approvalsService.getAllBookCopies(),
+    queryKey: [...approvalsQueryKeys.bookCopies(), copyBarcode],
+    queryFn: () => approvalsService.getAllBookCopies(copyBarcode),
     enabled,
   })
 }
@@ -168,6 +181,7 @@ export function useUpdateApprovalStatusMutation() {
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.all })
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.inventoryDetail(variables.id) })
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] })
     },
   })
 }
@@ -180,6 +194,7 @@ export function useCancelApprovalMutation() {
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.all })
       void queryClient.invalidateQueries({ queryKey: approvalsQueryKeys.inventoryDetail(variables.id) })
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] })
     },
   })
 }

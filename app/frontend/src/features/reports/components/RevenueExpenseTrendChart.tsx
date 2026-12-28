@@ -101,7 +101,7 @@ export const RevenueExpenseTrendChart: React.FC<RevenueExpenseTrendChartProps> =
                     x={padLeft - 8}
                     y={y + 3}
                     textAnchor="end"
-                    className="fill-slate-400 text-[10px]"
+                    className="fill-slate-400 text-[11px]"
                   >
                     {tick}
                   </text>
@@ -132,7 +132,7 @@ export const RevenueExpenseTrendChart: React.FC<RevenueExpenseTrendChartProps> =
                   x={c.x}
                   y={height - 8}
                   textAnchor="middle"
-                  className="fill-slate-500 text-[10px]"
+                  className="fill-slate-500 text-[11px]"
                 >
                   {c.bucket.label}
                 </text>

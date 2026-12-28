@@ -1,116 +1,110 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
-import { ExternalLink, RotateCcw } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useContext, useEffect, useState } from 'react'
+import { Keyboard, RotateCcw } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common'
 import { MainLayout as AppLayout } from '@/components/layout'
 import { AuthContext } from '@/context/AuthProvider'
 import { normalizeRoleCode } from '@/features/auth/role'
+import { workspacePathFor } from '@/features/workspace/workspace.route'
 import { usePermissions } from '@/hooks/usePermissions'
 import { canReadAccess, resolveEffectiveScreenAccess } from '@/routes/screen-access.policy'
-import { workspacePathFor } from '@/features/workspace/workspace.route'
-import { posPaths } from '../pos.route'
-import type { DamageApprovalPath, PosTab, QuickSeriesFixture, ReturnLineFixture } from '../pos-transaction.type'
-import { DamageReviewModal } from '../components/DamageReviewModal'
+import { useCurrentCashSessionQuery } from '../cash-session.hook'
+import { warnNoCashSession } from '../cash-session-toast'
 import { PosBuybackPanel } from '../components/PosBuybackPanel'
+import { PosCashBadge } from '../components/PosCashBadge'
 import { PosRentalPanel } from '../components/PosRentalPanel'
-import { PosRenewalPanel } from '../components/PosRenewalPanel'
-import { PosReturnPanel } from '../components/PosReturnPanel'
+import { PosRentalsPanel } from '../components/PosRentalsPanel'
 import { PosSalePanel } from '../components/PosSalePanel'
+import { PosShortcutsDialog } from '../components/PosShortcutsDialog'
+import { usePosShortcuts } from '../hooks/usePosShortcuts'
 import { PosWorkspaceTabs } from '../components/PosWorkspaceTabs'
-import { QuickSeriesPickerModal } from '../components/QuickSeriesPickerModal'
-import { getVisiblePosTabs } from '../pos-transaction.fixture'
+import type { PosTabDefinition } from '../pos-tabs'
+import type { PosTab } from '../pos-transaction.type'
+import { posPaths } from '../pos.route'
 
-export default function PosWorkspacePage() {
+interface PosWorkspacePageProps {
+  activeTab: PosTab
+  visibleTabs: readonly PosTabDefinition[]
+}
+
+/**
+ * Counter tasks share one page; each task has its own URL (`/pos/:tab`). History, cash drawer and the
+ * customer display live on their own pages (PDR-012 §5, spec A2.4), so the header keeps two actions.
+ */
+export default function PosWorkspacePage({ activeTab, visibleTabs }: PosWorkspacePageProps) {
   const navigate = useNavigate()
+  const { search } = useLocation()
   const auth = useContext(AuthContext)
   const permissions = usePermissions()
   const roleCode = auth?.session?.user?.roleCode
   const role = normalizeRoleCode(roleCode)
-  const permissionStatus = permissions.isError
-    ? 'error'
-    : permissions.isPending
-      ? 'loading'
-      : 'ready'
-  const visibleTabs = useMemo(
-    () => getVisiblePosTabs(roleCode, permissions.permissionCodes, permissionStatus),
-    [permissionStatus, permissions.permissionCodes, roleCode],
-  )
-  const firstVisibleTab = visibleTabs[0]?.id ?? 'buyback'
-  const [activeTab, setActiveTab] = useState<PosTab>(firstVisibleTab)
-  const [isQuickPickerOpen, setIsQuickPickerOpen] = useState(false)
-  const [damageTarget, setDamageTarget] = useState<ReturnLineFixture | null>(null)
-  const [damageApprovalStatus, setDamageApprovalStatus] = useState<string>()
-  const [quickPickerPreview, setQuickPickerPreview] = useState<QuickSeriesFixture>()
-  const currentUser = auth?.session?.user ?? { name: 'Nguyễn Minh Anh', role: 'Thu ngân' }
-  const canOpenCustomerDisplay = role !== null && canReadAccess(
-    resolveEffectiveScreenAccess('posCustomerDisplay', role, permissions.permissionCodes, permissionStatus),
-  )
-  const canOpenShift = role !== null && canReadAccess(
+  const permissionStatus = permissions.isError ? 'error' : permissions.isPending ? 'loading' : 'ready'
+  const [saleResetKey, setSaleResetKey] = useState(0)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  usePosShortcuts(() => setShowShortcuts(true))
+  const canOpenCash = role !== null && canReadAccess(
     resolveEffectiveScreenAccess('posShift', role, permissions.permissionCodes, permissionStatus),
   )
   const canStartSale = visibleTabs.some((tab) => tab.id === 'sale')
-
+  const cashQuery = useCurrentCashSessionQuery(canOpenCash)
+  const noOpenDrawer = canOpenCash && cashQuery.isSuccess && cashQuery.data?.session?.status !== 'OPEN'
+  // Tell the cashier once, as a toast, instead of a banner inside the cart (the header badge stays).
   useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.id === activeTab)) {
-      setActiveTab(firstVisibleTab)
-    }
-  }, [activeTab, firstVisibleTab, visibleTabs])
-
-  const changeTab = (tab: PosTab) => {
-    if (visibleTabs.some((candidate) => candidate.id === tab)) setActiveTab(tab)
-  }
+    if (noOpenDrawer) warnNoCashSession(() => navigate(posPaths.cash))
+  }, [noOpenDrawer, navigate])
+  const activeLabel = visibleTabs.find((tab) => tab.id === activeTab)?.label ?? 'Quầy giao dịch'
 
   return (
     <AppLayout
-      breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Quầy giao dịch', to: posPaths.root }]}
+      breadcrumbs={[{ label: 'Quầy giao dịch', to: posPaths.root }, { label: activeLabel }]}
       currentPath="pos"
-      onNavigate={(item) => { const path = workspacePathFor(item, roleCode); if (path) navigate(path) }}
+      onNavigate={(item) => { const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
       pageTitle="Quầy giao dịch"
-      actionButton={(canOpenCustomerDisplay || canOpenShift || canStartSale) ? (
-        <div className="flex flex-wrap gap-2">
-          {canOpenShift && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => navigate(posPaths.shift)}>Ca làm việc & Két lương</Button>
-          )}
-          {canOpenCustomerDisplay && (
-            <a target="_blank" href={posPaths.customerDisplay}>
-              <Button type="button" size="sm" variant="secondary" icon={<ExternalLink aria-hidden="true" className="size-3.5" />}>Màn hình chuyển khoản</Button>
-            </a>
-          )}
+      pageHeaderContent={
+        <PosWorkspaceTabs
+          activeId={activeTab}
+          label="Nghiệp vụ quầy"
+          tabs={visibleTabs.map((tab) => ({ id: tab.id, label: tab.label, href: posPaths.tab(tab.id) }))}
+        />
+      }
+      actionButton={(canOpenCash || canStartSale) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <PosCashBadge enabled={canOpenCash} />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="min-h-11 min-w-11"
+            aria-label="Phím tắt (phím ?)"
+            title="Phím tắt (?)"
+            onClick={() => setShowShortcuts(true)}
+            icon={<Keyboard aria-hidden="true" className="size-4" />}
+          />
           {canStartSale && (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setActiveTab('sale')} icon={<RotateCcw aria-hidden="true" className="size-3.5" />}>Giao dịch mới</Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="min-h-11"
+              onClick={() => {
+                setSaleResetKey((value) => value + 1)
+                if (activeTab !== 'sale') navigate(posPaths.tab('sale'))
+              }}
+              icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
+            >
+              Giao dịch mới
+            </Button>
           )}
         </div>
       ) : undefined}
-      user={currentUser}
+      user={auth?.session?.user}
     >
-      <div className="space-y-4">
-        <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span>Ca đang mở · 08:00 · 18/10/2026</span>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">Ưu tiên quét <strong className="text-slate-900">CopyBarcode</strong> của từng bản sách vật lý.</p>
-          </div>
-          <div className="text-left text-xs text-slate-500 sm:text-right"><div className="font-semibold text-slate-800">Alola, {currentUser.name}</div></div>
-        </div>
-
-        <PosWorkspaceTabs activeTab={activeTab} onChange={changeTab} tabs={visibleTabs} />
-
-        {activeTab === 'sale' && <PosSalePanel quickPickerPreview={quickPickerPreview} onOpenQuickPicker={() => setIsQuickPickerOpen(true)} />}
-        {activeTab === 'rental' && <PosRentalPanel />}
-        {activeTab === 'renewal' && <PosRenewalPanel />}
-        {activeTab === 'return' && <PosReturnPanel damageApprovalStatus={damageApprovalStatus} onOpenDamageReview={(line) => setDamageTarget(line)} />}
-        {activeTab === 'buyback' && (
-          <PosBuybackPanel
-            onConsumeQuickPickerBatch={() => setQuickPickerPreview(undefined)}
-            onOpenQuickPicker={() => setIsQuickPickerOpen(true)}
-            quickPickerBatch={quickPickerPreview}
-          />
-        )}
-      </div>
-      <QuickSeriesPickerModal open={isQuickPickerOpen} onClose={() => setIsQuickPickerOpen(false)} onApply={(fixture) => setQuickPickerPreview(fixture)} />
-      <DamageReviewModal open={damageTarget !== null} copy={damageTarget ?? undefined} onClose={() => setDamageTarget(null)} onConfirm={(path: DamageApprovalPath) => { setDamageApprovalStatus(path === 'local-admin' ? 'Admin đã duyệt tại chỗ' : 'Đã gửi Trung tâm Phê duyệt · Chờ Admin'); setDamageTarget(null) }} />
+      {activeTab === 'sale' && <PosSalePanel key={search} resetSignal={saleResetKey} />}
+      {activeTab === 'rental' && <PosRentalPanel />}
+      {activeTab === 'rentals' && <PosRentalsPanel />}
+      {activeTab === 'buyback' && <PosBuybackPanel />}
+      {showShortcuts && <PosShortcutsDialog onClose={() => setShowShortcuts(false)} />}
     </AppLayout>
   )
 }

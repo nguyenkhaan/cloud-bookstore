@@ -4,6 +4,59 @@
  */
 
 export interface paths {
+    "/api/approvals/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Type?: string;
+                    Status?: string;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ApprovalInboxResponse"];
+                        "application/json": components["schemas"]["ApprovalInboxResponse"];
+                        "text/json": components["schemas"]["ApprovalInboxResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/overview/stats": {
         parameters: {
             query?: never;
@@ -223,6 +276,17 @@ export interface paths {
                         "text/json": components["schemas"]["AuthenticationResponse"];
                     };
                 };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -255,12 +319,16 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "text/plain": components["schemas"]["RegisterResponse"];
+                        "application/json": components["schemas"]["RegisterResponse"];
+                        "text/json": components["schemas"]["RegisterResponse"];
+                    };
                 };
             };
         };
@@ -294,8 +362,8 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description No Content */
+                204: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -451,6 +519,17 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LogoutIncompleteResponse"];
+                        "application/json": components["schemas"]["LogoutIncompleteResponse"];
+                        "text/json": components["schemas"]["LogoutIncompleteResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -527,6 +606,470 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeProfileResponse"];
+                        "application/json": components["schemas"]["EmployeeProfileResponse"];
+                        "text/json": components["schemas"]["EmployeeProfileResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateProfileRequest"];
+                    "text/json": components["schemas"]["UpdateProfileRequest"];
+                    "application/*+json": components["schemas"]["UpdateProfileRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeProfileResponse"];
+                        "application/json": components["schemas"]["EmployeeProfileResponse"];
+                        "text/json": components["schemas"]["EmployeeProfileResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CloudinaryUploadResultRequest"];
+                    "text/json": components["schemas"]["CloudinaryUploadResultRequest"];
+                    "application/*+json": components["schemas"]["CloudinaryUploadResultRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeProfileResponse"];
+                        "application/json": components["schemas"]["EmployeeProfileResponse"];
+                        "text/json": components["schemas"]["EmployeeProfileResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChangePasswordRequest"];
+                    "text/json": components["schemas"]["ChangePasswordRequest"];
+                    "application/*+json": components["schemas"]["ChangePasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeSessionResponse"][];
+                        "application/json": components["schemas"]["EmployeeSessionResponse"][];
+                        "text/json": components["schemas"]["EmployeeSessionResponse"][];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sessionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RevokeOtherSessionsResponse"];
+                        "application/json": components["schemas"]["RevokeOtherSessionsResponse"];
+                        "text/json": components["schemas"]["RevokeOtherSessionsResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2394,6 +2937,571 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/cash-sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CurrentCashSessionResponse"];
+                        "application/json": components["schemas"]["CurrentCashSessionResponse"];
+                        "text/json": components["schemas"]["CurrentCashSessionResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["CashSessionStatus"];
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionListResponse"];
+                        "application/json": components["schemas"]["CashSessionListResponse"];
+                        "text/json": components["schemas"]["CashSessionListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OpenCashSessionRequest"];
+                    "text/json": components["schemas"]["OpenCashSessionRequest"];
+                    "application/*+json": components["schemas"]["OpenCashSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    direction?: string;
+                    entryType?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionEntriesResponse"];
+                        "application/json": components["schemas"]["CashSessionEntriesResponse"];
+                        "text/json": components["schemas"]["CashSessionEntriesResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CloseCashSessionRequest"];
+                    "text/json": components["schemas"]["CloseCashSessionRequest"];
+                    "application/*+json": components["schemas"]["CloseCashSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCashAdjustmentRequest"];
+                    "text/json": components["schemas"]["CreateCashAdjustmentRequest"];
+                    "application/*+json": components["schemas"]["CreateCashAdjustmentRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "application/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "text/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["CashAdjustmentStatus"];
+                    cashSessionId?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashAdjustmentListResponse"];
+                        "application/json": components["schemas"]["CashAdjustmentListResponse"];
+                        "text/json": components["schemas"]["CashAdjustmentListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/adjustments/{adjustmentId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    adjustmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CashAdjustmentDecisionRequest"];
+                    "text/json": components["schemas"]["CashAdjustmentDecisionRequest"];
+                    "application/*+json": components["schemas"]["CashAdjustmentDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "application/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                        "text/json": components["schemas"]["CashSessionAdjustmentResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-sessions/{id}/variance-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CashVarianceApprovalRequest"];
+                    "text/json": components["schemas"]["CashVarianceApprovalRequest"];
+                    "application/*+json": components["schemas"]["CashVarianceApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CashSessionDetailResponse"];
+                        "application/json": components["schemas"]["CashSessionDetailResponse"];
+                        "text/json": components["schemas"]["CashSessionDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -2715,6 +3823,349 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/buybacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["ApprovalStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfCustomerBuybackDetailResponse"];
+                        "application/json": components["schemas"]["PagedResultOfCustomerBuybackDetailResponse"];
+                        "text/json": components["schemas"]["PagedResultOfCustomerBuybackDetailResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCustomerBuybackRequest"];
+                    "text/json": components["schemas"]["CreateCustomerBuybackRequest"];
+                    "application/*+json": components["schemas"]["CreateCustomerBuybackRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CustomerBuybackDetailResponse"];
+                        "application/json": components["schemas"]["CustomerBuybackDetailResponse"];
+                        "text/json": components["schemas"]["CustomerBuybackDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buybacks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CustomerBuybackDetailResponse"];
+                        "application/json": components["schemas"]["CustomerBuybackDetailResponse"];
+                        "text/json": components["schemas"]["CustomerBuybackDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buybacks/lookup-isbn/{query}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    query: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BuybackIsbnLookupResponse"];
+                        "application/json": components["schemas"]["BuybackIsbnLookupResponse"];
+                        "text/json": components["schemas"]["BuybackIsbnLookupResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buybacks/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CompleteCustomerBuybackRequest"];
+                    "text/json": null | components["schemas"]["CompleteCustomerBuybackRequest"];
+                    "application/*+json": null | components["schemas"]["CompleteCustomerBuybackRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CustomerBuybackDetailResponse"];
+                        "application/json": components["schemas"]["CustomerBuybackDetailResponse"];
+                        "text/json": components["schemas"]["CustomerBuybackDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buybacks/{id}/reversal-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestBuybackReversalRequest"];
+                    "text/json": components["schemas"]["RequestBuybackReversalRequest"];
+                    "application/*+json": components["schemas"]["RequestBuybackReversalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/customers/{customerId}/history/summary": {
@@ -3751,6 +5202,281 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/editions/isbn-lookup/{isbn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    isbn: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["IsbnLookupResponse"];
+                        "application/json": components["schemas"]["IsbnLookupResponse"];
+                        "text/json": components["schemas"]["IsbnLookupResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Channel?: string;
+                    Severity?: string;
+                    SupplierId?: string;
+                    OnlyAlerts?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EditionStockAlertDashboardResponse"];
+                        "application/json": components["schemas"]["EditionStockAlertDashboardResponse"];
+                        "text/json": components["schemas"]["EditionStockAlertDashboardResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/available-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Channel?: string;
+                    Limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AvailableCopySearchItemResponse"][];
+                        "application/json": components["schemas"]["AvailableCopySearchItemResponse"][];
+                        "text/json": components["schemas"]["AvailableCopySearchItemResponse"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    channel?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EditionAvailabilityDetailResponse"];
+                        "application/json": components["schemas"]["EditionAvailabilityDetailResponse"];
+                        "text/json": components["schemas"]["EditionAvailabilityDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/{id}/thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateEditionThresholdsRequest"];
+                    "text/json": components["schemas"]["UpdateEditionThresholdsRequest"];
+                    "application/*+json": components["schemas"]["UpdateEditionThresholdsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EditionStockAlertItemResponse"];
+                        "application/json": components["schemas"]["EditionStockAlertItemResponse"];
+                        "text/json": components["schemas"]["EditionStockAlertItemResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/editions": {
         parameters: {
             query?: never;
@@ -3761,6 +5487,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    Search?: string;
                     Isbn?: string;
                     TitleId?: string;
                     Publisher?: string;
@@ -4247,6 +5974,312 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    RoleName?: components["schemas"]["RoleName"];
+                    Status?: components["schemas"]["EmployeeStatus"];
+                    InShiftOnly?: boolean;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeListResultDto"];
+                        "application/json": components["schemas"]["EmployeeListResultDto"];
+                        "text/json": components["schemas"]["EmployeeListResultDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateEmployeeRequest"];
+                    "text/json": components["schemas"]["CreateEmployeeRequest"];
+                    "application/*+json": components["schemas"]["CreateEmployeeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeDto"];
+                        "application/json": components["schemas"]["EmployeeDto"];
+                        "text/json": components["schemas"]["EmployeeDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/employees/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeDto"];
+                        "application/json": components["schemas"]["EmployeeDto"];
+                        "text/json": components["schemas"]["EmployeeDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateEmployeeRequest"];
+                    "text/json": components["schemas"]["UpdateEmployeeRequest"];
+                    "application/*+json": components["schemas"]["UpdateEmployeeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeDto"];
+                        "application/json": components["schemas"]["EmployeeDto"];
+                        "text/json": components["schemas"]["EmployeeDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/employees/{employeeId}/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeShiftListDto"];
+                        "application/json": components["schemas"]["EmployeeShiftListDto"];
+                        "text/json": components["schemas"]["EmployeeShiftListDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/employees/{employeeId}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["UnlockEmployeeRequest"];
+                    "text/json": null | components["schemas"]["UnlockEmployeeRequest"];
+                    "application/*+json": null | components["schemas"]["UnlockEmployeeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeDto"];
+                        "application/json": components["schemas"]["EmployeeDto"];
+                        "text/json": components["schemas"]["EmployeeDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/employees/{employeeId}/resend-setup-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/employees/{employeeId}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChangeEmployeeRequest"];
+                    "text/json": components["schemas"]["ChangeEmployeeRequest"];
+                    "application/*+json": components["schemas"]["ChangeEmployeeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmployeeRoleResponse"];
+                        "application/json": components["schemas"]["EmployeeRoleResponse"];
+                        "text/json": components["schemas"]["EmployeeRoleResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/health/liveness": {
         parameters: {
             query?: never;
@@ -4431,6 +6464,1163 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    PeriodKey?: string;
+                    EmployeeId?: string;
+                    Status?: components["schemas"]["AttendanceStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AttendancePeriodDto"];
+                        "application/json": components["schemas"]["AttendancePeriodDto"];
+                        "text/json": components["schemas"]["AttendancePeriodDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodListItemDto"][];
+                        "application/json": components["schemas"]["PayrollPeriodListItemDto"][];
+                        "text/json": components["schemas"]["PayrollPeriodListItemDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["PayrollPeriodStatus"];
+                    PayoutFilter?: string;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path: {
+                    periodKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodDetailDto"];
+                        "application/json": components["schemas"]["PayrollPeriodDetailDto"];
+                        "text/json": components["schemas"]["PayrollPeriodDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/initialize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodDetailDto"];
+                        "application/json": components["schemas"]["PayrollPeriodDetailDto"];
+                        "text/json": components["schemas"]["PayrollPeriodDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/employees/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PatchPayrollEmployeeRequest"];
+                    "text/json": components["schemas"]["PatchPayrollEmployeeRequest"];
+                    "application/*+json": components["schemas"]["PatchPayrollEmployeeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodDetailDto"];
+                        "application/json": components["schemas"]["PayrollPeriodDetailDto"];
+                        "text/json": components["schemas"]["PayrollPeriodDetailDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodDetailDto"];
+                        "application/json": components["schemas"]["PayrollPeriodDetailDto"];
+                        "text/json": components["schemas"]["PayrollPeriodDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UnlockPayrollRequest"];
+                    "text/json": components["schemas"]["UnlockPayrollRequest"];
+                    "application/*+json": components["schemas"]["UnlockPayrollRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodDetailDto"];
+                        "application/json": components["schemas"]["PayrollPeriodDetailDto"];
+                        "text/json": components["schemas"]["PayrollPeriodDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BatchPayoutRequest"];
+                    "text/json": components["schemas"]["BatchPayoutRequest"];
+                    "application/*+json": components["schemas"]["BatchPayoutRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollPeriodDetailDto"];
+                        "application/json": components["schemas"]["PayrollPeriodDetailDto"];
+                        "text/json": components["schemas"]["PayrollPeriodDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/send-zalo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SendPayrollZaloRequest"];
+                    "text/json": components["schemas"]["SendPayrollZaloRequest"];
+                    "application/*+json": components["schemas"]["SendPayrollZaloRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SendPayrollZaloResultDto"];
+                        "application/json": components["schemas"]["SendPayrollZaloResultDto"];
+                        "text/json": components["schemas"]["SendPayrollZaloResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/periods/{periodKey}/employees/{employeeId}/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    periodKey: string;
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollBreakdownDto"];
+                        "application/json": components["schemas"]["PayrollBreakdownDto"];
+                        "text/json": components["schemas"]["PayrollBreakdownDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payroll/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    periodKey?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollAdjustmentDto"][];
+                        "application/json": components["schemas"]["PayrollAdjustmentDto"][];
+                        "text/json": components["schemas"]["PayrollAdjustmentDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePayrollAdjustmentRequest"];
+                    "text/json": components["schemas"]["CreatePayrollAdjustmentRequest"];
+                    "application/*+json": components["schemas"]["CreatePayrollAdjustmentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayrollAdjustmentDto"];
+                        "application/json": components["schemas"]["PayrollAdjustmentDto"];
+                        "text/json": components["schemas"]["PayrollAdjustmentDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payslips/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    periodKey?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayslipDetailDto"];
+                        "application/json": components["schemas"]["PayslipDetailDto"];
+                        "text/json": components["schemas"]["PayslipDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payslips/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    periodKey?: string;
+                };
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayslipDetailDto"];
+                        "application/json": components["schemas"]["PayslipDetailDto"];
+                        "text/json": components["schemas"]["PayslipDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payslips/{entryId}/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePayslipDisputeRequest"];
+                    "text/json": components["schemas"]["CreatePayslipDisputeRequest"];
+                    "application/*+json": components["schemas"]["CreatePayslipDisputeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayslipDisputeDto"];
+                        "application/json": components["schemas"]["PayslipDisputeDto"];
+                        "text/json": components["schemas"]["PayslipDisputeDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payslips/disputes/{disputeId}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    disputeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RespondPayslipDisputeRequest"];
+                    "text/json": components["schemas"]["RespondPayslipDisputeRequest"];
+                    "application/*+json": components["schemas"]["RespondPayslipDisputeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayslipDisputeDto"];
+                        "application/json": components["schemas"]["PayslipDisputeDto"];
+                        "text/json": components["schemas"]["PayslipDisputeDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/payslips/{entryId}/resend-zalo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ZaloSendResultDto"];
+                        "application/json": components["schemas"]["ZaloSendResultDto"];
+                        "text/json": components["schemas"]["ZaloSendResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Scope?: string;
+                    Search?: string;
+                    Month?: string;
+                    Status?: components["schemas"]["HrRequestStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HrRequestListDto"];
+                        "application/json": components["schemas"]["HrRequestListDto"];
+                        "text/json": components["schemas"]["HrRequestListDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateHrRequestRequest"];
+                    "text/json": components["schemas"]["CreateHrRequestRequest"];
+                    "application/*+json": components["schemas"]["CreateHrRequestRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HrRequestDto"];
+                        "application/json": components["schemas"]["HrRequestDto"];
+                        "text/json": components["schemas"]["HrRequestDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/requests/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HrRequestOptionsDto"];
+                        "application/json": components["schemas"]["HrRequestOptionsDto"];
+                        "text/json": components["schemas"]["HrRequestOptionsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/requests/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HrRequestDto"];
+                        "application/json": components["schemas"]["HrRequestDto"];
+                        "text/json": components["schemas"]["HrRequestDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/requests/{requestId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HrRequestReviewRequest"];
+                    "text/json": components["schemas"]["HrRequestReviewRequest"];
+                    "application/*+json": components["schemas"]["HrRequestReviewRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HrRequestDto"];
+                        "application/json": components["schemas"]["HrRequestDto"];
+                        "text/json": components["schemas"]["HrRequestDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    EmployeeId?: string;
+                    From?: string;
+                    To?: string;
+                    Status?: components["schemas"]["AttendanceStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfShiftDto"];
+                        "application/json": components["schemas"]["PagedResultOfShiftDto"];
+                        "text/json": components["schemas"]["PagedResultOfShiftDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateShiftRequest"];
+                    "text/json": components["schemas"]["CreateShiftRequest"];
+                    "application/*+json": components["schemas"]["CreateShiftRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShiftDto"];
+                        "application/json": components["schemas"]["ShiftDto"];
+                        "text/json": components["schemas"]["ShiftDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/publish-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    weekStart?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RosterPublishStatusDto"];
+                        "application/json": components["schemas"]["RosterPublishStatusDto"];
+                        "text/json": components["schemas"]["RosterPublishStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PublishRosterRequest"];
+                    "text/json": components["schemas"]["PublishRosterRequest"];
+                    "application/*+json": components["schemas"]["PublishRosterRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RosterPublishStatusDto"];
+                        "application/json": components["schemas"]["RosterPublishStatusDto"];
+                        "text/json": components["schemas"]["RosterPublishStatusDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/{id}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShiftDto"];
+                        "application/json": components["schemas"]["ShiftDto"];
+                        "text/json": components["schemas"]["ShiftDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hr/shifts/{id}/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ShiftDto"];
+                        "application/json": components["schemas"]["ShiftDto"];
+                        "text/json": components["schemas"]["ShiftDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4917,6 +8107,353 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["InventoryCountStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfInventoryCountSummaryResponse"];
+                        "application/json": components["schemas"]["PagedResultOfInventoryCountSummaryResponse"];
+                        "text/json": components["schemas"]["PagedResultOfInventoryCountSummaryResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateInventoryCountRequest"];
+                    "text/json": components["schemas"]["CreateInventoryCountRequest"];
+                    "application/*+json": components["schemas"]["CreateInventoryCountRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCountDetailResponse"];
+                        "application/json": components["schemas"]["InventoryCountDetailResponse"];
+                        "text/json": components["schemas"]["InventoryCountDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-counts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCountDetailResponse"];
+                        "application/json": components["schemas"]["InventoryCountDetailResponse"];
+                        "text/json": components["schemas"]["InventoryCountDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-counts/{id}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ScanInventoryCountLineRequest"];
+                    "text/json": components["schemas"]["ScanInventoryCountLineRequest"];
+                    "application/*+json": components["schemas"]["ScanInventoryCountLineRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCountDetailResponse"];
+                        "application/json": components["schemas"]["InventoryCountDetailResponse"];
+                        "text/json": components["schemas"]["InventoryCountDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-counts/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CloseInventoryCountRequest"];
+                    "text/json": null | components["schemas"]["CloseInventoryCountRequest"];
+                    "application/*+json": null | components["schemas"]["CloseInventoryCountRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCountDetailResponse"];
+                        "application/json": components["schemas"]["InventoryCountDetailResponse"];
+                        "text/json": components["schemas"]["InventoryCountDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-counts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryCountDetailResponse"];
+                        "application/json": components["schemas"]["InventoryCountDetailResponse"];
+                        "text/json": components["schemas"]["InventoryCountDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy": {
         parameters: {
             query?: never;
@@ -4948,6 +8485,1155 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Direction?: components["schemas"]["PaymentDirection"];
+                    PaymentType?: components["schemas"]["PaymentType"];
+                    Method?: components["schemas"]["PaymentMethod"];
+                    Status?: components["schemas"]["PaymentStatus"];
+                    FromUtc?: string;
+                    ToUtc?: string;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfPaymentSummaryResponse"];
+                        "application/json": components["schemas"]["PagedResultOfPaymentSummaryResponse"];
+                        "text/json": components["schemas"]["PagedResultOfPaymentSummaryResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePaymentRequest"];
+                    "text/json": components["schemas"]["CreatePaymentRequest"];
+                    "application/*+json": components["schemas"]["CreatePaymentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}/reversal-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestPaymentReversalRequest"];
+                    "text/json": components["schemas"]["RequestPaymentReversalRequest"];
+                    "application/*+json": components["schemas"]["RequestPaymentReversalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DisposalReversalApprovalDetailResponse"];
+                        "application/json": components["schemas"]["DisposalReversalApprovalDetailResponse"];
+                        "text/json": components["schemas"]["DisposalReversalApprovalDetailResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}/payos-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                    "text/json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                    "application/*+json": null | components["schemas"]["CreatePayOsLinkRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayOsLinkResponse"];
+                        "application/json": components["schemas"]["PayOsLinkResponse"];
+                        "text/json": components["schemas"]["PayOsLinkResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{id}/payos-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentDetailResponse"];
+                        "application/json": components["schemas"]["PaymentDetailResponse"];
+                        "text/json": components["schemas"]["PaymentDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationPageResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/reconciliations/{eventId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    eventId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                    "text/json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                    "application/*+json": components["schemas"]["ResolvePaymentReconciliationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PaymentReconciliationItemResponse"];
+                        "application/json": components["schemas"]["PaymentReconciliationItemResponse"];
+                        "text/json": components["schemas"]["PaymentReconciliationItemResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payment-webhooks/payos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["RentalSlipStatus"];
+                    CustomerId?: string;
+                    OverdueOnly?: boolean;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfRentalListItemResponse"];
+                        "application/json": components["schemas"]["PagedResultOfRentalListItemResponse"];
+                        "text/json": components["schemas"]["PagedResultOfRentalListItemResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateRentalRequest"];
+                    "text/json": components["schemas"]["CreateRentalRequest"];
+                    "application/*+json": components["schemas"]["CreateRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    previewDays?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddRentalLineRequest"];
+                    "text/json": components["schemas"]["AddRentalLineRequest"];
+                    "application/*+json": components["schemas"]["AddRentalLineRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/lines/{lineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    lineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CancelRentalRequest"];
+                    "text/json": null | components["schemas"]["CancelRentalRequest"];
+                    "application/*+json": null | components["schemas"]["CancelRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompleteRentalRequest"];
+                    "text/json": components["schemas"]["CompleteRentalRequest"];
+                    "application/*+json": components["schemas"]["CompleteRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExtendRentalRequest"];
+                    "text/json": components["schemas"]["ExtendRentalRequest"];
+                    "application/*+json": components["schemas"]["ExtendRentalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RentalDetailResponse"];
+                        "application/json": components["schemas"]["RentalDetailResponse"];
+                        "text/json": components["schemas"]["RentalDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/return-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReturnQuoteRequest"];
+                    "text/json": components["schemas"]["ReturnQuoteRequest"];
+                    "application/*+json": components["schemas"]["ReturnQuoteRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReturnQuoteResponse"];
+                        "application/json": components["schemas"]["ReturnQuoteResponse"];
+                        "text/json": components["schemas"]["ReturnQuoteResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rentals/{id}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SettleReturnRequest"];
+                    "text/json": components["schemas"]["SettleReturnRequest"];
+                    "application/*+json": components["schemas"]["SettleReturnRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReturnSettlementResponse"];
+                        "application/json": components["schemas"]["ReturnSettlementResponse"];
+                        "text/json": components["schemas"]["ReturnSettlementResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5180,6 +9866,908 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    From?: string;
+                    To?: string;
+                    View?: string;
+                    Search?: string;
+                    Title?: string;
+                    Category?: string;
+                    Employee?: string;
+                    Page?: number;
+                    PageSize?: number;
+                    Status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BusinessReportResponse"];
+                        "application/json": components["schemas"]["BusinessReportResponse"];
+                        "text/json": components["schemas"]["BusinessReportResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/rentals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    From?: string;
+                    To?: string;
+                    View?: string;
+                    Search?: string;
+                    Title?: string;
+                    Category?: string;
+                    Employee?: string;
+                    Page?: number;
+                    PageSize?: number;
+                    Status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BusinessReportResponse"];
+                        "application/json": components["schemas"]["BusinessReportResponse"];
+                        "text/json": components["schemas"]["BusinessReportResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    From?: string;
+                    To?: string;
+                    View?: string;
+                    Search?: string;
+                    Title?: string;
+                    Category?: string;
+                    Employee?: string;
+                    Page?: number;
+                    PageSize?: number;
+                    Status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BusinessReportResponse"];
+                        "application/json": components["schemas"]["BusinessReportResponse"];
+                        "text/json": components["schemas"]["BusinessReportResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/staff-cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    From?: string;
+                    To?: string;
+                    View?: string;
+                    Search?: string;
+                    Title?: string;
+                    Category?: string;
+                    Employee?: string;
+                    Page?: number;
+                    PageSize?: number;
+                    Status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BusinessReportResponse"];
+                        "application/json": components["schemas"]["BusinessReportResponse"];
+                        "text/json": components["schemas"]["BusinessReportResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["SaleInvoiceStatus"];
+                    CustomerId?: string;
+                    CreatedBy?: string;
+                    FromUtc?: string;
+                    ToUtc?: string;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfSaleInvoiceSummaryResponse"];
+                        "application/json": components["schemas"]["PagedResultOfSaleInvoiceSummaryResponse"];
+                        "text/json": components["schemas"]["PagedResultOfSaleInvoiceSummaryResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CreateSaleRequest"];
+                    "text/json": null | components["schemas"]["CreateSaleRequest"];
+                    "application/*+json": null | components["schemas"]["CreateSaleRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateSaleCustomerRequest"];
+                    "text/json": components["schemas"]["UpdateSaleCustomerRequest"];
+                    "application/*+json": components["schemas"]["UpdateSaleCustomerRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/sales/{id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddSaleLineRequest"];
+                    "text/json": components["schemas"]["AddSaleLineRequest"];
+                    "application/*+json": components["schemas"]["AddSaleLineRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/lines/{lineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    lineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CancelSaleRequest"];
+                    "text/json": null | components["schemas"]["CancelSaleRequest"];
+                    "application/*+json": null | components["schemas"]["CancelSaleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["QuoteSaleRequest"];
+                    "text/json": null | components["schemas"]["QuoteSaleRequest"];
+                    "application/*+json": null | components["schemas"]["QuoteSaleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleQuoteResponse"];
+                        "application/json": components["schemas"]["SaleQuoteResponse"];
+                        "text/json": components["schemas"]["SaleQuoteResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompleteSaleRequest"];
+                    "text/json": components["schemas"]["CompleteSaleRequest"];
+                    "application/*+json": components["schemas"]["CompleteSaleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "application/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                        "text/json": components["schemas"]["SaleInvoiceDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/{id}/reversal-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestSaleReversalRequest"];
+                    "text/json": components["schemas"]["RequestSaleReversalRequest"];
+                    "application/*+json": components["schemas"]["RequestSaleReversalRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/my-permissions": {
         parameters: {
             query?: never;
@@ -5342,6 +10930,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/buyback-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BuybackPolicyConfigDto"];
+                        "application/json": components["schemas"]["BuybackPolicyConfigDto"];
+                        "text/json": components["schemas"]["BuybackPolicyConfigDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateBuybackPolicyRequest"];
+                    "text/json": components["schemas"]["UpdateBuybackPolicyRequest"];
+                    "application/*+json": components["schemas"]["UpdateBuybackPolicyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BuybackPolicyConfigDto"];
+                        "application/json": components["schemas"]["BuybackPolicyConfigDto"];
+                        "text/json": components["schemas"]["BuybackPolicyConfigDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/membership-policy": {
         parameters: {
             query?: never;
@@ -5411,6 +11074,60 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/membership-policy/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PreviewMembershipPolicyRequest"];
+                    "text/json": components["schemas"]["PreviewMembershipPolicyRequest"];
+                    "application/*+json": components["schemas"]["PreviewMembershipPolicyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MembershipPolicyImpactPreviewDto"];
+                        "application/json": components["schemas"]["MembershipPolicyImpactPreviewDto"];
+                        "text/json": components["schemas"]["MembershipPolicyImpactPreviewDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5567,6 +11284,1310 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/integrations/test-isbn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["TestIsbnIntegrationRequest"];
+                    "text/json": null | components["schemas"]["TestIsbnIntegrationRequest"];
+                    "application/*+json": null | components["schemas"]["TestIsbnIntegrationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["IntegrationTestResultDto"];
+                        "application/json": components["schemas"]["IntegrationTestResultDto"];
+                        "text/json": components["schemas"]["IntegrationTestResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/integrations/test-smtp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["TestSmtpIntegrationRequest"];
+                    "text/json": null | components["schemas"]["TestSmtpIntegrationRequest"];
+                    "application/*+json": null | components["schemas"]["TestSmtpIntegrationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["IntegrationTestResultDto"];
+                        "application/json": components["schemas"]["IntegrationTestResultDto"];
+                        "text/json": components["schemas"]["IntegrationTestResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: components["schemas"]["ApprovalStatus"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfStockOutDetailResponse"];
+                        "application/json": components["schemas"]["PagedResultOfStockOutDetailResponse"];
+                        "text/json": components["schemas"]["PagedResultOfStockOutDetailResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateStockOutRequest"];
+                    "text/json": components["schemas"]["CreateStockOutRequest"];
+                    "application/*+json": components["schemas"]["CreateStockOutRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockOutDetailResponse"];
+                        "application/json": components["schemas"]["StockOutDetailResponse"];
+                        "text/json": components["schemas"]["StockOutDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-out/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockOutDetailResponse"];
+                        "application/json": components["schemas"]["StockOutDetailResponse"];
+                        "text/json": components["schemas"]["StockOutDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-out/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["DecideStockOutRequest"];
+                    "text/json": null | components["schemas"]["DecideStockOutRequest"];
+                    "application/*+json": null | components["schemas"]["DecideStockOutRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockOutDetailResponse"];
+                        "application/json": components["schemas"]["StockOutDetailResponse"];
+                        "text/json": components["schemas"]["StockOutDetailResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-out/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DecideStockOutRequest"];
+                    "text/json": components["schemas"]["DecideStockOutRequest"];
+                    "application/*+json": components["schemas"]["DecideStockOutRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockOutDetailResponse"];
+                        "application/json": components["schemas"]["StockOutDetailResponse"];
+                        "text/json": components["schemas"]["StockOutDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-out/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["DecideStockOutRequest"];
+                    "text/json": null | components["schemas"]["DecideStockOutRequest"];
+                    "application/*+json": null | components["schemas"]["DecideStockOutRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockOutDetailResponse"];
+                        "application/json": components["schemas"]["StockOutDetailResponse"];
+                        "text/json": components["schemas"]["StockOutDetailResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-out/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockOutDetailResponse"];
+                        "application/json": components["schemas"]["StockOutDetailResponse"];
+                        "text/json": components["schemas"]["StockOutDetailResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    SupplierId?: string;
+                    Status?: components["schemas"]["ApprovalStatus"];
+                    SourceType?: components["schemas"]["StockReceiptSourceType"];
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfStockReceiptSummaryResponse"];
+                        "application/json": components["schemas"]["PagedResultOfStockReceiptSummaryResponse"];
+                        "text/json": components["schemas"]["PagedResultOfStockReceiptSummaryResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateStockReceiptRequest"];
+                    "text/json": components["schemas"]["CreateStockReceiptRequest"];
+                    "application/*+json": components["schemas"]["CreateStockReceiptRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockReceiptDetailResponse"];
+                        "application/json": components["schemas"]["StockReceiptDetailResponse"];
+                        "text/json": components["schemas"]["StockReceiptDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockReceiptDetailResponse"];
+                        "application/json": components["schemas"]["StockReceiptDetailResponse"];
+                        "text/json": components["schemas"]["StockReceiptDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateStockReceiptRequest"];
+                    "text/json": components["schemas"]["UpdateStockReceiptRequest"];
+                    "application/*+json": components["schemas"]["UpdateStockReceiptRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockReceiptDetailResponse"];
+                        "application/json": components["schemas"]["StockReceiptDetailResponse"];
+                        "text/json": components["schemas"]["StockReceiptDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-receipts/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CompleteStockReceiptRequest"];
+                    "text/json": null | components["schemas"]["CompleteStockReceiptRequest"];
+                    "application/*+json": null | components["schemas"]["CompleteStockReceiptRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockReceiptDetailResponse"];
+                        "application/json": components["schemas"]["StockReceiptDetailResponse"];
+                        "text/json": components["schemas"]["StockReceiptDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-receipts/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["ActivateStockReceiptCopiesRequest"];
+                    "text/json": null | components["schemas"]["ActivateStockReceiptCopiesRequest"];
+                    "application/*+json": null | components["schemas"]["ActivateStockReceiptCopiesRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockReceiptDetailResponse"];
+                        "application/json": components["schemas"]["StockReceiptDetailResponse"];
+                        "text/json": components["schemas"]["StockReceiptDetailResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-receipts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StockReceiptDetailResponse"];
+                        "application/json": components["schemas"]["StockReceiptDetailResponse"];
+                        "text/json": components["schemas"]["StockReceiptDetailResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    IsActive?: boolean;
+                    HasPending?: boolean;
+                    Page?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfSupplierResponse"];
+                        "application/json": components["schemas"]["PagedResultOfSupplierResponse"];
+                        "text/json": components["schemas"]["PagedResultOfSupplierResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateSupplierRequest"];
+                    "text/json": components["schemas"]["CreateSupplierRequest"];
+                    "application/*+json": components["schemas"]["CreateSupplierRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SupplierResponse"];
+                        "application/json": components["schemas"]["SupplierResponse"];
+                        "text/json": components["schemas"]["SupplierResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SupplierStatsResponse"];
+                        "application/json": components["schemas"]["SupplierStatsResponse"];
+                        "text/json": components["schemas"]["SupplierStatsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SupplierResponse"];
+                        "application/json": components["schemas"]["SupplierResponse"];
+                        "text/json": components["schemas"]["SupplierResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateSupplierRequest"];
+                    "text/json": components["schemas"]["UpdateSupplierRequest"];
+                    "application/*+json": components["schemas"]["UpdateSupplierRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SupplierResponse"];
+                        "application/json": components["schemas"]["SupplierResponse"];
+                        "text/json": components["schemas"]["SupplierResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateSupplierStatusRequest"];
+                    "text/json": components["schemas"]["UpdateSupplierStatusRequest"];
+                    "application/*+json": components["schemas"]["UpdateSupplierStatusRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SupplierResponse"];
+                        "application/json": components["schemas"]["SupplierResponse"];
+                        "text/json": components["schemas"]["SupplierResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/uploads/signature": {
         parameters: {
             query?: never;
@@ -5636,6 +12657,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActivateStockReceiptCopiesRequest: {
+            lines?: null | components["schemas"]["CompleteStockReceiptLinePricingRequest"][];
+        };
+        AddRentalLineRequest: {
+            copyBarcode: string;
+            /** Format: int16 */
+            rentalDays: number;
+        };
+        AddSaleLineRequest: {
+            copyBarcode: string;
+        };
         ApprovalAuditItem: {
             /** Format: uuid */
             id: string;
@@ -5648,6 +12680,42 @@ export interface components {
             beforeData: null | string;
             afterData: null | string;
             reason: null | string;
+        };
+        ApprovalInboxItemResponse: {
+            type: string;
+            /** Format: uuid */
+            sourceId: string;
+            referenceCode: string;
+            title: string;
+            /** Format: int64 */
+            amount: null | number;
+            requestedByName: null | string;
+            /** Format: date-time */
+            requestedAt: string;
+            status: string;
+            decidedByName: null | string;
+            /** Format: date-time */
+            decidedAt: null | string;
+            bulkApprovable: boolean;
+            /** Format: uuid */
+            parentId?: null | string;
+        };
+        ApprovalInboxResponse: {
+            items: components["schemas"]["ApprovalInboxItemResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            pendingByType: components["schemas"]["ApprovalInboxTypeCount"][];
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        ApprovalInboxTypeCount: {
+            type: string;
+            /** Format: int32 */
+            pending: number;
         };
         ApprovalsOverviewStatsResponse: {
             /** Format: int32 */
@@ -5666,9 +12734,62 @@ export interface components {
             inventoryAdjustmentPending: number;
             /** Format: int32 */
             disposalReversalPending: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            cashSessionPending: number;
         };
         /** @enum {unknown} */
         ApprovalStatus: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "COMPLETED" | "REJECTED" | "CANCELLED";
+        AttendancePeriodDto: {
+            periodKey: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            summary: components["schemas"]["AttendanceSummaryDto"];
+            records: components["schemas"]["PagedResultOfAttendanceRowDto"];
+        };
+        AttendanceRowDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employeeId: string;
+            employeeName: string;
+            employeeCode: null | string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            attendanceStatus: components["schemas"]["AttendanceStatus"];
+            /** Format: int32 */
+            workedMinutes: number;
+            /** Format: int32 */
+            standardMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+        };
+        /** @enum {unknown} */
+        AttendanceStatus: "PRESENT" | "LATE" | "ABSENT" | "INCOMPLETE" | "LEAVE";
+        AttendanceSummaryDto: {
+            /** Format: int32 */
+            employeeCount: number;
+            /** Format: int32 */
+            workedDays: number;
+            /** Format: int32 */
+            standardMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+            /** Format: int32 */
+            lateShifts: number;
+            /** Format: int32 */
+            missingCheckoutShifts: number;
+        };
         AuditLogDetailResponse: {
             log: components["schemas"]["AuditLogResponse"];
             relatedEvents: components["schemas"]["AuditLogResponse"][];
@@ -5702,10 +12823,46 @@ export interface components {
             reason: null | string;
         };
         AuthenticationResponse: {
-            accessToken: string;
-            refreshToken: string;
             csrfToken: string;
             user?: null | components["schemas"]["BrowserSessionUser"];
+        };
+        AvailableCopyResponse: {
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            shelfCode: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            availability: components["schemas"]["BookChannelAvailability"];
+            /** Format: int64 */
+            sellingPrice: null | number;
+            /** Format: int64 */
+            rentalRate: null | number;
+            canSell: boolean;
+            canRent: boolean;
+        };
+        AvailableCopySearchItemResponse: {
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            shelfCode: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            availability: components["schemas"]["BookChannelAvailability"];
+            /** Format: int64 */
+            sellingPrice: null | number;
+            /** Format: int64 */
+            rentalRate: null | number;
+            canSell: boolean;
+            canRent: boolean;
+            /** Format: uuid */
+            editionId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            editionStatement: null | string;
+            isbn: null | string;
+            /** Format: int32 */
+            editionAvailableForSale: number;
+            /** Format: int32 */
+            editionAvailableForRental: number;
         };
         AvailableReceiptLineResponse: {
             /** Format: uuid */
@@ -5715,6 +12872,15 @@ export interface components {
             remainingQuantity: number;
             conditionGrade: components["schemas"]["ConditionGrade"];
             availability: components["schemas"]["BookChannelAvailability"];
+        };
+        BatchPayoutRequest: {
+            employeeIds: string[];
+            method: components["schemas"]["PaymentMethod"];
+            transactionRef: null | string;
+            /** Format: date */
+            payoutDate: string;
+            note?: null | string;
+            proofUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
         };
         /** @enum {unknown} */
         BookChannelAvailability: "BOTH" | "SALE_ONLY" | "RENTAL_ONLY";
@@ -5924,6 +13090,59 @@ export interface components {
             fullName: string;
             role: string;
             avatarUrl?: null | string;
+            employeeCode?: null | string;
+        };
+        BusinessReportResponse: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            snapshotAt: string;
+            view: string;
+            totals: components["schemas"]["BusinessReportTotals"];
+            rows: components["schemas"]["PagedResultOfBusinessReportRow"];
+        };
+        BusinessReportRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceId: string;
+            sourceType: string;
+            code: string;
+            /** Format: date-time */
+            occurredAt: string;
+            subject: string;
+            title: string;
+            category: string;
+            employee: string;
+            status: string;
+            /** Format: int64 */
+            quantity: number;
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            secondaryAmount?: null | number;
+            /** Format: int64 */
+            thirdAmount: number;
+            /** Format: int64 */
+            fourthAmount?: null | number;
+            /** Format: int64 */
+            fifthAmount?: null | number;
+        };
+        BusinessReportTotals: {
+            /** Format: int64 */
+            quantity: number;
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            secondaryAmount: number;
+            /** Format: int64 */
+            thirdAmount: number;
+            /** Format: int64 */
+            fourthAmount: null | number;
+            /** Format: int64 */
+            fifthAmount: null | number;
         };
         BuybackApprovalDetailResponse: {
             /** Format: uuid */
@@ -5993,6 +13212,44 @@ export interface components {
             quantity: number;
             imageUrl: null | string;
         };
+        BuybackGradeRuleDto: {
+            grade: string;
+            /** Format: double */
+            minPctOfCover: number;
+            /** Format: double */
+            maxPctOfCover: number;
+            warnReject: boolean;
+        };
+        BuybackIsbnLookupResponse: {
+            /** Format: uuid */
+            editionId: string;
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            author: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            isbn: null | string;
+            /** Format: int64 */
+            coverPrice: number;
+            /** Format: int64 */
+            gradeAMinPrice: number;
+            /** Format: int64 */
+            gradeAMaxPrice: number;
+            /** Format: int64 */
+            gradeBMinPrice: number;
+            /** Format: int64 */
+            gradeBMaxPrice: number;
+            /** Format: int64 */
+            gradeCMinPrice: number;
+            /** Format: int64 */
+            gradeCMaxPrice: number;
+            /** Format: int64 */
+            gradeDMinPrice: number;
+            /** Format: int64 */
+            gradeDMaxPrice: number;
+        };
         BuybackLineSummary: {
             titleName: string;
             volumeLabel: null | string;
@@ -6002,8 +13259,248 @@ export interface components {
             /** Format: int64 */
             unitCost: number;
         };
+        BuybackPolicyConfigDto: {
+            /** Format: int64 */
+            singleItemApprovalLimit: number;
+            /** Format: int64 */
+            slipTotalApprovalLimit: number;
+            grades: components["schemas"]["BuybackGradeRuleDto"][];
+            /** Format: date-time */
+            lastUpdatedAt: null | string;
+            lastUpdatedByName: null | string;
+            changeReason: null | string;
+        };
         CancelInventoryAdjustmentRequestDto: {
             reason?: null | string;
+        };
+        CancelRentalRequest: {
+            reason?: null | string;
+        };
+        CancelSaleRequest: {
+            reason?: null | string;
+        };
+        CashAdjustmentDecisionRequest: {
+            decision: null | components["schemas"]["CashAdjustmentStatus"];
+            note: string;
+        };
+        /** @enum {unknown} */
+        CashAdjustmentDirection: "IN" | "OUT";
+        CashAdjustmentListResponse: {
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+            items: components["schemas"]["CashSessionAdjustmentResponse"][];
+        };
+        /** @enum {unknown} */
+        CashAdjustmentStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+        CashDenominationCountDto: {
+            /** Format: int64 */
+            denomination: number;
+            /** Format: int32 */
+            noteCount: number;
+        };
+        CashSessionAdjustmentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            cashSessionId: string;
+            sessionCode: string;
+            adjustmentNo: string;
+            direction: components["schemas"]["CashAdjustmentDirection"];
+            /** Format: int64 */
+            amount: number;
+            reason: string;
+            status: components["schemas"]["CashAdjustmentStatus"];
+            isPostClose: boolean;
+            /** Format: uuid */
+            requestedBy: string;
+            requestedByName: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: uuid */
+            reviewedBy: null | string;
+            reviewedByName: null | string;
+            /** Format: date-time */
+            reviewedAt: null | string;
+            reviewNote: null | string;
+        };
+        CashSessionDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            sessionCode: string;
+            status: components["schemas"]["CashSessionStatus"];
+            /** Format: uuid */
+            openedBy: string;
+            openedByName: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: int64 */
+            openingBalance: number;
+            /** Format: int64 */
+            cashInTotal: number;
+            /** Format: int64 */
+            cashOutTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentInTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentOutTotal: number;
+            /** Format: int64 */
+            postCloseAdjustmentNet: number;
+            /** Format: int64 */
+            theoreticalBalance: number;
+            /** Format: int64 */
+            closingExpected: null | number;
+            /** Format: int64 */
+            closingCounted: null | number;
+            /** Format: int64 */
+            varianceAmount: null | number;
+            varianceNote: null | string;
+            /** Format: date-time */
+            varianceSubmittedAt: null | string;
+            varianceDecision: null | components["schemas"]["CashVarianceDecision"];
+            /** Format: uuid */
+            varianceApprovedBy: null | string;
+            varianceApprovedByName: null | string;
+            /** Format: date-time */
+            varianceApprovedAt: null | string;
+            varianceApprovalNote: null | string;
+            /** Format: uuid */
+            closedBy: null | string;
+            closedByName: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            pendingAdjustmentCount: number;
+            adjustments: components["schemas"]["CashSessionAdjustmentResponse"][];
+        };
+        CashSessionEntriesResponse: {
+            /** Format: uuid */
+            cashSessionId: string;
+            sessionCode: string;
+            sessionStatus: components["schemas"]["CashSessionStatus"];
+            /** Format: int64 */
+            openingBalance: number;
+            /** Format: int64 */
+            cashInTotal: number;
+            /** Format: int64 */
+            cashOutTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentNet: number;
+            /** Format: int64 */
+            postCloseAdjustmentNet: number;
+            /** Format: int64 */
+            theoreticalBalance: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+            items: components["schemas"]["CashSessionEntryResponse"][];
+        };
+        CashSessionEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            entryType: string;
+            referenceNo: string;
+            category: string;
+            direction: string;
+            /** Format: int64 */
+            amount: number;
+            status: string;
+            affectsBalance: boolean;
+            isPostClose: boolean;
+            note: null | string;
+            /** Format: uuid */
+            actorId: string;
+            actorName: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        CashSessionListResponse: {
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+            items: components["schemas"]["CashSessionSummaryResponse"][];
+        };
+        /** @enum {unknown} */
+        CashSessionStatus: "OPEN" | "PENDING_VARIANCE_APPROVAL" | "CLOSED";
+        CashSessionSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            sessionCode: string;
+            status: components["schemas"]["CashSessionStatus"];
+            /** Format: uuid */
+            openedBy: string;
+            openedByName: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: int64 */
+            openingBalance: number;
+            /** Format: int64 */
+            cashInTotal: number;
+            /** Format: int64 */
+            cashOutTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentInTotal: number;
+            /** Format: int64 */
+            approvedAdjustmentOutTotal: number;
+            /** Format: int64 */
+            postCloseAdjustmentNet: number;
+            /** Format: int64 */
+            theoreticalBalance: number;
+            /** Format: int64 */
+            closingExpected: null | number;
+            /** Format: int64 */
+            closingCounted: null | number;
+            /** Format: int64 */
+            varianceAmount: null | number;
+            varianceNote: null | string;
+            /** Format: date-time */
+            varianceSubmittedAt: null | string;
+            varianceDecision: null | components["schemas"]["CashVarianceDecision"];
+            /** Format: uuid */
+            varianceApprovedBy: null | string;
+            varianceApprovedByName: null | string;
+            /** Format: date-time */
+            varianceApprovedAt: null | string;
+            varianceApprovalNote: null | string;
+            /** Format: uuid */
+            closedBy: null | string;
+            closedByName: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            pendingAdjustmentCount: number;
+        };
+        CashVarianceApprovalRequest: {
+            decision: null | components["schemas"]["CashVarianceDecision"];
+            note: string;
+        };
+        /** @enum {unknown} */
+        CashVarianceDecision: "APPROVED" | "REJECTED" | null;
+        CashVarianceDto: {
+            /** Format: uuid */
+            cashSessionId: string;
+            voucherCode: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int64 */
+            expectedAmount: null | number;
+            /** Format: int64 */
+            countedAmount: null | number;
+            /** Format: int64 */
+            difference: number;
+            varianceNote: null | string;
+            approverName: null | string;
         };
         CategoryDetailResponse: {
             /** Format: uuid */
@@ -6028,6 +13525,21 @@ export interface components {
             roleName: components["schemas"]["RoleName"];
             reason: string;
         };
+        ChangePasswordRequest: {
+            currentPassword: string;
+            newPassword: string;
+        };
+        CloseCashSessionRequest: {
+            /** Format: int64 */
+            closingCounted: number;
+            varianceNote?: null | string;
+            denominations?: null | components["schemas"]["CashDenominationCountDto"][];
+        };
+        CloseInventoryCountRequest: {
+            /** @default true */
+            createAdjustmentRequestsForVariances: boolean;
+            note?: null | string;
+        };
         CloudinaryUploadResultRequest: {
             /** Format: uuid */
             uploadIntentId: string;
@@ -6039,6 +13551,47 @@ export interface components {
             format: null | string;
             /** Format: int64 */
             bytes: null | number;
+        };
+        CompleteCustomerBuybackRequest: {
+            payoutMethod?: components["schemas"]["PaymentMethod"];
+            note?: null | string;
+        };
+        CompleteRentalRequest: {
+            paymentMethod: components["schemas"]["PaymentMethod"];
+            idempotencyKey: string;
+            /** Format: int64 */
+            cashReceived?: null | number;
+            bankReference?: null | string;
+            /** Format: int16 */
+            rentalDays?: null | number;
+            nationalId?: null | string;
+            address?: null | string;
+        };
+        CompleteSaleRequest: {
+            idempotencyKey: string;
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            cashReceived?: null | number;
+            /** Format: uuid */
+            paymentId?: null | string;
+        };
+        CompleteStockReceiptLinePricingRequest: {
+            /** Format: uuid */
+            lineId?: null | string;
+            /** Format: uuid */
+            editionId?: null | string;
+            /** Format: int64 */
+            sellingPrice?: null | number;
+            /** Format: int64 */
+            rentalRate?: null | number;
+            availability?: null | components["schemas"]["BookChannelAvailability"];
+            shelfCode?: null | string;
+        };
+        CompleteStockReceiptRequest: {
+            /** @default true */
+            activateImmediately: boolean;
+            note?: null | string;
+            lines?: null | components["schemas"]["CompleteStockReceiptLinePricingRequest"][];
         };
         /** @enum {unknown} */
         ConditionGrade: "A" | "B" | "C" | "D";
@@ -6090,12 +13643,51 @@ export interface components {
              */
             quantity: number;
         };
+        CreateCashAdjustmentRequest: {
+            direction: components["schemas"]["CashAdjustmentDirection"];
+            /** Format: int64 */
+            amount: number;
+            reason: string;
+            idempotencyKey?: null | string;
+        };
         CreateCategoryRequest: {
             name: string;
             /** Format: uuid */
             parentId?: null | string;
             /** @default true */
             isActive: boolean;
+        };
+        CreateCustomerBuybackLineRequest: {
+            /** Format: uuid */
+            editionId?: null | string;
+            isbn?: null | string;
+            titleName?: null | string;
+            conditionGrade?: components["schemas"]["ConditionGrade"];
+            /**
+             * Format: int64
+             * @default 0
+             */
+            agreedBuyPrice: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            expectedSellingPrice: number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            quantity: number;
+            conditionNote?: null | string;
+        };
+        CreateCustomerBuybackRequest: {
+            sellerName: null | string;
+            sellerPhone: null | string;
+            payoutMethod?: components["schemas"]["PaymentMethod"];
+            exceedReason?: null | string;
+            /** @default false */
+            completeImmediately: boolean;
+            lines?: null | components["schemas"]["CreateCustomerBuybackLineRequest"][];
         };
         CreateCustomerRequest: {
             fullName: string;
@@ -6157,6 +13749,34 @@ export interface components {
             isActive: boolean;
             imageUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
         };
+        CreateEmployeeRequest: {
+            email: string;
+            fullName: string;
+            phone: string;
+            roleName: components["schemas"]["RoleName"];
+            jobTitle?: null | string;
+            /** Format: double */
+            hourlyRate?: null | number;
+            bankName?: null | string;
+            bankAccountNumber?: null | string;
+        };
+        CreateHrRequestRequest: {
+            type: components["schemas"]["HrRequestType"];
+            /** Format: date */
+            applyDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: int16 */
+            targetShiftNo: null | number;
+            /** Format: uuid */
+            replacementEmployeeId: null | string;
+            /** Format: date-time */
+            correctCheckInAt: null | string;
+            /** Format: date-time */
+            correctCheckOutAt: null | string;
+            reason: string;
+            proofUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
+        };
         CreateInventoryAdjustmentRequestDto: {
             /** Format: uuid */
             copyId?: null | string;
@@ -6169,6 +13789,122 @@ export interface components {
             isFound?: null | boolean;
             checkCode?: null | string;
             checkNote?: null | string;
+        };
+        CreateInventoryCountRequest: {
+            scopeLabel?: null | string;
+            shelfCode?: null | string;
+            /** Format: uuid */
+            categoryId?: null | string;
+            /** Format: uuid */
+            seriesId?: null | string;
+            copyIds?: null | string[];
+            note?: null | string;
+            copyBarcodes?: null | string[];
+        };
+        CreatePaymentRequest: {
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            amount: null | number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: uuid */
+            saleInvoiceId?: null | string;
+            /** Format: uuid */
+            rentalSlipId?: null | string;
+            /** Format: uuid */
+            returnId?: null | string;
+            /** Format: uuid */
+            stockReceiptId?: null | string;
+            /** Format: uuid */
+            workRecordId?: null | string;
+            note?: null | string;
+        };
+        CreatePayOsLinkRequest: {
+            /** @default false */
+            forceRegenerate: boolean;
+            returnUrl?: null | string;
+            cancelUrl?: null | string;
+        };
+        CreatePayrollAdjustmentRequest: {
+            /** Format: uuid */
+            employeeId: string;
+            sourcePeriodKey: null | string;
+            sourceVoucherRef: null | string;
+            targetPeriodKey: string;
+            category: string;
+            adjustmentType: components["schemas"]["PayrollAdjustmentType"];
+            /** Format: int64 */
+            amount: number;
+            reason: string;
+            mode?: components["schemas"]["PayrollAdjustmentStatus"];
+            referenceCode?: null | string;
+            proofUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
+        };
+        CreatePayslipDisputeRequest: {
+            category: components["schemas"]["PayslipDisputeCategory"];
+            content: string;
+            proofUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
+        };
+        CreateRentalRequest: {
+            /** Format: uuid */
+            customerId: string;
+            /** Format: int16 */
+            rentalDays?: null | number;
+            copyBarcodes?: null | string[];
+        };
+        CreateSaleRequest: {
+            /** Format: uuid */
+            customerId?: null | string;
+            /** Format: uuid */
+            cashSessionId?: null | string;
+        };
+        CreateShiftRequest: {
+            /** Format: uuid */
+            employeeId: string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+        };
+        CreateStockOutRequest: {
+            stockOutType: string;
+            reason: string;
+            evidenceFileName?: null | string;
+            lines?: null | components["schemas"]["StockOutLineRequest"][];
+        };
+        CreateStockReceiptLineRequest: {
+            /** Format: uuid */
+            editionId: string;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            unitCost: number;
+            conditionGrade?: components["schemas"]["ConditionGrade"];
+            availability?: components["schemas"]["BookChannelAvailability"];
+            conditionNote?: null | string;
+        };
+        CreateStockReceiptRequest: {
+            /** Format: uuid */
+            supplierId: string;
+            note?: null | string;
+            lines?: null | components["schemas"]["CreateStockReceiptLineRequest"][];
+        };
+        CreateSupplierRequest: {
+            name: string;
+            phone?: null | string;
+            address?: null | string;
+            taxCode?: null | string;
+            /** @default true */
+            isActive: boolean;
         };
         CreateTitleRequest: {
             name: string;
@@ -6185,6 +13921,48 @@ export interface components {
             isActive: boolean;
             imageUpload?: null | components["schemas"]["CloudinaryUploadResultRequest"];
         };
+        CurrentCashSessionResponse: {
+            hasActiveSession: boolean;
+            session: null | components["schemas"]["CashSessionDetailResponse"];
+            lastClosedSession: null | components["schemas"]["CashSessionSummaryResponse"];
+        };
+        CustomerBuybackDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            /** Format: uuid */
+            sellerId: null | string;
+            sellerName: string;
+            sellerPhone: string;
+            status: components["schemas"]["ApprovalStatus"];
+            needsApproval: boolean;
+            /** Format: int64 */
+            totalAmount: number;
+            /** Format: int32 */
+            totalCopies: number;
+            /** Format: int32 */
+            generatedCopyCount: number;
+            payoutMethod: components["schemas"]["PaymentMethod"];
+            paymentNo: null | string;
+            /** Format: int64 */
+            cashDrawerBefore: null | number;
+            /** Format: int64 */
+            cashDrawerAfter: null | number;
+            note: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            approvedBy: null | string;
+            approvedByName: null | string;
+            /** Format: date-time */
+            approvedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            lines: components["schemas"]["CustomerBuybackLineResponse"][];
+        };
         CustomerBuybackHistoryItem: {
             /** Format: uuid */
             receiptId: string;
@@ -6197,6 +13975,26 @@ export interface components {
             isPaidOut: boolean;
             needsApproval: boolean;
             lines: components["schemas"]["BuybackLineSummary"][];
+        };
+        CustomerBuybackLineResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            editionId: string;
+            titleName: string;
+            isbn: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** Format: int64 */
+            coverPrice: number;
+            /** Format: int64 */
+            agreedBuyPrice: number;
+            /** Format: int64 */
+            expectedSellingPrice: number;
+            /** Format: int32 */
+            quantity: number;
+            overSingleLimit: boolean;
+            barcodes: string[];
+            copyStatus: null | components["schemas"]["BookCopyStatus"];
         };
         CustomerDto: {
             /** Format: uuid */
@@ -6440,6 +14238,9 @@ export interface components {
             basis: string;
             settlementRule: string;
         };
+        DecideStockOutRequest: {
+            reason?: null | string;
+        };
         DepositReconciliationReportResponse: {
             /** Format: date */
             fromDate: string;
@@ -6537,6 +14338,25 @@ export interface components {
             approvedAt: null | string;
             rejectReason: null | string;
         };
+        EditionAvailabilityDetailResponse: {
+            /** Format: uuid */
+            editionId: string;
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            author: null | string;
+            editionStatement: null | string;
+            isbn: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            /** Format: int32 */
+            availableForSale: number;
+            /** Format: int32 */
+            availableForRental: number;
+            copies: components["schemas"]["AvailableCopyResponse"][];
+        };
         EditionCopySummary: {
             /** Format: uuid */
             id: string;
@@ -6611,9 +14431,182 @@ export interface components {
             /** Format: int32 */
             copiesCount: number;
         };
+        EditionStockAlertDashboardResponse: {
+            /** Format: int32 */
+            alertEditionCount: number;
+            /** Format: int32 */
+            rentalLowEditionCount: number;
+            /** Format: int32 */
+            pendingImportCopiesCount: number;
+            /** Format: int32 */
+            pendingImportEditionCount: number;
+            latestPendingReceiptCode: null | string;
+            /** Format: int32 */
+            totalSuggestedRestockCount: number;
+            items: components["schemas"]["EditionStockAlertItemResponse"][];
+        };
+        EditionStockAlertItemResponse: {
+            /** Format: uuid */
+            editionId: string;
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            editionStatement: null | string;
+            isbn: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            /** Format: int64 */
+            coverPrice: number;
+            /** Format: int32 */
+            minStockSale: number;
+            /** Format: int32 */
+            minStockRental: number;
+            /** Format: int32 */
+            availableSale: number;
+            /** Format: int32 */
+            availableRental: number;
+            /** Format: int32 */
+            rentedCount: number;
+            /** Format: int32 */
+            totalPhysical: number;
+            /** Format: int32 */
+            pendingImportCount: number;
+            /** Format: int32 */
+            saleDeficit: number;
+            /** Format: int32 */
+            rentalDeficit: number;
+            /** Format: int32 */
+            suggestedRestockCount: number;
+            isSaleLow: boolean;
+            isRentalLow: boolean;
+            severity: string;
+            severityLabel: string;
+            suggestionText: string;
+            /** Format: uuid */
+            preferredSupplierId: null | string;
+            preferredSupplierCode: null | string;
+            preferredSupplierName: null | string;
+        };
         EmailTestResponse: {
             status: string;
         };
+        EmployeeDto: {
+            /** Format: uuid */
+            id: string;
+            employeeCode: string;
+            email: string;
+            fullName: string;
+            phone: string;
+            roleName: components["schemas"]["RoleName"];
+            status: components["schemas"]["EmployeeStatus"];
+            jobTitle: null | string;
+            branchName: null | string;
+            isProtected: boolean;
+            avatarUrl: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: double */
+            hourlyRate: number;
+            bankName: null | string;
+            bankAccountNumber: null | string;
+            /** Format: date-time */
+            lockoutEndUtc?: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            failedLoginAttempts: number;
+        };
+        EmployeeListKpiDto: {
+            /** Format: int32 */
+            activeCount: number;
+            /** Format: int32 */
+            newAccountsCount: number;
+            /** Format: int32 */
+            inShiftCount: number;
+            /** Format: int32 */
+            rootAdminCount: number;
+        };
+        EmployeeListResultDto: {
+            items: components["schemas"]["EmployeeDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages: number;
+            kpi: components["schemas"]["EmployeeListKpiDto"];
+        };
+        EmployeeProfileResponse: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            fullName: string;
+            phone: string;
+            role: string;
+            status: string;
+            avatarUrl: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            passwordChangedAt: null | string;
+        };
+        EmployeeRoleResponse: {
+            /** Format: uuid */
+            employeeId: string;
+            previousRole: components["schemas"]["RoleName"];
+            currentRole: components["schemas"]["RoleName"];
+            /** Format: date-time */
+            changedAt: string;
+        };
+        EmployeeSessionResponse: {
+            /** Format: uuid */
+            id: string;
+            deviceName: string;
+            deviceType: string;
+            isCurrent: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastActiveAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            status: string;
+        };
+        EmployeeShiftDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            attendanceStatus: string;
+            /** Format: int32 */
+            workedMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+        };
+        EmployeeShiftListDto: {
+            items: components["schemas"]["EmployeeShiftDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        /** @enum {unknown} */
+        EmployeeStatus: "INVITED" | "PENDING_OTP" | "ACTIVE" | "LOCKED" | "REVOKED";
         ExpenseBreakdownDto: {
             /** Format: int64 */
             customerBuyback: number;
@@ -6623,11 +14616,86 @@ export interface components {
             approvedPayroll: number;
             payrollPeriodCode: string;
         };
+        ExtendRentalRequest: {
+            /** Format: int16 */
+            daysAdded: number;
+            note?: null | string;
+        };
         ForgotPasswordRequest: {
             email: string;
         };
+        HrRequestDto: {
+            /** Format: uuid */
+            id: string;
+            requestCode: string;
+            type: components["schemas"]["HrRequestType"];
+            /** Format: uuid */
+            requesterId: string;
+            requesterCode: string;
+            requesterName: string;
+            /** Format: date */
+            applyDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: int16 */
+            targetShiftNo: null | number;
+            /** Format: uuid */
+            replacementEmployeeId: null | string;
+            replacementName: string;
+            /** Format: date-time */
+            correctCheckInAt: null | string;
+            /** Format: date-time */
+            correctCheckOutAt: null | string;
+            proofUrl: null | string;
+            reason: string;
+            status: components["schemas"]["HrRequestStatus"];
+            isOwnedByCurrentUser: boolean;
+            isRequestedByCurrentUser: boolean;
+            reviewNote: null | string;
+            reviewedBy: null | string;
+            /** Format: date-time */
+            reviewedAt: null | string;
+            history: components["schemas"]["HrRequestHistoryDto"][];
+        };
+        HrRequestHistoryDto: {
+            /** Format: uuid */
+            id: string;
+            action: string;
+            note: null | string;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: string;
+        };
+        HrRequestListDto: {
+            myRequests: components["schemas"]["HrRequestDto"][];
+            approvalQueue: components["schemas"]["HrRequestDto"][];
+            /** Format: int32 */
+            myCount: number;
+            /** Format: int32 */
+            pendingApprovalCount: number;
+        };
+        HrRequestOptionDto: {
+            value: string;
+            label: string;
+            /** Format: date */
+            applyDate?: null | string;
+            /** Format: int16 */
+            shiftNo?: null | number;
+        };
+        HrRequestOptionsDto: {
+            employees: components["schemas"]["HrRequestOptionDto"][];
+            workRecords: components["schemas"]["HrRequestOptionDto"][];
+        };
+        HrRequestReviewRequest: {
+            status: components["schemas"]["HrRequestStatus"];
+            note: string;
+        };
+        /** @enum {unknown} */
+        HrRequestStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+        /** @enum {unknown} */
+        HrRequestType: "SHIFT_SWAP" | "LEAVE" | "ATTENDANCE_EXPLANATION";
         IntegrationsConfigDto: {
-            vietQr: components["schemas"]["VietQrIntegrationDto"];
+            payOs: components["schemas"]["PayOsIntegrationDto"];
             zaloOa: components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata: components["schemas"]["BookMetadataIntegrationDto"];
             smtp: components["schemas"]["SmtpIntegrationDto"];
@@ -6635,6 +14703,13 @@ export interface components {
             lastUpdatedAt: null | string;
             lastUpdatedByName: null | string;
             changeReason: null | string;
+        };
+        IntegrationTestResultDto: {
+            success: boolean;
+            provider: string;
+            message: string;
+            /** Format: int64 */
+            latencyMs: number;
         };
         InventoryAdjustmentAuditItem: {
             /** Format: uuid */
@@ -6742,11 +14817,128 @@ export interface components {
         };
         /** @enum {unknown} */
         InventoryAdjustmentStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "APPLIED" | "CANCELLED";
+        InventoryCountDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            countCode: string;
+            scopeLabel: string;
+            shelfCode: null | string;
+            /** Format: uuid */
+            categoryId: null | string;
+            /** Format: uuid */
+            seriesId: null | string;
+            status: components["schemas"]["InventoryCountStatus"];
+            /** Format: int32 */
+            expectedCount: number;
+            /** Format: int32 */
+            scannedCount: number;
+            /** Format: int32 */
+            varianceCount: number;
+            /** Format: int32 */
+            createdAdjustmentRequestCount: number;
+            note: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            closedBy: null | string;
+            closedByName: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            lines: components["schemas"]["InventoryCountLineResponse"][];
+        };
+        InventoryCountLineResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            previousStatus: components["schemas"]["BookCopyStatus"];
+            expectedStatus: components["schemas"]["BookCopyStatus"];
+            isScanned: boolean;
+            /** Format: date-time */
+            scannedAt: null | string;
+            /** Format: uuid */
+            scannedBy: null | string;
+            observedStatus: null | components["schemas"]["BookCopyStatus"];
+            varianceType: null | components["schemas"]["InventoryVarianceType"];
+            note: null | string;
+        };
+        /** @enum {unknown} */
+        InventoryCountStatus: "IN_PROGRESS" | "CLOSED" | "CANCELLED";
+        InventoryCountSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            countCode: string;
+            scopeLabel: string;
+            shelfCode: null | string;
+            /** Format: uuid */
+            categoryId: null | string;
+            /** Format: uuid */
+            seriesId: null | string;
+            status: components["schemas"]["InventoryCountStatus"];
+            /** Format: int32 */
+            expectedCount: number;
+            /** Format: int32 */
+            scannedCount: number;
+            /** Format: int32 */
+            varianceCount: number;
+            note: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            closedBy: null | string;
+            closedByName: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+        };
         /** @enum {unknown} */
         InventoryVarianceType: "MISSING" | "UNEXPECTED_STATUS" | "DAMAGED" | "NONE" | null;
+        IsbnLookupCandidateDto: {
+            source: components["schemas"]["MetadataSource"];
+            externalId: null | string;
+            title: string;
+            subtitle: null | string;
+            authors: string[];
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            isbn10: null | string;
+            isbn13: null | string;
+            format: null | string;
+            /** Format: int32 */
+            pageCount: null | number;
+            language: null | string;
+            description: null | string;
+            categories: string[];
+            coverThumbnailUrl: null | string;
+            /** Format: int64 */
+            suggestedCoverPriceVnd: null | number;
+        };
+        IsbnLookupResponse: {
+            isbn: string;
+            normalizedIsbn: string;
+            source: null | components["schemas"]["MetadataSource"];
+            fallbackUsed: boolean;
+            providerUnavailable: boolean;
+            warningMessage: null | string;
+            candidates: components["schemas"]["IsbnLookupCandidateDto"][];
+        };
         LoginRequest: {
             email: string;
             password: string;
+        };
+        LogoutIncompleteResponse: {
+            code: string;
+            cookiesCleared: boolean;
+            revocationCompleted: boolean;
+            message: string;
         };
         LowStockAlertRowDto: {
             /** Format: uuid */
@@ -6775,6 +14967,22 @@ export interface components {
             lastUpdatedAt: null | string;
             lastUpdatedByName: null | string;
             changeReason: null | string;
+        };
+        MembershipPolicyImpactPreviewDto: {
+            /** Format: int32 */
+            totalCustomers: number;
+            /** Format: int32 */
+            affectedCustomers: number;
+            /** Format: int32 */
+            upgradedCount: number;
+            /** Format: int32 */
+            downgradedCount: number;
+            /** Format: int32 */
+            regularCount: number;
+            /** Format: int32 */
+            silverCount: number;
+            /** Format: int32 */
+            goldCount: number;
         };
         MembershipTierItemDto: {
             name: string;
@@ -6814,6 +15022,11 @@ export interface components {
         };
         /** @enum {unknown} */
         MetadataSource: "MANUAL" | "GOOGLE_BOOKS" | "OPEN_LIBRARY" | null;
+        OpenCashSessionRequest: {
+            /** Format: int64 */
+            openingBalance: number;
+            note?: null | string;
+        };
         OverdueCustomerRowDto: {
             /** Format: uuid */
             slipId: string;
@@ -6841,9 +15054,9 @@ export interface components {
             /** Format: int32 */
             pendingReceiptCopyCount: number;
             /** Format: int32 */
-            vietQrPendingOrFailedCount: number;
+            payOsPendingOrFailedCount: number;
             /** Format: double */
-            vietQrTargetPct: number;
+            payOsTargetPct: number;
         };
         OverviewReportResponse: {
             /** Format: date */
@@ -6870,11 +15083,11 @@ export interface components {
             /** Format: int32 */
             overdueRentalSlipCount: number;
             /** Format: double */
-            vietQrSuccessRatePct: number;
+            payOsSuccessRatePct: number;
             /** Format: int32 */
-            vietQrSucceededCount: number;
+            payOsSucceededCount: number;
             /** Format: int32 */
-            vietQrTotalCount: number;
+            payOsTotalCount: number;
             /** Format: int64 */
             trendTotalAmount: number;
             trendPoints: components["schemas"]["OverviewTrendPointDto"][];
@@ -6915,6 +15128,19 @@ export interface components {
             /** Format: int64 */
             totalAmount: number;
         };
+        PagedResultOfAttendanceRowDto: {
+            items: components["schemas"]["AttendanceRowDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
         PagedResultOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
             /** Format: int32 */
@@ -6954,6 +15180,19 @@ export interface components {
             hasPreviousPage?: boolean;
             hasNextPage?: boolean;
         };
+        PagedResultOfBusinessReportRow: {
+            items: components["schemas"]["BusinessReportRow"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
         PagedResultOfBuybackApprovalItemResponse: {
             items: components["schemas"]["BuybackApprovalItemResponse"][];
             /** Format: int32 */
@@ -6969,6 +15208,19 @@ export interface components {
         };
         PagedResultOfCategoryResponse: {
             items: components["schemas"]["CategoryResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfCustomerBuybackDetailResponse: {
+            items: components["schemas"]["CustomerBuybackDetailResponse"][];
             /** Format: int32 */
             totalCount: number;
             /** Format: int32 */
@@ -7110,6 +15362,45 @@ export interface components {
             hasPreviousPage?: boolean;
             hasNextPage?: boolean;
         };
+        PagedResultOfInventoryCountSummaryResponse: {
+            items: components["schemas"]["InventoryCountSummaryResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfPaymentSummaryResponse: {
+            items: components["schemas"]["PaymentSummaryResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfRentalListItemResponse: {
+            items: components["schemas"]["RentalListItemResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
         PagedResultOfRevenueExpenseDocumentRowDto: {
             items: components["schemas"]["RevenueExpenseDocumentRowDto"][];
             /** Format: int32 */
@@ -7136,6 +15427,71 @@ export interface components {
             hasPreviousPage?: boolean;
             hasNextPage?: boolean;
         };
+        PagedResultOfSaleInvoiceSummaryResponse: {
+            items: components["schemas"]["SaleInvoiceSummaryResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfShiftDto: {
+            items: components["schemas"]["ShiftDto"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfStockOutDetailResponse: {
+            items: components["schemas"]["StockOutDetailResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfStockReceiptSummaryResponse: {
+            items: components["schemas"]["StockReceiptSummaryResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
+        PagedResultOfSupplierResponse: {
+            items: components["schemas"]["SupplierResponse"][];
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalPages?: number;
+            hasPreviousPage?: boolean;
+            hasNextPage?: boolean;
+        };
         PagedResultOfTitleResponse: {
             items: components["schemas"]["TitleResponse"][];
             /** Format: int32 */
@@ -7149,8 +15505,501 @@ export interface components {
             hasPreviousPage?: boolean;
             hasNextPage?: boolean;
         };
+        PatchPayrollEmployeeRequest: {
+            /** Format: int64 */
+            bonus: number;
+            /** Format: int64 */
+            allowance: number;
+            /** Format: int64 */
+            deduction: number;
+            note?: null | string;
+        };
+        PaymentDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: int64 */
+            changeAmount: number;
+            /** Format: uuid */
+            cashSessionId: null | string;
+            /** Format: uuid */
+            saleInvoiceId: null | string;
+            /** Format: uuid */
+            rentalSlipId: null | string;
+            /** Format: uuid */
+            returnId: null | string;
+            /** Format: uuid */
+            stockReceiptId: null | string;
+            /** Format: uuid */
+            workRecordId: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
+            checkoutUrl: null | string;
+            /** Format: date-time */
+            payOsExpiresAt: null | string;
+            bankReference: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+            isExpired: boolean;
+            hasReconciliationIssue: boolean;
+            reconciliationReason: null | string;
+            sourceSummary: null | components["schemas"]["PaymentSourceSummaryDto"];
+        };
         /** @enum {unknown} */
-        PaymentMethod: "CASH" | "BANK_TRANSFER" | null;
+        PaymentDirection: "IN" | "OUT";
+        /** @enum {unknown} */
+        PaymentMethod: "CASH" | "BANK_TRANSFER";
+        /** @enum {unknown} */
+        PaymentReconciliationAction: "APPROVE_AND_SETTLE" | "MARK_RESOLVED" | "IGNORE";
+        PaymentReconciliationItemResponse: {
+            /** Format: uuid */
+            eventId: string;
+            provider: string;
+            externalEventId: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: int64 */
+            amount: number;
+            accountNo: null | string;
+            bankReference: null | string;
+            transferContent: null | string;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
+            /** Format: uuid */
+            paymentId: null | string;
+            paymentNo: null | string;
+            mismatchReason: null | string;
+            status: null | string;
+            /** Format: uuid */
+            resolvedBy: null | string;
+            /** Format: date-time */
+            resolvedAt: null | string;
+            resolutionNote: null | string;
+        };
+        PaymentReconciliationPageResponse: {
+            items: components["schemas"]["PaymentReconciliationItemResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            pendingCount: number;
+        };
+        PaymentSourceLineDto: {
+            /** Format: uuid */
+            id: string;
+            copyBarcode: string;
+            titleName: string;
+            /** Format: int64 */
+            listPrice: number;
+            /** Format: double */
+            discountPct: number;
+            /** Format: int64 */
+            discountAmount: number;
+            /** Format: int64 */
+            finalPrice: number;
+        };
+        PaymentSourceSummaryDto: {
+            sourceType: components["schemas"]["PaymentType"];
+            /** Format: uuid */
+            sourceId: string;
+            sourceCode: null | string;
+            sourceStatus: string;
+            customerName: null | string;
+            customerTier: null | string;
+            /** Format: int64 */
+            subtotal: number;
+            /** Format: int64 */
+            discountTotal: number;
+            /** Format: int64 */
+            totalPayable: number;
+            lines: components["schemas"]["PaymentSourceLineDto"][];
+            /** Format: uuid */
+            customerId?: null | string;
+        };
+        /** @enum {unknown} */
+        PaymentStatus: "PENDING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED";
+        PaymentSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            cashSessionId: null | string;
+            /** Format: uuid */
+            saleInvoiceId: null | string;
+            /** Format: uuid */
+            rentalSlipId: null | string;
+            /** Format: uuid */
+            returnId: null | string;
+            /** Format: uuid */
+            stockReceiptId: null | string;
+            /** Format: uuid */
+            workRecordId: null | string;
+            bankReference: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+            isReversed: boolean;
+        };
+        /** @enum {unknown} */
+        PaymentType: "SALE" | "RENTAL_DEPOSIT" | "RETURN_CHARGE" | "DEPOSIT_REFUND" | "BUYBACK" | "PAYROLL";
+        PayOsIntegrationDto: {
+            /** Format: int16 */
+            expireMinutes: number;
+            /** @default false */
+            isConfigured: boolean;
+            /** @default  */
+            status: string;
+        };
+        PayOsLinkResponse: {
+            /** Format: uuid */
+            paymentId: string;
+            paymentNo: string;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            payOsOrderCode: number;
+            payOsPaymentLinkId: string;
+            checkoutUrl: string;
+            /** Format: date-time */
+            payOsExpiresAt: string;
+            /** Format: int16 */
+            expireMinutes: number;
+        };
+        PayrollAdjustmentDto: {
+            /** Format: uuid */
+            id: string;
+            adjustmentCode: string;
+            sourcePayrollCode: null | string;
+            sourcePeriodKey: null | string;
+            sourceVoucherRef: null | string;
+            /** Format: uuid */
+            employeeId: string;
+            employeeLabel: string;
+            targetPeriodKey: string;
+            category: string;
+            adjustmentType: components["schemas"]["PayrollAdjustmentType"];
+            /** Format: int64 */
+            amount: number;
+            referenceCode: null | string;
+            reason: string;
+            proofUrl: null | string;
+            status: components["schemas"]["PayrollAdjustmentStatus"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        PayrollAdjustmentStatus: "DRAFT" | "APPROVED" | "APPLIED";
+        /** @enum {unknown} */
+        PayrollAdjustmentType: "ADD_NEXT_PERIOD" | "DEDUCT_NEXT_PERIOD";
+        PayrollAuditHistoryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: string;
+            event: string;
+            result: null | string;
+        };
+        PayrollBatchDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            batchNumber: number;
+            method: components["schemas"]["PaymentMethod"];
+            transactionRef: string;
+            /** Format: date-time */
+            payoutAt: string;
+            /** Format: int64 */
+            amount: number;
+            employeeNames: string[];
+            note: null | string;
+            proofUrl: null | string;
+            confirmedByName: string;
+        };
+        PayrollBreakdownDto: {
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            employeeId: string;
+            bonusItems: components["schemas"]["PayrollLineDto"][];
+            allowanceItems: components["schemas"]["PayrollLineDto"][];
+            deductionItems: components["schemas"]["PayrollLineDto"][];
+            cashVariances: components["schemas"]["CashVarianceDto"][];
+        };
+        PayrollEmployeeRowDto: {
+            /** Format: uuid */
+            employeeId: string;
+            /** Format: uuid */
+            entryId: string;
+            employeeCode: string;
+            fullName: string;
+            roleLabel: string;
+            /** Format: double */
+            standardHours: number;
+            /** Format: double */
+            hourlyRate: number;
+            /** Format: int64 */
+            baseSalary: number;
+            /** Format: double */
+            overtimeHours: number;
+            /** Format: int64 */
+            overtimeAmount: number;
+            /** Format: int64 */
+            bonus: number;
+            /** Format: int64 */
+            allowance: number;
+            /** Format: int64 */
+            deduction: number;
+            /** Format: int64 */
+            mandatoryContribution: number;
+            /** Format: int64 */
+            taxAmount: number;
+            /** Format: int64 */
+            netPay: number;
+            payoutStatus: components["schemas"]["WorkRecordPaymentStatus"];
+            zaloStatus: components["schemas"]["ZaloDeliveryStatus"];
+            /** Format: date-time */
+            zaloSentAt: null | string;
+            zaloErrorReason: null | string;
+            zaloLinked: boolean;
+            bankAccount: string;
+            /** Format: date-time */
+            payoutAt: null | string;
+            payoutMethod: null | components["schemas"]["PaymentMethod"];
+            transactionRef: null | string;
+            contributionNote: null | string;
+            bonusItems: components["schemas"]["PayrollLineDto"][];
+            allowanceItems: components["schemas"]["PayrollLineDto"][];
+            deductionItems: components["schemas"]["PayrollLineDto"][];
+        };
+        PayrollKpiDto: {
+            /** Format: int64 */
+            totalNetPay: number;
+            /** Format: int64 */
+            paidAmount: number;
+            /** Format: int64 */
+            remainingAmount: number;
+            /** Format: double */
+            approvedOtHours: number;
+            /** Format: int32 */
+            totalEmployees: number;
+            /** Format: int32 */
+            zaloSentCount: number;
+            /** Format: int32 */
+            zaloUnsentCount: number;
+            /** Format: int32 */
+            zaloFailedCount: number;
+        };
+        PayrollLineDto: {
+            label: string;
+            /** Format: int64 */
+            amount: number;
+            voucherCode: null | string;
+        };
+        PayrollPeriodDetailDto: {
+            periodKey: string;
+            payrollCode: string;
+            periodRangeLabel: string;
+            attendanceSourceCode: string;
+            status: components["schemas"]["PayrollPeriodStatus"];
+            exists: boolean;
+            /** Format: date-time */
+            approvedAt: null | string;
+            approvedByName: null | string;
+            /** Format: date-time */
+            payoutAt: null | string;
+            payoutMethod: null | components["schemas"]["PaymentMethod"];
+            transactionRef: null | string;
+            payoutConfirmedByName: null | string;
+            kpi: components["schemas"]["PayrollKpiDto"];
+            rows: components["schemas"]["PayrollEmployeeRowDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            filteredRowsCount: number;
+            /** Format: int32 */
+            allRowsCount: number;
+            /** Format: int32 */
+            paidRowsCount: number;
+            batches: components["schemas"]["PayrollBatchDto"][];
+            history: components["schemas"]["PayrollAuditHistoryDto"][];
+            pendingAdjustments: components["schemas"]["PayrollAdjustmentDto"][];
+        };
+        PayrollPeriodListItemDto: {
+            periodKey: string;
+            payrollCode: string;
+            periodRangeLabel: string;
+            status: components["schemas"]["PayrollPeriodStatus"];
+            exists: boolean;
+            /** Format: int32 */
+            employeeCount: number;
+            /** Format: int64 */
+            totalNetPay: number;
+            /** Format: int64 */
+            paidAmount: number;
+        };
+        /** @enum {unknown} */
+        PayrollPeriodStatus: "DRAFT" | "APPROVED_UNPAID" | "PARTIALLY_PAID" | "SETTLED";
+        PayslipAdvanceVoucherDto: {
+            voucherCode: string;
+            content: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PayslipAttendanceDayDto: {
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            /** Format: double */
+            standardHours: number;
+            /** Format: double */
+            overtimeHours: number;
+        };
+        PayslipDetailDto: {
+            hasPayslip: boolean;
+            /** Format: uuid */
+            entryId: null | string;
+            payslipCode: string;
+            periodKey: string;
+            periodRange: string;
+            payrollCode: string;
+            attendanceSourceCode: string;
+            payrollStatus: null | components["schemas"]["PayrollPeriodStatus"];
+            paid: boolean;
+            /** Format: date-time */
+            payoutAt: null | string;
+            approvedByName: string;
+            /** Format: date-time */
+            approvedAt: null | string;
+            /** Format: uuid */
+            employeeId: string;
+            employeeCode: string;
+            employeeName: string;
+            employeeRoleLabel: string;
+            storeName: string;
+            bankAccount: string;
+            transactionRef: null | string;
+            /** Format: double */
+            standardHours: number;
+            /** Format: double */
+            hourlyRate: number;
+            /** Format: int64 */
+            baseSalary: number;
+            /** Format: double */
+            overtimeHours: number;
+            /** Format: int64 */
+            overtimeAmount: number;
+            /** Format: int64 */
+            bonus: number;
+            bonusNote: string;
+            /** Format: int64 */
+            allowance: number;
+            allowanceNote: string;
+            /** Format: int64 */
+            mandatoryContribution: number;
+            mandatoryContributionNote: string;
+            /** Format: int64 */
+            taxAmount: number;
+            /** Format: int64 */
+            deduction: number;
+            /** Format: int64 */
+            totalIncome: number;
+            /** Format: int64 */
+            totalDeduction: number;
+            /** Format: int64 */
+            netPay: number;
+            zaloStatus: components["schemas"]["ZaloDeliveryStatus"];
+            /** Format: date-time */
+            zaloSentAt: null | string;
+            zaloLinked: boolean;
+            availablePeriods: components["schemas"]["PayslipPeriodOptionDto"][];
+            attendanceDays: components["schemas"]["PayslipAttendanceDayDto"][];
+            overtimeEntries: components["schemas"]["PayslipOvertimeEntryDto"][];
+            advanceVouchers: components["schemas"]["PayslipAdvanceVoucherDto"][];
+            disputes: components["schemas"]["PayslipDisputeDto"][];
+        };
+        /** @enum {unknown} */
+        PayslipDisputeCategory: "BASE_SALARY" | "OVERTIME" | "BONUS" | "ALLOWANCE" | "DEDUCTION";
+        PayslipDisputeDto: {
+            /** Format: uuid */
+            id: string;
+            disputeCode: string;
+            payslipCode: string;
+            /** Format: uuid */
+            employeeId: string;
+            employeeName: string;
+            category: components["schemas"]["PayslipDisputeCategory"];
+            status: components["schemas"]["PayslipDisputeStatus"];
+            content: string;
+            proofUrl: null | string;
+            /** Format: date-time */
+            submittedAt: string;
+            adminName: null | string;
+            /** Format: date-time */
+            respondedAt: null | string;
+            adminResponse: null | string;
+            calculationNote: null | string;
+            adjustmentNote: null | string;
+            linkedAdjustmentCode: null | string;
+            ownedByActor: boolean;
+        };
+        /** @enum {unknown} */
+        PayslipDisputeStatus: "PENDING_RESPONSE" | "EXPLAINED" | "APPROVED_NEXT_PERIOD_ADJUSTMENT";
+        PayslipOvertimeEntryDto: {
+            /** Format: date */
+            workDate: string;
+            /** Format: date-time */
+            startAt: null | string;
+            /** Format: date-time */
+            endAt: null | string;
+            /** Format: double */
+            hours: number;
+            /** Format: int64 */
+            amount: number;
+        };
+        PayslipPeriodOptionDto: {
+            periodKey: string;
+            paid: boolean;
+        };
+        PreviewMembershipPolicyRequest: {
+            tiers: components["schemas"]["MembershipTierItemDto"][];
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -7158,6 +16007,16 @@ export interface components {
             status?: null | number;
             detail?: null | string;
             instance?: null | string;
+        };
+        PublishRosterRequest: {
+            /** Format: date */
+            weekStart: string;
+        };
+        QuoteSaleRequest: {
+            /** Format: uuid */
+            customerId?: null | string;
+            /** @default false */
+            applyToDraft: boolean;
         };
         RbacMatrixConfigDto: {
             items: components["schemas"]["RbacMatrixItemDto"][];
@@ -7182,6 +16041,126 @@ export interface components {
             password: string;
             phone: string;
         };
+        RegisterResponse: {
+            email: string;
+            fullName: string;
+        };
+        RentalCustomerSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            phone: string;
+            nationalId: null | string;
+            address: null | string;
+            isFlagged: boolean;
+            flagReason: null | string;
+            /** Format: int64 */
+            eligibleSpend: number;
+        };
+        RentalDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            slipNo: string;
+            status: components["schemas"]["RentalSlipStatus"];
+            /** Format: date */
+            rentDate: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            activatedAt: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            customer: components["schemas"]["RentalCustomerSummaryResponse"];
+            tier: components["schemas"]["RentalTierSnapshotResponse"];
+            lines: components["schemas"]["RentalLineItemResponse"][];
+            extensions: components["schemas"]["RentalExtensionItemResponse"][];
+            payments: components["schemas"]["RentalPaymentItemResponse"][];
+            /** Format: int64 */
+            totalDeposit: number;
+            requiresIdentityVerification: boolean;
+            hasRequiredIdentity: boolean;
+            /** Format: int64 */
+            estimatedRentFee: number;
+            /** Format: int64 */
+            estimatedExtensionFee: number;
+            /** Format: int16 */
+            previewDays: null | number;
+            /** Format: int64 */
+            previewFeeForRequestedDays: null | number;
+            isOverdue: boolean;
+            policy: components["schemas"]["RentalPolicySnapshotResponse"];
+            rejectedLines?: components["schemas"]["RentalRejectedLineResponse"][];
+        };
+        RentalExtensionItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            rentalLineId: string;
+            copyBarcode: string;
+            /** Format: int16 */
+            seq: number;
+            /** Format: date-time */
+            extendedAt: string;
+            /** Format: int16 */
+            daysAdded: number;
+            /** Format: int64 */
+            extensionFee: number;
+            /** Format: date-time */
+            oldDueAt: string;
+            /** Format: date-time */
+            newDueAt: string;
+            /** Format: uuid */
+            performedBy: string;
+            performedByName: string;
+        };
+        RentalLineItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            volumeLabel: null | string;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** Format: int64 */
+            dailyRate: number;
+            /** Format: int64 */
+            bookPriceSnapshot: number;
+            /** Format: int64 */
+            depositAmount: number;
+            /** Format: double */
+            rentDiscountPct: number;
+            /** Format: int16 */
+            initialDays: number;
+            /** Format: int16 */
+            totalDays: number;
+            /** Format: date-time */
+            dueAt: string;
+            isOverdue: boolean;
+            /** Format: int16 */
+            extensionCount: number;
+            /** Format: int64 */
+            baseRentFee: number;
+            /** Format: int64 */
+            extensionFeeTotal: number;
+            status: components["schemas"]["RentalLineStatus"];
+            copyCondition: null | components["schemas"]["CopyCondition"];
+            damageNote: null | string;
+            damageNeedsApproval: boolean;
+            damageApprovalStatus: null | components["schemas"]["ApprovalStatus"];
+            /** Format: int64 */
+            chargedDamagePenalty: number;
+            /** Format: uuid */
+            damageApprovedBy: null | string;
+            damageApprovalReason: null | string;
+            /** Format: uuid */
+            editionId?: null | string;
+        };
+        /** @enum {unknown} */
+        RentalLineStatus: "PENDING_DEPOSIT" | "RENTING" | "RETURNED" | "LOST" | "CANCELLED";
         RentalLineSummary: {
             /** Format: uuid */
             lineId: string;
@@ -7193,6 +16172,59 @@ export interface components {
             status: string;
             /** Format: int64 */
             depositAmount: number;
+        };
+        RentalListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            slipNo: string;
+            status: components["schemas"]["RentalSlipStatus"];
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            customerPhone: string;
+            tierName: components["schemas"]["MembershipTierName"];
+            /** Format: date */
+            rentDate: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            activatedAt: null | string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            bookCount: number;
+            /** Format: int64 */
+            totalDeposit: number;
+            /** Format: date-time */
+            earliestDueAt: null | string;
+            /** Format: date-time */
+            latestDueAt: null | string;
+            isOverdue: boolean;
+            /** Format: int16 */
+            maxExtensionCountUsed: number;
+            /** Format: int16 */
+            maxExtensionsAllowed: number;
+        };
+        RentalPaymentItemResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            idempotencyKey: string;
+            direction: components["schemas"]["PaymentDirection"];
+            paymentType: components["schemas"]["PaymentType"];
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            amount: number;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: uuid */
+            cashSessionId: null | string;
+            /** Format: int64 */
+            cashReceived: null | number;
+            bankReference: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
         };
         RentalPolicyConfigDto: {
             /** Format: double */
@@ -7213,6 +16245,50 @@ export interface components {
             lastUpdatedByName: null | string;
             changeReason: null | string;
         };
+        RentalPolicySnapshotResponse: {
+            /** Format: double */
+            depositRatePct: number;
+            /** Format: int16 */
+            maxExtensions: number;
+            /** Format: int16 */
+            extensionDaysPerTime: number;
+            /** Format: int16 */
+            gracePeriodHours: number;
+            /** Format: double */
+            latePenaltyRatePct: number;
+            damagePenalties: components["schemas"]["DamagePenaltyConfigDto"][];
+        };
+        RentalRejectedLineResponse: {
+            copyBarcode: string;
+            reason: string;
+        };
+        /** @enum {unknown} */
+        RentalSlipStatus: "DRAFT" | "AWAITING_DEPOSIT" | "ACTIVE" | "RETURNED" | "CANCELLED";
+        RentalTierSnapshotResponse: {
+            /** Format: uuid */
+            tierId: string;
+            name: components["schemas"]["MembershipTierName"];
+            /** Format: int16 */
+            maxBooks: number;
+            /** Format: int16 */
+            maxRentalDays: number;
+            /** Format: double */
+            rentDiscountPct: number;
+            /** Format: int32 */
+            heldBookCount: number;
+            /** Format: int32 */
+            remainingBookQuota: number;
+        };
+        RequestBuybackReversalRequest: {
+            reason: string;
+        };
+        RequestPaymentReversalRequest: {
+            reason: string;
+        };
+        RequestSaleReversalRequest: {
+            reason: string;
+            refundMethod?: components["schemas"]["PaymentMethod"];
+        };
         ResendVerificationRequest: {
             email: string;
         };
@@ -7220,6 +16296,143 @@ export interface components {
             token: string;
             newPassword: string;
         };
+        ResolvePaymentReconciliationRequest: {
+            action: components["schemas"]["PaymentReconciliationAction"];
+            reason: string;
+            /** Format: uuid */
+            targetPaymentId?: null | string;
+        };
+        RespondPayslipDisputeRequest: {
+            status: components["schemas"]["PayslipDisputeStatus"];
+            adminResponse: string;
+            calculationNote?: null | string;
+            adjustmentNote?: null | string;
+            /** Format: int64 */
+            adjustmentAmount?: null | number;
+            adjustmentType?: null | components["schemas"]["PayrollAdjustmentType"];
+        };
+        ReturnLineEvaluationRequest: {
+            copyBarcode: string;
+            condition: components["schemas"]["CopyCondition"];
+            damageConditionName?: null | string;
+            /** @default false */
+            isCustomDamage: boolean;
+            /** Format: int64 */
+            customDamagePenaltyAmount?: null | number;
+            damageNote?: null | string;
+        };
+        ReturnLineQuoteItemResponse: {
+            /** Format: uuid */
+            rentalLineId: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            volumeLabel: null | string;
+            /** Format: int64 */
+            depositAmount: number;
+            /** Format: int64 */
+            bookPriceSnapshot: number;
+            /** Format: int64 */
+            dailyRate: number;
+            /** Format: double */
+            rentDiscountPct: number;
+            /** Format: int16 */
+            initialDays: number;
+            /** Format: int16 */
+            totalDays: number;
+            /** Format: int16 */
+            actualDaysHeld: number;
+            condition: components["schemas"]["CopyCondition"];
+            copyStatusAfter: components["schemas"]["BookCopyStatus"];
+            /** Format: int16 */
+            lateDays: number;
+            /** Format: int64 */
+            chargedRentFee: number;
+            /** Format: int64 */
+            chargedExtensionFee: number;
+            /** Format: int64 */
+            chargedLatePenalty: number;
+            /** Format: int64 */
+            chargedDamagePenalty: number;
+            /** Format: int64 */
+            lostRetainedAmount: number;
+            /** Format: int64 */
+            lineTotalObligation: number;
+            /** Format: int64 */
+            lineNetSettlement: number;
+            damageConditionName: null | string;
+            damageNote: null | string;
+            isCustomDamage: boolean;
+            requiresApproval: boolean;
+            damageApprovalStatus: null | components["schemas"]["ApprovalStatus"];
+            damageApprovalReason: null | string;
+        };
+        ReturnQuoteRequest: {
+            items: components["schemas"]["ReturnLineEvaluationRequest"][];
+            /** Format: date-time */
+            returnedAt?: null | string;
+        };
+        ReturnQuoteResponse: {
+            /** Format: uuid */
+            slipId: string;
+            slipNo: string;
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            tierName: components["schemas"]["MembershipTierName"];
+            /** Format: date-time */
+            activatedAt: string;
+            /** Format: date-time */
+            evaluatedAt: string;
+            /** Format: int64 */
+            totalDeposit: number;
+            /** Format: int64 */
+            totalRentFee: number;
+            /** Format: int64 */
+            totalExtensionFee: number;
+            /** Format: int64 */
+            totalLatePenalty: number;
+            /** Format: int64 */
+            totalDamagePenalty: number;
+            /** Format: int64 */
+            totalLostRetained: number;
+            /** Format: int64 */
+            totalObligation: number;
+            /** Format: int64 */
+            netSettlement: number;
+            /** Format: int64 */
+            refundAmount: number;
+            /** Format: int64 */
+            additionalAmountDue: number;
+            /** Format: int64 */
+            eligibleSpendGain: number;
+            canSettle: boolean;
+            blockingReasons: string[];
+            lines: components["schemas"]["ReturnLineQuoteItemResponse"][];
+        };
+        ReturnSettlementResponse: {
+            /** Format: uuid */
+            returnId: string;
+            returnNo: string;
+            /** Format: uuid */
+            slipId: string;
+            slipNo: string;
+            status: components["schemas"]["ReturnStatus"];
+            /** Format: date-time */
+            returnedAt: string;
+            /** Format: date-time */
+            settledAt: string;
+            quote: components["schemas"]["ReturnQuoteResponse"];
+            payment: null | components["schemas"]["RentalPaymentItemResponse"];
+            /** Format: int64 */
+            newEligibleSpend: number;
+            previousTierName: components["schemas"]["MembershipTierName"];
+            newTierName: components["schemas"]["MembershipTierName"];
+            tierChanged: boolean;
+        };
+        /** @enum {unknown} */
+        ReturnStatus: "DRAFT" | "AWAITING_DEPOSIT" | "READY" | "SETTLED" | "CANCELLED";
         RevenueBreakdownDto: {
             /** Format: int64 */
             counterSales: number;
@@ -7288,8 +16501,128 @@ export interface components {
             /** Format: int64 */
             expenseAmount: number;
         };
+        RevokeOtherSessionsResponse: {
+            /** Format: int32 */
+            revokedCount: number;
+        };
         /** @enum {unknown} */
         RoleName: "ADMIN" | "CASHIER" | "INVENTORY_MANAGER";
+        RosterPublishStatusDto: {
+            /** Format: date */
+            weekStart: string;
+            isPublished: boolean;
+            /** Format: date-time */
+            publishedAtUtc: null | string;
+            /** Format: uuid */
+            publishedBy: null | string;
+            publishedByName: null | string;
+            /** Format: int32 */
+            shiftCount: number;
+        };
+        SaleCustomerSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            phone: string;
+            tierName: components["schemas"]["MembershipTierName"];
+            /** Format: double */
+            saleDiscountPct: number;
+            /** Format: int64 */
+            eligibleSpend: number;
+        };
+        SaleInvoiceDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            invoiceNo: null | string;
+            status: components["schemas"]["SaleInvoiceStatus"];
+            /** Format: uuid */
+            cashSessionId: string;
+            /** Format: uuid */
+            customerId: null | string;
+            isWalkIn: boolean;
+            customer: null | components["schemas"]["SaleCustomerSummaryResponse"];
+            appliedTierName: components["schemas"]["MembershipTierName"];
+            /** Format: double */
+            appliedDiscountPct: number;
+            /** Format: int64 */
+            subtotal: number;
+            /** Format: int64 */
+            discountTotal: number;
+            /** Format: int64 */
+            totalPayable: number;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+            isWithinReversalWindow: boolean;
+            hasReversedLines: boolean;
+            lines: components["schemas"]["SaleInvoiceLineResponse"][];
+            payments: components["schemas"]["SalePaymentSummaryResponse"][];
+        };
+        SaleInvoiceLineResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            /** Format: uuid */
+            editionId: string;
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** Format: int64 */
+            listPrice: number;
+            /** Format: double */
+            discountPct: number;
+            /** Format: int64 */
+            discountAmount: number;
+            /** Format: int64 */
+            finalPrice: number;
+            status: components["schemas"]["SaleInvoiceLineStatus"];
+        };
+        /** @enum {unknown} */
+        SaleInvoiceLineStatus: "ACTIVE" | "REVERSED";
+        /** @enum {unknown} */
+        SaleInvoiceStatus: "DRAFT" | "PAID" | "CANCELLED";
+        SaleInvoiceSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            invoiceNo: null | string;
+            status: components["schemas"]["SaleInvoiceStatus"];
+            /** Format: uuid */
+            cashSessionId: string;
+            /** Format: uuid */
+            customerId: null | string;
+            customerName: null | string;
+            customerPhone: null | string;
+            isWalkIn: boolean;
+            /** Format: int64 */
+            subtotal: number;
+            /** Format: int64 */
+            discountTotal: number;
+            /** Format: int64 */
+            totalPayable: number;
+            /** Format: int32 */
+            lineCount: number;
+            primaryPaymentMethod: null | components["schemas"]["PaymentMethod"];
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+            isWithinReversalWindow: boolean;
+            hasReversedLines: boolean;
+        };
         SaleLineSummary: {
             /** Format: uuid */
             lineId: string;
@@ -7303,6 +16636,81 @@ export interface components {
             /** Format: int64 */
             finalPrice: number;
             status: string;
+        };
+        SalePaymentSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            paymentNo: string;
+            method: components["schemas"]["PaymentMethod"];
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            cashReceived: null | number;
+            /** Format: int64 */
+            changeAmount: number;
+            /** Format: int64 */
+            payOsOrderCode: null | number;
+            payOsPaymentLinkId: null | string;
+            bankReference: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: null | string;
+        };
+        SaleQuoteLineResponse: {
+            /** Format: uuid */
+            lineId: string;
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            volumeLabel: null | string;
+            /** Format: int64 */
+            snapshotListPrice: number;
+            /** Format: int64 */
+            currentListPrice: number;
+            /** Format: double */
+            discountPct: number;
+            /** Format: int64 */
+            discountAmount: number;
+            /** Format: int64 */
+            finalPrice: number;
+            priceChangedSinceScan: boolean;
+        };
+        SaleQuoteResponse: {
+            /** Format: uuid */
+            invoiceId: string;
+            status: components["schemas"]["SaleInvoiceStatus"];
+            /** Format: uuid */
+            previewCustomerId: null | string;
+            isWalkIn: boolean;
+            appliedTierName: components["schemas"]["MembershipTierName"];
+            /** Format: double */
+            appliedDiscountPct: number;
+            appliedToDraft: boolean;
+            /** Format: int64 */
+            subtotal: number;
+            /** Format: int64 */
+            discountTotal: number;
+            /** Format: int64 */
+            totalPayable: number;
+            lines: components["schemas"]["SaleQuoteLineResponse"][];
+        };
+        ScanInventoryCountLineRequest: {
+            copyBarcode: string;
+            observedStatus?: null | components["schemas"]["BookCopyStatus"];
+            note?: null | string;
+        };
+        SendPayrollZaloRequest: {
+            employeeIds?: null | string[];
+        };
+        SendPayrollZaloResultDto: {
+            /** Format: int32 */
+            sentCount: number;
+            /** Format: int32 */
+            failedCount: number;
+            results: components["schemas"]["ZaloSendResultDto"][];
         };
         SendTestEmailRequest: {
             recipientEmail: string;
@@ -7322,6 +16730,33 @@ export interface components {
             beforeJson: null | string;
             afterJson: string;
         };
+        SettleReturnRequest: {
+            items: components["schemas"]["ReturnLineEvaluationRequest"][];
+            idempotencyKey: string;
+            settlementMethod?: null | components["schemas"]["PaymentMethod"];
+            /** Format: int64 */
+            cashReceived?: null | number;
+            bankReference?: null | string;
+        };
+        ShiftDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employeeId: string;
+            /** Format: date */
+            workDate: string;
+            /** Format: int16 */
+            shiftNo: number;
+            /** Format: date-time */
+            checkInAt: null | string;
+            /** Format: date-time */
+            checkOutAt: null | string;
+            attendanceStatus: components["schemas"]["AttendanceStatus"];
+            /** Format: int32 */
+            workedMinutes: number;
+            /** Format: int32 */
+            overtimeMinutes: number;
+        };
         SmtpIntegrationDto: {
             host: string;
             /** Format: int32 */
@@ -7331,8 +16766,184 @@ export interface components {
             password: string;
             status: string;
         };
+        StockOutDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            stockOutType: string;
+            stockOutTypeLabel: string;
+            status: components["schemas"]["ApprovalStatus"];
+            reason: string;
+            evidenceFileName: null | string;
+            /** Format: int32 */
+            copyCount: number;
+            /** Format: int64 */
+            totalCost: number;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            approvedBy: null | string;
+            approvedByName: null | string;
+            /** Format: date-time */
+            approvedAt: null | string;
+            lines: components["schemas"]["StockOutLineResponse"][];
+            history: components["schemas"]["StockOutHistoryItemResponse"][];
+        };
+        StockOutHistoryItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: string;
+            action: string;
+            note: null | string;
+        };
+        StockOutLineRequest: {
+            copyBarcode: string;
+            lineReason?: null | string;
+        };
+        StockOutLineResponse: {
+            /** Format: uuid */
+            copyId: string;
+            copyBarcode: string;
+            titleName: string;
+            conditionGrade: string;
+            conditionNote: null | string;
+            /** Format: int64 */
+            costPrice: number;
+            currentStatus: string;
+            targetStatus: string;
+            lineReason: null | string;
+        };
+        StockReceiptDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            sourceType: components["schemas"]["StockReceiptSourceType"];
+            /** Format: uuid */
+            supplierId: null | string;
+            supplierCode: null | string;
+            supplierName: null | string;
+            status: components["schemas"]["ApprovalStatus"];
+            /** Format: int64 */
+            totalAmount: number;
+            /** Format: int32 */
+            lineCount: number;
+            /** Format: int32 */
+            totalCopies: number;
+            /** Format: int32 */
+            generatedCopyCount: number;
+            note: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+            lines: components["schemas"]["StockReceiptLineResponse"][];
+        };
+        StockReceiptLineResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            editionId: string;
+            /** Format: uuid */
+            titleId: string;
+            titleName: string;
+            volumeLabel: null | string;
+            isbn: null | string;
+            publisher: null | string;
+            /** Format: int16 */
+            publishYear: null | number;
+            editionStatement: null | string;
+            format: null | string;
+            /** Format: int64 */
+            coverPrice: number;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int64 */
+            unitCost: number;
+            conditionGrade: components["schemas"]["ConditionGrade"];
+            conditionNote: null | string;
+            availability: components["schemas"]["BookChannelAvailability"];
+            /** Format: int64 */
+            sellingPrice: null | number;
+            /** Format: int64 */
+            rentalRate: null | number;
+            /** Format: int32 */
+            generatedCopyCount: number;
+            firstBarcode: null | string;
+            lastBarcode: null | string;
+            barcodes: string[];
+            copyStatus: null | components["schemas"]["BookCopyStatus"];
+        };
         /** @enum {unknown} */
         StockReceiptSourceType: "SUPPLIER" | "CUSTOMER_BUYBACK";
+        StockReceiptSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            sourceType: components["schemas"]["StockReceiptSourceType"];
+            /** Format: uuid */
+            supplierId: null | string;
+            supplierCode: null | string;
+            supplierName: null | string;
+            status: components["schemas"]["ApprovalStatus"];
+            /** Format: int64 */
+            totalAmount: number;
+            /** Format: int32 */
+            lineCount: number;
+            /** Format: int32 */
+            totalCopies: number;
+            /** Format: int32 */
+            generatedCopyCount: number;
+            note: null | string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+        };
+        SupplierResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            phone: null | string;
+            address: null | string;
+            taxCode: null | string;
+            isActive: boolean;
+            /** Format: int32 */
+            receiptCount: number;
+            /** Format: int64 */
+            totalImportAmount: number;
+            /** Format: int64 */
+            pendingAmount: number;
+            /** Format: int32 */
+            pendingReceiptCount: number;
+        };
+        SupplierStatsResponse: {
+            /** Format: int32 */
+            activeCount: number;
+            /** Format: int32 */
+            inactiveCount: number;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int64 */
+            totalImportAmount: number;
+            /** Format: int64 */
+            totalPendingAmount: number;
+            /** Format: int32 */
+            pendingReceiptCount: number;
+        };
         TaxDeclarationReportResponse: {
             periodType: string;
             /** Format: int32 */
@@ -7385,6 +16996,12 @@ export interface components {
             documentCount: number;
             /** Format: int64 */
             amount: number;
+        };
+        TestIsbnIntegrationRequest: {
+            isbn?: null | string;
+        };
+        TestSmtpIntegrationRequest: {
+            recipientEmail?: null | string;
         };
         TitleDetailResponse: {
             /** Format: uuid */
@@ -7453,6 +17070,12 @@ export interface components {
             /** Format: int32 */
             rentalCount: number;
         };
+        UnlockEmployeeRequest: {
+            reason?: null | string;
+        };
+        UnlockPayrollRequest: {
+            reason: string;
+        };
         UpdateApprovalStatusRequestDto: {
             status: components["schemas"]["ApprovalStatus"];
             reason: null | string;
@@ -7485,6 +17108,14 @@ export interface components {
         };
         UpdateBookSeriesStatusRequest: {
             isActive: boolean;
+        };
+        UpdateBuybackPolicyRequest: {
+            /** Format: int64 */
+            singleItemApprovalLimit: number;
+            /** Format: int64 */
+            slipTotalApprovalLimit: number;
+            grades: components["schemas"]["BuybackGradeRuleDto"][];
+            changeReason: string;
         };
         UpdateCategoryRequest: {
             name: string;
@@ -7538,8 +17169,26 @@ export interface components {
         UpdateEditionStatusRequest: {
             isActive: boolean;
         };
+        UpdateEditionThresholdsRequest: {
+            /** Format: int32 */
+            minStockSale?: null | number;
+            /** Format: int32 */
+            minStockRental?: null | number;
+        };
+        UpdateEmployeeRequest: {
+            email: string;
+            fullName: string;
+            phone: string;
+            jobTitle: null | string;
+            status: components["schemas"]["EmployeeStatus"];
+            reason?: null | string;
+            /** Format: double */
+            hourlyRate?: null | number;
+            bankName?: null | string;
+            bankAccountNumber?: null | string;
+        };
         UpdateIntegrationsRequest: {
-            vietQr?: null | components["schemas"]["VietQrIntegrationDto"];
+            payOs?: null | components["schemas"]["UpdatePayOsIntegrationDto"];
             zaloOa?: null | components["schemas"]["ZaloOaIntegrationDto"];
             bookMetadata?: null | components["schemas"]["BookMetadataIntegrationDto"];
             smtp?: null | components["schemas"]["SmtpIntegrationDto"];
@@ -7553,6 +17202,14 @@ export interface components {
         UpdateMembershipPolicyRequest: {
             tiers: components["schemas"]["MembershipTierItemDto"][];
             changeReason: string;
+        };
+        UpdatePayOsIntegrationDto: {
+            /** Format: int16 */
+            expireMinutes: number;
+        };
+        UpdateProfileRequest: {
+            fullName: string;
+            phone: string;
         };
         UpdateRbacMatrixRequest: {
             items: components["schemas"]["RbacMatrixItemDto"][];
@@ -7569,6 +17226,26 @@ export interface components {
             latePenaltyRatePct: number;
             damagePenalties: null | components["schemas"]["DamagePenaltyConfigDto"][];
             changeReason: string;
+        };
+        UpdateSaleCustomerRequest: {
+            /** Format: uuid */
+            customerId: null | string;
+        };
+        UpdateStockReceiptRequest: {
+            /** Format: uuid */
+            supplierId: string;
+            note?: null | string;
+            lines?: null | components["schemas"]["CreateStockReceiptLineRequest"][];
+        };
+        UpdateSupplierRequest: {
+            name: string;
+            phone?: null | string;
+            address?: null | string;
+            taxCode?: null | string;
+            isActive?: null | boolean;
+        };
+        UpdateSupplierStatusRequest: {
+            isActive: boolean;
         };
         UpdateTitleRequest: {
             name: string;
@@ -7588,7 +17265,7 @@ export interface components {
             isActive: boolean;
         };
         /** @enum {unknown} */
-        UploadOwnerType: "BOOK_SERIES_IMAGE" | "TITLE_IMAGE" | "EDITION_IMAGE" | "BOOK_COPY_IMAGE" | "RENTAL_LINE_IMAGE" | "STOCK_RECEIPT_IMAGE" | null;
+        UploadOwnerType: "BOOK_SERIES_IMAGE" | "TITLE_IMAGE" | "EDITION_IMAGE" | "BOOK_COPY_IMAGE" | "RENTAL_LINE_IMAGE" | "STOCK_RECEIPT_IMAGE" | "HR_REQUEST_PROOF" | "PAYSLIP_DISPUTE_PROOF" | "PAYROLL_PAYOUT_PROOF" | "EMPLOYEE_AVATAR" | null;
         UploadSignatureRequest: {
             ownerType: null | components["schemas"]["UploadOwnerType"];
         };
@@ -7609,17 +17286,10 @@ export interface components {
         VerifyRequest: {
             token: string;
         };
-        VietQrIntegrationDto: {
-            bankName: string;
-            accountNo: string;
-            accountHolder: string;
-            apiKey: string;
-            checksumSecret: string;
-            /** Format: int16 */
-            expireMinutes: number;
-            webhookUrl: string;
-            status: string;
-        };
+        /** @enum {unknown} */
+        WorkRecordPaymentStatus: "UNPAID" | "PAID";
+        /** @enum {unknown} */
+        ZaloDeliveryStatus: "UNSENT" | "SENT" | "FAILED";
         ZaloOaIntegrationDto: {
             appId: string;
             oaId: string;
@@ -7631,6 +17301,14 @@ export interface components {
             templateDepositSettled: string;
             reminderSchedule: string;
             status: string;
+        };
+        ZaloSendResultDto: {
+            /** Format: uuid */
+            entryId: string;
+            status: components["schemas"]["ZaloDeliveryStatus"];
+            /** Format: date-time */
+            sentAt: null | string;
+            errorReason: null | string;
         };
     };
     responses: never;

@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { hrPaths } from '@/features/hr/hr.route'
+import { ApprovalsInboxTable } from '../components/ApprovalsInboxTable'
+import { useSearchParamState } from '@/hooks/useSearchParamState'
 import { useNavigate } from 'react-router-dom'
 import { MainLayout } from '@/components/layout'
-import { Button, SelectBox, StatCard } from '@/components/common'
+import { Button, SelectBox } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { useAuth } from '@/features/auth/auth.hook'
 import { normalizeRoleCode } from '@/features/auth/role'
 import { usePermissions } from '@/hooks/usePermissions'
 import { workspacePathFor } from '@/features/workspace/workspace.route'
 import {
+  useApprovalsInboxQuery,
   useApprovalsOverviewStatsQuery,
   useApprovalsQuery,
   useApprovalsStatsQuery,
@@ -20,7 +24,8 @@ import {
 } from '../approvals.presentation'
 import type { ApprovalTabKey, InventoryAdjustmentQuery, InventoryAdjustmentStatus } from '../approvals.type'
 import { AdjustmentDetailDrawer } from '../components/AdjustmentDetailDrawer'
-import { ApprovalTabBar, getVisibleApprovalTabs } from '../components/ApprovalTabBar'
+import { ApprovalTabBar } from '../components/ApprovalTabBar'
+import { getVisibleApprovalTabs } from '../approvals-tabs'
 import { BuybackApprovalsTable } from '../components/BuybackApprovalsTable'
 import { BuybackDetailDrawer } from '../components/BuybackDetailDrawer'
 import { CreateAdjustmentModal } from '../components/CreateAdjustmentModal'
@@ -28,6 +33,9 @@ import { DamagePenaltyApprovalsTable } from '../components/DamagePenaltyApproval
 import { DamagePenaltyDetailDrawer } from '../components/DamagePenaltyDetailDrawer'
 import { DisposalReversalApprovalsTable } from '../components/DisposalReversalApprovalsTable'
 import { DisposalReversalDetailDrawer } from '../components/DisposalReversalDetailDrawer'
+import { CashSessionApprovalsTable } from '../components/CashSessionApprovalsTable'
+import { CashSessionApprovalDetailDrawer } from '../components/CashSessionApprovalDetailDrawer'
+import type { CashApprovalSelection } from '../components/CashSessionApprovalDetailDrawer'
 
 export default function ApprovalsPage() {
   const navigate = useNavigate()
@@ -46,16 +54,14 @@ export default function ApprovalsPage() {
   )
   const firstVisibleTab = visibleTabs[0]?.key ?? 'old-book-price'
 
-  const [activeTab, setActiveTab] = useState<ApprovalTabKey>(firstVisibleTab)
+  const [tabParam, setActiveTab] = useSearchParamState('tab')
+  const activeTab = (tabParam ?? firstVisibleTab) as ApprovalTabKey
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<InventoryAdjustmentStatus | ''>('')
   const [page, setPage] = useState(1)
   const pageSize = 10
   const canReadInventoryAdjustment = visibleTabs.some((tab) => tab.key === 'inventory-adjustment')
 
-  useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.key === activeTab)) setActiveTab(firstVisibleTab)
-  }, [activeTab, firstVisibleTab, visibleTabs])
   const effectiveActiveTab = visibleTabs.some((tab) => tab.key === activeTab)
     ? activeTab
     : firstVisibleTab
@@ -65,6 +71,7 @@ export default function ApprovalsPage() {
   const [selectedBuybackId, setSelectedBuybackId] = useState<string | null>(null)
   const [selectedDamageId, setSelectedDamageId] = useState<string | null>(null)
   const [selectedDisposalId, setSelectedDisposalId] = useState<string | null>(null)
+  const [cashSelection, setCashSelection] = useState<CashApprovalSelection | null>(null)
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
 
@@ -75,16 +82,16 @@ export default function ApprovalsPage() {
     status: statusFilter || undefined,
   }
 
-  const { data: pageResult, isLoading } = useApprovalsQuery(queryParams, canReadInventoryAdjustment)
+  const { data: pageResult, isLoading, isError: isListError, refetch: refetchList } = useApprovalsQuery(queryParams, canReadInventoryAdjustment)
   const { data: stats } = useApprovalsStatsQuery(canReadInventoryAdjustment)
-  const { data: overviewStats } = useApprovalsOverviewStatsQuery(canReadInventoryAdjustment)
+  const { data: overviewStats, isError: isOverviewError, refetch: refetchOverview } = useApprovalsOverviewStatsQuery(visibleTabs.length > 0)
 
-  const currentUser = session?.user ?? { name: 'Người dùng nội bộ', role: 'Chưa xác thực' }
+  const currentUser = session?.user
   const currentUserId = session?.user?.id
   const isAdmin = role === 'ADMIN'
 
   const navigateFromSidebar = (item: string) => {
-    const path = workspacePathFor(item, roleCode)
+    const path = workspacePathFor(item, roleCode, permissions.permissionCodes, permissionStatus)
     if (path) navigate(path)
   }
 
@@ -94,16 +101,17 @@ export default function ApprovalsPage() {
     }
   }
 
-  // Aggregate KPI stats from overviewStats or fallback to stats
-  const pendingCount = overviewStats?.pendingCount ?? stats?.pendingApproval ?? 0
-  const totalCount = overviewStats?.totalCount ?? stats?.total ?? 0
-  const approvedCount = overviewStats?.approvedCount ?? ((stats?.approved ?? 0) + (stats?.applied ?? 0))
-  const rejectedCount = overviewStats?.rejectedCount ?? ((stats?.rejected ?? 0) + (stats?.cancelled ?? 0))
+  const canReadInbox = visibleTabs.some((tab) => tab.key === 'inbox')
+  // A one-row request only to read the per-kind pending counts (includes HR requests).
+  const inboxSummary = useApprovalsInboxQuery({ status: 'PENDING', page: 1, pageSize: 1 }, canReadInbox)
+  const inboxPending = (inboxSummary.data?.pendingByType ?? []).reduce((sum, entry) => sum + entry.pending, 0)
   const approvalCounts: Record<ApprovalTabKey, number> = {
+    inbox: inboxPending,
     'old-book-price': overviewStats?.buybackPending ?? 0,
     'damage-penalty': overviewStats?.damagePenaltyPending ?? 0,
     'inventory-adjustment': overviewStats?.inventoryAdjustmentPending ?? stats?.pendingApproval ?? 0,
     'disposal-reversal': overviewStats?.disposalReversalPending ?? 0,
+    'cash-sessions': overviewStats?.cashSessionPending ?? 0,
   }
 
   const handleSelectTab = (tab: ApprovalTabKey) => {
@@ -119,51 +127,43 @@ export default function ApprovalsPage() {
               onClick={() => setIsCreateModalOpen(true)}
               variant="primary"
             >
-              + Lập đề nghị điều chỉnh kho
+              Lập đề nghị điều chỉnh
             </Button>
           </div>
         ) : undefined
       }
-      breadcrumbs={[
-        { label: 'Không gian làm việc' },
-        { label: 'Phê duyệt', to: '/approvals' },
-        { label: 'Trung tâm Phê duyệt ngoại lệ' },
-      ]}
+      breadcrumbs={[{ label: 'Phê duyệt' }]}
       currentPath="approvals"
       onNavigate={navigateFromSidebar}
       onSignOut={signOut}
-      pageTitle="Trung tâm Phê duyệt ngoại lệ"
+      pageTitle="Phê duyệt"
       pageHeaderContent={<ApprovalTabBar activeTab={effectiveActiveTab} counts={approvalCounts} onSelectTab={handleSelectTab} tabs={visibleTabs} />}
       user={currentUser}
     >
       <div className="space-y-6">
-        {/* 4 StatCards KPI Overview */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            description="Tất cả 4 phân hệ ngoại lệ"
-            label="Chờ xử lý"
-            value={pendingCount}
-            valueColor={pendingCount > 0 ? 'amber' : 'default'}
+        {isOverviewError && visibleTabs.length > 0 && (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            Không tải được số liệu tổng quan phê duyệt. <button type="button" className="underline" onClick={() => void refetchOverview()}>Thử lại</button>
+          </div>
+        )}
+
+        {effectiveActiveTab === 'inbox' && (
+          <ApprovalsInboxTable
+            onOpen={(item) => {
+              switch (item.type) {
+                case 'BUYBACK': setSelectedBuybackId(item.sourceId); break
+                case 'DAMAGE_PENALTY': setSelectedDamageId(item.sourceId); break
+                case 'INVENTORY_ADJUSTMENT': setSelectedRequestId(item.sourceId); break
+                case 'REVERSAL': setSelectedDisposalId(item.sourceId); break
+                case 'CASH_VARIANCE': setCashSelection({ sessionId: item.sourceId }); break
+                case 'CASH_ADJUSTMENT':
+                  if (item.parentId) setCashSelection({ sessionId: item.parentId, adjustmentId: item.sourceId })
+                  break
+                case 'HR_REQUEST': navigate(`${hrPaths.requests}?tab=pending`); break
+              }
+            }}
           />
-          <StatCard
-            description="Tất cả trạng thái"
-            label="Tổng yêu cầu"
-            value={totalCount}
-            valueColor="indigo"
-          />
-          <StatCard
-            description="Đã duyệt hoặc đã áp dụng"
-            label="Đã duyệt & Áp dụng"
-            value={approvedCount}
-            valueColor="emerald"
-          />
-          <StatCard
-            description="Từ chối hoặc đã hủy"
-            label="Đã đóng / Từ chối"
-            value={rejectedCount}
-            valueColor="default"
-          />
-        </div>
+        )}
 
         {/* Tab 1 Content: Duyệt Giá Thu mua Sách cũ */}
         {effectiveActiveTab === 'old-book-price' && (
@@ -179,6 +179,7 @@ export default function ApprovalsPage() {
         {effectiveActiveTab === 'disposal-reversal' && (
           <DisposalReversalApprovalsTable onSelectRequest={(id) => setSelectedDisposalId(id)} />
         )}
+        {effectiveActiveTab === 'cash-sessions' && <section aria-label="Ca két & Chênh lệch"><CashSessionApprovalsTable onSelectRequest={setCashSelection} /></section>}
 
         {/* Tab 3 Content: Duyệt Điều chỉnh Kho sau Kiểm kê */}
         {effectiveActiveTab === 'inventory-adjustment' && (
@@ -224,7 +225,7 @@ export default function ApprovalsPage() {
               </div>
 
               <div className="text-xs text-slate-500">
-                Tổng cộng: <strong className="text-slate-900">{pageResult?.totalCount ?? 0}</strong> yêu cầu
+                Tổng cộng: <strong className="text-slate-900">{isListError ? '—' : (pageResult?.totalCount ?? 0)}</strong> yêu cầu
               </div>
             </div>
 
@@ -251,6 +252,8 @@ export default function ApprovalsPage() {
                           Đang tải danh sách yêu cầu điều chỉnh...
                         </td>
                       </tr>
+                    ) : isListError ? (
+                      <tr><td className="px-4 py-12 text-center text-rose-700" colSpan={9} role="alert">Không tải được danh sách yêu cầu điều chỉnh kho. <button type="button" className="underline" onClick={() => void refetchList()}>Thử lại</button></td></tr>
                     ) : !pageResult?.items || pageResult.items.length === 0 ? (
                       <tr>
                         <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>
@@ -344,6 +347,7 @@ export default function ApprovalsPage() {
       </div>
 
       {/* Drawers and Modals for each category */}
+      {cashSelection && <CashSessionApprovalDetailDrawer selection={cashSelection} currentUserId={currentUserId} isAdmin={isAdmin} onClose={() => setCashSelection(null)} />}
       <BuybackDetailDrawer
         currentUserId={currentUserId}
         isAdmin={isAdmin}

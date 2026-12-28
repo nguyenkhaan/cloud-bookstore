@@ -48,15 +48,17 @@ public record CreateCustomerBuybackRequest(
     string? SellerPhone,
     PaymentMethod PayoutMethod = PaymentMethod.CASH,
     string? ExceedReason = null,
-    string? ManagerPin = null,
     bool CompleteImmediately = false,
     IReadOnlyList<CreateCustomerBuybackLineRequest>? Lines = null
 );
 
 public record CompleteCustomerBuybackRequest(
     PaymentMethod PayoutMethod = PaymentMethod.CASH,
-    string? ManagerPin = null,
     string? Note = null
+);
+
+public record RequestBuybackReversalRequest(
+    string Reason
 );
 
 public record CustomerBuybackLineResponse(
@@ -87,8 +89,8 @@ public record CustomerBuybackDetailResponse(
     int GeneratedCopyCount,
     PaymentMethod PayoutMethod,
     string? PaymentNo,
-    long CashDrawerBefore,
-    long CashDrawerAfter,
+    long? CashDrawerBefore,
+    long? CashDrawerAfter,
     string? Note,
     Guid CreatedBy,
     string CreatedByName,

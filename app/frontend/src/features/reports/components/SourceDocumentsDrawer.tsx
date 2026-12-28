@@ -24,11 +24,6 @@ export const SourceDocumentsDrawer: React.FC<SourceDocumentsDrawerProps> = ({
   const [page, setPage] = useState(1)
 
   useEffect(() => {
-    setSearch('')
-    setPage(1)
-  }, [source?.sourceKey, fromDate, toDate, method])
-
-  useEffect(() => {
     if (!source) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()

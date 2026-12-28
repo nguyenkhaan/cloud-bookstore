@@ -11,6 +11,8 @@ public class StockReceiptLineModel
     public BookChannelAvailability Availability { get; set; } = BookChannelAvailability.BOTH;
     public ConditionGrade ConditionGrade { get; set; }
     public string? ConditionNote { get; set; }
+    [MaxLength(255)] public string? DisplayTitle { get; set; }
+    public long? ExpectedSellingPrice { get; set; }
     public int Quantity { get; set; } = 1;
     public long UnitCost { get; set; }
 }

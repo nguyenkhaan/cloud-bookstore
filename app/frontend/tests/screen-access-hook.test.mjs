@@ -7,6 +7,7 @@ import { createServer } from 'vite'
 
 let server
 let AuthContext
+let PermissionsProvider
 let useScreenAccess
 let resolveEffectiveScreenAccess
 
@@ -16,6 +17,7 @@ before(async () => {
     server: { hmr: false, middlewareMode: true },
   })
   ;({ AuthContext } = await server.ssrLoadModule('/src/context/AuthProvider.ts'))
+  ;({ PermissionsProvider } = await server.ssrLoadModule('/src/context/PermissionsProvider.tsx'))
   ;({ useScreenAccess } = await server.ssrLoadModule('/src/hooks/useScreenAccess.ts'))
   ;({ resolveEffectiveScreenAccess } = await server.ssrLoadModule('/src/routes/screen-access.policy.ts'))
 })
@@ -46,7 +48,7 @@ function accessMarkup(client, role, screenId, id = 'user-1') {
             isInitializing: false,
           },
         },
-        React.createElement(AccessView),
+        React.createElement(PermissionsProvider, null, React.createElement(AccessView)),
       ),
     ),
   )
@@ -107,14 +109,19 @@ test('loading and error permission states never grant an update action', () => {
   errorClient.clear()
 })
 
-test('protected and immutable read-only policies cannot be upgraded by injected client permissions', () => {
+test('Admin-protected screens cannot be opened to other roles by injected client permissions', () => {
   assert.equal(
-    resolveEffectiveScreenAccess('settingsRbac', 'CASHIER', new Set(['Settings.UpdateRbacMatrix']), 'ready'),
+    resolveEffectiveScreenAccess('settingsRbac', 'CASHIER', new Set(['Settings.GetRbacMatrix', 'Settings.UpdateRbacMatrix']), 'ready'),
     'N',
   )
   assert.equal(
+    resolveEffectiveScreenAccess('reports', 'INVENTORY_MANAGER', new Set(['Reports.GetRevenueExpense']), 'ready'),
+    'N',
+  )
+  // Non-protected screens follow the server grant with no client-side ceiling.
+  assert.equal(
     resolveEffectiveScreenAccess('catalogTitles', 'CASHIER', new Set(['BookTitles.GetTitles', 'BookTitles.UpdateTitle']), 'ready'),
-    'R',
+    'U',
   )
   assert.equal(
     resolveEffectiveScreenAccess('catalogTitles', 'ADMIN', new Set(), 'ready'),

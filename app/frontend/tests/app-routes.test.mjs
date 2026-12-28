@@ -12,6 +12,8 @@ const posPage = readFileSync(path.join(frontendRoot, 'src', 'features', 'pos', '
 const hrPage = readFileSync(path.join(frontendRoot, 'src', 'features', 'hr', 'pages', 'HumanResourcesPage.tsx'), 'utf8')
 
 test('application routes declare each authentication path once and guard catalog screens', () => {
+  assert.equal((routes.match(/path="\/login"/g) ?? []).length, 1)
+  assert.equal((routes.match(/path="\/register"/g) ?? []).length, 1)
   assert.equal((routes.match(/path="\/verify-register"/g) ?? []).length, 1)
   for (const path of ['/catalog/series', '/catalog/titles', '/catalog/titles/:titleId', '/catalog/editions/:editionId', '/catalog/copies/:copyId']) {
     const routeExpression = path === '/catalog/series' ? 'path=\\{workspacePaths.inventory\\}' : `path="${path}"`
@@ -20,12 +22,16 @@ test('application routes declare each authentication path once and guard catalog
 })
 
 test('phase 11 screens are guarded and feature roots redirect to their first screen', () => {
-  for (const path of ['/pos/shift', '/hr/shifts', '/hr/attendance', '/hr/attendance/personal']) {
+  for (const path of ['/pos/cash', '/pos/shift', '/pos/history', '/pos/:tab', '/hr/shifts', '/hr/attendance', '/hr/attendance/personal']) {
     assert.equal((routes.match(new RegExp(`path="${path}"`, 'g')) ?? []).length, 1)
     assert.match(routes, new RegExp(`path="${path}"[\\s\\S]*?<RequireSession>`))
   }
 
-  assert.match(posRoutes, /shift: ['"]\/pos\/shift['"]|shift:/)
+  // PDR-012 §5: the cash drawer moved to /pos/cash; /pos/shift only redirects there.
+  assert.match(posRoutes, /cash: `\$\{posRoot\}\/cash`/)
+  assert.match(posRoutes, /legacyShift: `\$\{posRoot\}\/shift`/)
+  assert.match(routes, /path="\/pos\/shift" element=\{<RequireSession><Navigate replace to=\{posPaths\.cash\} \/>/)
+  assert.match(routes, /path=\{workspacePaths\.pos\} element=\{<RequireSession><RoleGuard screenId="pos"><PosIndexRedirect \/>/)
   assert.match(hrRoutes, /shifts: ['"]\/hr\/shifts['"]|shifts:/)
   assert.match(hrRoutes, /attendance: ['"]\/hr\/attendance['"]|attendance:/)
   assert.match(hrRoutes, /personalAttendance: ['"]\/hr\/attendance\/personal['"]|personalAttendance:/)

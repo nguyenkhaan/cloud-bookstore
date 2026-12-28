@@ -9,7 +9,7 @@ export interface DiscrepancyRow {
   id: string
   copyBarcode: string
   titleName?: string
-  systemStatus?: string
+  systemStatusLabel?: string
   varianceType: InventoryVarianceType
   requestedStatus: BookCopyStatus
   reason: string
@@ -36,7 +36,6 @@ const VARIANCE_OPTIONS: SelectOption<InventoryVarianceType>[] = [
   { value: 'MISSING', label: 'THIẾU SÁCH' },
   { value: 'DAMAGED', label: 'HƯ HỎNG' },
   { value: 'UNEXPECTED_STATUS', label: 'SAI TRẠNG THÁI' },
-  { value: 'NONE', label: 'KHỚP ĐẾM' },
 ]
 
 const REQUESTED_STATUS_OPTIONS: SelectOption<BookCopyStatus>[] = [
@@ -59,8 +58,10 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
   )
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [barcodeInput, setBarcodeInput] = useState('')
+  const [barcodeSearch, setBarcodeSearch] = useState('')
   const createMutation = useCreateApprovalMutation()
-  const { data: bookCopies = [], isLoading: isLoadingCopies } = useAllBookCopiesQuery(isOpen)
+  const { data: bookCopies = [], isLoading: isLoadingCopies, isError: isCopyError, refetch: refetchCopies } = useAllBookCopiesQuery(isOpen, barcodeSearch)
 
   const copyOptions = useMemo<SelectOption<string>[]>(() => {
     const options: SelectOption<string>[] = bookCopies.map((copy) => ({
@@ -95,12 +96,19 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
 
   const handleSubmit = async () => {
     setErrorMessage('')
+    const seenBarcodes = new Set<string>()
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
-      if (!row.copyBarcode.trim()) {
+      const normalizedCode = row.copyBarcode.trim().toUpperCase()
+      if (!normalizedCode) {
         setErrorMessage(`Dòng số ${i + 1}: Vui lòng chọn mã vạch cuốn sách (CopyBarcode).`)
         return
       }
+      if (seenBarcodes.has(normalizedCode)) {
+        setErrorMessage(`Dòng số ${i + 1}: Mã vạch ${normalizedCode} bị trùng lặp trong cùng đợt đề nghị.`)
+        return
+      }
+      seenBarcodes.add(normalizedCode)
       if (!row.reason.trim()) {
         setErrorMessage(`Dòng số ${i + 1}: Vui lòng nhập lý do giải trình chênh lệch.`)
         return
@@ -108,6 +116,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
     }
 
     setIsSubmitting(true)
+    const succeededIds = new Set<string>()
     try {
       for (const row of rows) {
         await createMutation.mutateAsync({
@@ -117,11 +126,20 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
           reason: row.reason.trim(),
           checkNote: batchCode ? `Đợt đối soát ${batchCode}${shelfZone ? ` (${shelfZone})` : ''}` : undefined,
         })
+        succeededIds.add(row.id)
       }
       onSuccess?.()
       onClose()
     } catch (cause) {
-      setErrorMessage(cause instanceof Error ? cause.message : 'Có lỗi khi gửi đề nghị điều chỉnh.')
+      if (succeededIds.size > 0) {
+        setRows((prev) => prev.filter((r) => !succeededIds.has(r.id)))
+      }
+      const baseMsg = cause instanceof Error ? cause.message : 'Có lỗi khi gửi đề nghị điều chỉnh.'
+      setErrorMessage(
+        succeededIds.size > 0
+          ? `Đã gửi ${succeededIds.size} dòng. Dòng tiếp theo bị lỗi: ${baseMsg}`
+          : baseMsg,
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -167,6 +185,21 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
             <span className="text-xs text-rose-600 font-medium">* Bắt buộc giải trình từng dòng</span>
           </div>
 
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setBarcodeSearch(barcodeInput.trim()) }}>
+            <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-slate-700" htmlFor="adjustment-copy-search">
+              Tìm bản sách theo CopyBarcode
+              <input
+                id="adjustment-copy-search"
+                className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm"
+                onChange={(event) => setBarcodeInput(event.target.value)}
+                placeholder="Nhập mã vạch bản sách"
+                value={barcodeInput}
+              />
+            </label>
+            <Button type="submit" variant="outline">Tìm bản sách</Button>
+          </form>
+          {isCopyError && <div role="alert" className="text-sm text-rose-700">Không tải được bản sách. <button type="button" className="underline" onClick={() => void refetchCopies()}>Thử lại</button></div>}
+
           {errorMessage && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">
               {errorMessage}
@@ -191,7 +224,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                   <tr className="hover:bg-slate-50/50" key={row.id}>
                     <td className="px-3 py-2.5 align-top min-w-56">
                       <SelectBox
-                        disabled={isLoadingCopies}
+                        disabled={isLoadingCopies || isCopyError}
                         emptyMessage={isLoadingCopies ? 'Đang tải danh sách bản sách...' : 'Không có bản sách nào.'}
                         hideLabel
                         label="Bản sách / CopyBarcode"
@@ -200,7 +233,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                           handleUpdateRow(row.id, {
                             copyBarcode: barcode,
                             titleName: selected?.titleName,
-                            systemStatus: selected ? copyStatusLabel(selected.status) : undefined,
+                            systemStatusLabel: selected ? copyStatusLabel(selected.status) : undefined,
                           })
                         }}
                         options={copyOptions}
@@ -208,9 +241,9 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                         searchPlaceholder="Tìm CopyBarcode hoặc tên sách..."
                         value={row.copyBarcode}
                       />
-                      {(row.titleName || row.systemStatus) && (
+                      {(row.titleName || row.systemStatusLabel) && (
                         <p className="mt-1 text-[11px] text-slate-500 truncate max-w-60">
-                          {[row.titleName, row.systemStatus ? `Hiện tại: ${row.systemStatus}` : null]
+                          {[row.titleName, row.systemStatusLabel ? `Hiện tại: ${row.systemStatusLabel}` : null]
                             .filter(Boolean)
                             .join(' - ')}
                         </p>
@@ -223,7 +256,12 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
                         onChange={(value) =>
                           handleUpdateRow(row.id, {
                             varianceType: value,
-                            requestedStatus: value === 'MISSING' ? 'LOST' : 'DAMAGED',
+                            requestedStatus:
+                              value === 'MISSING'
+                                ? 'LOST'
+                                : value === 'UNEXPECTED_STATUS'
+                                  ? 'AVAILABLE'
+                                  : 'DAMAGED',
                           })
                         }
                         options={VARIANCE_OPTIONS}
@@ -290,7 +328,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
 
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
           <Button onClick={onClose} variant="outline">
-            Lưu bản nháp & Đóng
+            Đóng
           </Button>
 
           <Button
@@ -298,7 +336,7 @@ export const CreateAdjustmentModal: React.FC<CreateAdjustmentModalProps> = ({
             onClick={() => void handleSubmit()}
             variant="primary"
           >
-            {isSubmitting ? 'Đang gửi...' : 'GỬI DUYỆT YÊU CẦU →'}
+            {isSubmitting ? 'Đang gửi...' : 'Gửi duyệt'}
           </Button>
         </div>
       </div>

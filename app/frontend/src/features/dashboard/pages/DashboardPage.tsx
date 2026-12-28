@@ -24,8 +24,8 @@ import {
 export function DashboardPage({ onSignOut }: DashboardPageProps) {
   const navigate = useNavigate()
   const { session } = useAuth()
-  const currentUser = session?.user ?? { name: 'Khách', role: 'Chưa xác thực', roleCode: '' }
-  const isAdmin = currentUser.roleCode === 'ADMIN'
+  const currentUser = session?.user
+  const isAdmin = currentUser?.roleCode === 'ADMIN'
   const stockAlertsAccess = useScreenAccess('stockAlerts')
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayVnDateInput)
@@ -49,7 +49,7 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
         if (path) navigate(path)
       }}
       pageTitle="Tổng quan kinh doanh"
-      breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Tổng quan' }]}
+      breadcrumbs={[ { label: 'Tổng quan' }]}
       user={currentUser}
       actionButton={
         <div className="flex items-center gap-2">
@@ -73,15 +73,7 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
         </div>
       }
     >
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          {data?.isCashierScoped && (
-            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
-              Phạm vi ca thu ngân hiện tại
-            </span>
-          )}
-        </div>
-
+      <div className="space-y-4">
         {overviewQuery.isError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
             {overviewQuery.error instanceof Error
@@ -124,10 +116,10 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
               description={`${data?.overdueRentalSlipCount ?? 0} phiếu quá hạn cần thu hồi`}
             />
             <StatCard
-              label="VietQR đối soát thành công"
-              value={formatPercent(data?.vietQrSuccessRatePct)}
+              label="PayOS đối soát thành công"
+              value={formatPercent(data?.payOsSuccessRatePct)}
               valueColor="emerald"
-              description={`Mục tiêu > ${data?.attention?.vietQrTargetPct ?? 95}% · ${data?.vietQrSucceededCount ?? 0}/${data?.vietQrTotalCount ?? 0} lượt`}
+              description={`${data?.attention ? `Mục tiêu > ${data.attention.payOsTargetPct}%` : 'Chưa có mục tiêu'} · ${data?.payOsSucceededCount ?? 0}/${data?.payOsTotalCount ?? 0} lượt`}
             />
           </div>
         )}
@@ -170,22 +162,12 @@ export function DashboardPage({ onSignOut }: DashboardPageProps) {
             />
           </div>
           <div>
-            <AttentionPanel
-              attention={
-                data?.attention ?? {
-                  overdueSlipCount: 0,
-                  overdueOver7DaysCustomerCount: 0,
-                  lowStockEditionCount: 0,
-                  outOfStockEditionCount: 0,
-                  pendingReceiptCopyCount: 0,
-                  vietQrPendingOrFailedCount: 0,
-                  vietQrTargetPct: 95,
-                }
-              }
-              vietQrSuccessRatePct={data?.vietQrSuccessRatePct ?? 0}
-              vietQrTotalCount={data?.vietQrTotalCount ?? 0}
+            {data?.attention ? <AttentionPanel
+              attention={data.attention}
+              payOsSuccessRatePct={data?.payOsSuccessRatePct ?? 0}
+              payOsTotalCount={data?.payOsTotalCount ?? 0}
               isAdmin={isAdmin}
-            />
+            /> : <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Chưa có dữ liệu hoạt động cần chú ý.</div>}
           </div>
         </div>
 

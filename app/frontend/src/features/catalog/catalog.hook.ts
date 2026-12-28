@@ -1,15 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMatch, useSearchParams } from 'react-router-dom'
 import type { BreadcrumbItem } from '@/components/common/Breadcrumb'
 import {
   activateStockReceiptCopies,
+  approveStockOut,
+  cancelInventoryCount,
+  cancelStockOut,
+  getEditionAvailability,
+  searchAvailableCopies,
   cancelStockReceipt,
+  closeInventoryCount,
   completeStockReceipt,
   confirmStockOut,
   createCategory,
   createCopy,
   createCopyLabel,
   createEdition,
+  createInventoryCount,
   createSeries,
   createStockOut,
   createStockReceipt,
@@ -24,6 +31,7 @@ import {
   deleteSeriesImage,
   deleteSupplier,
   deleteTitle,
+  rejectStockOut,
   deleteTitleImage,
   getCategory,
   getCopy,
@@ -31,6 +39,7 @@ import {
   getCopyHistory,
   getEdition,
   getEditionStockAlerts,
+  getInventoryCount,
   getSeries,
   getStockOut,
   getStockReceipt,
@@ -38,19 +47,27 @@ import {
   getSupplierStats,
   getTitle,
   listAllEditions,
+  listBookCopiesPage,
   listCategories,
   listCopies,
   listAvailableReceiptLines,
   listEditions,
+  listEditionsPage,
+  listInventoryCounts,
   listSeries,
+  listSeriesPage,
   listStockOuts,
   listStockReceipts,
   listSuppliers,
+  listSuppliersPage,
   listTitles,
+  listTitlesPage,
+  lookupEditionByIsbn,
   replaceCopyImage,
   replaceEditionImage,
   replaceSeriesImage,
   replaceTitleImage,
+  scanInventoryCountCopy,
   updateCategory,
   updateCategoryStatus,
   updateCopy,
@@ -70,17 +87,25 @@ import {
 import { catalogPaths } from './catalog.route'
 import type {
   ActivateStockReceiptCopiesRequest,
+  BookCopyListFilters,
   BookEdition,
+  CloseInventoryCountRequest,
+  TransactionChannel,
   CompleteStockReceiptRequest,
   CreateCategoryRequest,
   CreateCopyRequest,
   CreateEditionRequest,
+  CreateInventoryCountRequest,
   CreateSeriesRequest,
   CreateStockOutRequest,
   CreateStockReceiptRequest,
   CreateSupplierRequest,
+  EditionListFilters,
   EditionStockAlertFilters,
+  InventoryCountListFilters,
   SaveTitleRequest,
+  ScanInventoryCountLineRequest,
+  SeriesListFilters,
   StockOutListFilters,
   StockReceiptListFilters,
   SupplierListFilters,
@@ -102,25 +127,37 @@ export const catalogQueryKeys = {
   categories: (search: string) => ['catalog', 'categories', search] as const,
   category: (categoryId: string) => ['catalog', 'categories', 'detail', categoryId] as const,
   copies: (editionId: string) => ['catalog', 'editions', editionId, 'copies'] as const,
+  copiesPage: (filters: BookCopyListFilters = {}) => ['catalog', 'copies', 'page', filters] as const,
   copy: (copyId: string) => ['catalog', 'copies', copyId] as const,
   copyByBarcode: (barcode: string) => ['catalog', 'copies', 'by-barcode', barcode] as const,
   copyHistory: (copyId: string) => ['catalog', 'copies', copyId, 'history'] as const,
   availableReceiptLines: (editionId: string) => ['catalog', 'editions', editionId, 'receipt-lines'] as const,
   edition: (editionId: string) => ['catalog', 'editions', editionId] as const,
   editions: (titleId: string) => ['catalog', 'titles', titleId, 'editions'] as const,
+  editionsPage: (filters: EditionListFilters = {}) => ['catalog', 'editions', 'page', filters] as const,
   series: (search: string) => ['catalog', 'series', search] as const,
+  seriesPage: (filters: SeriesListFilters = {}) => ['catalog', 'series', 'page', filters] as const,
   seriesDetail: (seriesId: string) => ['catalog', 'series', 'detail', seriesId] as const,
   suppliers: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', filters] as const,
+  suppliersPage: (filters: SupplierListFilters = {}) => ['catalog', 'suppliers', 'page', filters] as const,
   supplierStats: () => ['catalog', 'suppliers', 'stats'] as const,
   supplierDetail: (supplierId: string) => ['catalog', 'suppliers', 'detail', supplierId] as const,
   stockReceipts: (filters: StockReceiptListFilters = {}) => ['catalog', 'stock-receipts', filters] as const,
   stockReceiptDetail: (receiptId: string) => ['catalog', 'stock-receipts', 'detail', receiptId] as const,
   stockOuts: (filters: StockOutListFilters = {}) => ['catalog', 'stock-outs', filters] as const,
   stockOutDetail: (stockOutId: string) => ['catalog', 'stock-outs', 'detail', stockOutId] as const,
+  inventoryCounts: (filters: InventoryCountListFilters = {}) => ['catalog', 'inventory-counts', filters] as const,
+  inventoryCountDetail: (countId: string) => ['catalog', 'inventory-counts', 'detail', countId] as const,
+  availabilityAll: ['catalog', 'availability'] as const,
+  availableCopySearch: (search: string, channel: TransactionChannel) =>
+    ['catalog', 'availability', 'copies', channel, search] as const,
+  availabilityDetail: (editionId: string, channel?: TransactionChannel) =>
+    ['catalog', 'availability', 'detail', editionId, channel ?? 'ALL'] as const,
   stockAlerts: (filters: EditionStockAlertFilters = {}) => ['catalog', 'editions', 'stock-alerts', filters] as const,
   allEditions: () => ['catalog', 'editions', 'all'] as const,
   title: (titleId: string) => ['catalog', 'titles', titleId] as const,
   titles: (filters: TitleListFilters = {}) => ['catalog', 'titles', filters] as const,
+  titlesPage: (filters: TitleListFilters = {}) => ['catalog', 'titles', 'page', filters] as const,
 }
 
 // ----------------------------------------------------------------------
@@ -147,7 +184,7 @@ export function useCreateStockOutMutation() {
   return useMutation({
     mutationFn: (request: CreateStockOutRequest) => createStockOut(request),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['catalog', 'stock-outs'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
       queryClient.invalidateQueries({ queryKey: ['approvals'] })
     },
   })
@@ -161,6 +198,131 @@ export function useConfirmStockOutMutation() {
       queryClient.invalidateQueries({ queryKey: ['catalog'] })
       queryClient.invalidateQueries({ queryKey: ['approvals'] })
     },
+  })
+}
+
+export function useApproveStockOutMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ stockOutId, reason }: { stockOutId: string; reason?: string | null }) =>
+      approveStockOut(stockOutId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useRejectStockOutMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ stockOutId, reason }: { stockOutId: string; reason: string }) =>
+      rejectStockOut(stockOutId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useCancelStockOutMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ stockOutId, reason }: { stockOutId: string; reason?: string | null }) =>
+      cancelStockOut(stockOutId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useInventoryCountsQuery(filters: InventoryCountListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.inventoryCounts(filters),
+    queryFn: () => listInventoryCounts(filters),
+    enabled,
+  })
+}
+
+export function useInventoryCountDetailQuery(countId: string | null) {
+  return useQuery({
+    queryKey: catalogQueryKeys.inventoryCountDetail(countId ?? ''),
+    queryFn: () => getInventoryCount(countId!),
+    enabled: Boolean(countId),
+  })
+}
+
+export function useCreateInventoryCountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (request: CreateInventoryCountRequest) => createInventoryCount(request),
+    onSuccess: (created) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(created.id), created)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
+    },
+  })
+}
+
+export function useScanInventoryCountCopyMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ countId, request }: { countId: string; request: ScanInventoryCountLineRequest }) =>
+      scanInventoryCountCopy(countId, request),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(updated.id), updated)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+    },
+  })
+}
+
+export function useCloseInventoryCountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ countId, request }: { countId: string; request?: CloseInventoryCountRequest }) =>
+      closeInventoryCount(countId, request),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(updated.id), updated)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
+      queryClient.invalidateQueries({ queryKey: ['approvals'] })
+    },
+  })
+}
+
+export function useCancelInventoryCountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (countId: string) => cancelInventoryCount(countId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(catalogQueryKeys.inventoryCountDetail(updated.id), updated)
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'inventory-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'copies'] })
+    },
+  })
+}
+
+export const AVAILABLE_COPY_SEARCH_MIN_CHARS = 2
+
+/** BOOK-004/BOOK-006: copies the POS would accept right now, for the CopyBarcode combobox. */
+export function useAvailableCopySearchQuery(search: string, channel: TransactionChannel, enabled = true) {
+  const term = search.trim()
+  return useQuery({
+    queryKey: catalogQueryKeys.availableCopySearch(term, channel),
+    queryFn: () => searchAvailableCopies(term, channel),
+    enabled: enabled && term.length >= AVAILABLE_COPY_SEARCH_MIN_CHARS,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  })
+}
+
+export function useEditionAvailabilityQuery(editionId: string | null, channel?: TransactionChannel, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.availabilityDetail(editionId ?? '', channel),
+    queryFn: () => getEditionAvailability(editionId ?? '', channel),
+    enabled: enabled && Boolean(editionId),
+    staleTime: 0,
   })
 }
 
@@ -204,10 +366,19 @@ export function useAllEditionsQuery() {
   })
 }
 
-export function useSuppliersQuery(filters: SupplierListFilters = {}) {
+export function useSuppliersQuery(filters: SupplierListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: catalogQueryKeys.suppliers(filters),
     queryFn: () => listSuppliers(filters),
+    enabled,
+  })
+}
+
+export function useSuppliersPageQuery(filters: SupplierListFilters = {}) {
+  return useQuery({
+    queryKey: catalogQueryKeys.suppliersPage(filters),
+    queryFn: () => listSuppliersPage(filters),
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -242,6 +413,15 @@ export function useSeriesQuery(search = '') {
   return useQuery({ queryKey: catalogQueryKeys.series(search), queryFn: () => listSeries(search) })
 }
 
+export function useSeriesPageQuery(filters: SeriesListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.seriesPage(filters),
+    queryFn: () => listSeriesPage(filters),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useSeriesDetailQuery(seriesId: string) {
   return useQuery({
     queryKey: catalogQueryKeys.seriesDetail(seriesId),
@@ -254,6 +434,15 @@ export function useTitlesQuery(filters: TitleListFilters = {}) {
   return useQuery({ queryKey: catalogQueryKeys.titles(filters), queryFn: () => listTitles(filters) })
 }
 
+export function useTitlesPageQuery(filters: TitleListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.titlesPage(filters),
+    queryFn: () => listTitlesPage(filters),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useTitleQuery(titleId: string) {
   return useQuery({ queryKey: catalogQueryKeys.title(titleId), queryFn: () => getTitle(titleId), enabled: Boolean(titleId) })
 }
@@ -262,12 +451,35 @@ export function useEditionsQuery(titleId: string) {
   return useQuery({ queryKey: catalogQueryKeys.editions(titleId), queryFn: () => listEditions(titleId), enabled: Boolean(titleId) })
 }
 
+export function useEditionsPageQuery(filters: EditionListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.editionsPage(filters),
+    queryFn: () => listEditionsPage(filters),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useLookupEditionByIsbnMutation() {
+  return useMutation({
+    mutationFn: (isbn: string) => lookupEditionByIsbn(isbn),
+  })
+}
+
 export function useEditionQuery(editionId: string) {
   return useQuery({ queryKey: catalogQueryKeys.edition(editionId), queryFn: () => getEdition(editionId), enabled: Boolean(editionId) })
 }
 
 export function useCopiesQuery(editionId: string) {
   return useQuery({ queryKey: catalogQueryKeys.copies(editionId), queryFn: () => listCopies(editionId), enabled: Boolean(editionId) })
+}
+
+export function useBookCopiesPageQuery(filters: BookCopyListFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: catalogQueryKeys.copiesPage(filters),
+    queryFn: () => listBookCopiesPage(filters),
+    enabled,
+  })
 }
 
 export function useAvailableReceiptLinesQuery(editionId: string) {
@@ -347,7 +559,7 @@ export function useCatalogBreadcrumbs(): BreadcrumbItem[] {
   if (isSuppliers) {
     return [
       root,
-      { label: 'Đối tác & Nhà cung cấp' },
+      { label: 'Nhà cung cấp' },
     ]
   }
   if (isStockReceipts) {

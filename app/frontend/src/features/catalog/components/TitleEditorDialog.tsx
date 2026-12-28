@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { Button, SelectBox, TextField } from '@/components/common'
 import type { CloudinaryUploadResultRequest } from '@/features/uploads/upload.type'
+import { useSeriesDetailQuery, useSeriesPageQuery } from '../catalog.hook'
 import { uploadBookCover } from '../catalog.service'
 import type { BookSeries, BookTitle, SaveTitleRequest } from '../catalog.type'
 import { CatalogDialog } from './CatalogDialog'
@@ -12,19 +13,43 @@ type TitleEditorDialogProps = {
   onSave: (request: SaveTitleRequest) => Promise<void>
   series: BookSeries[]
   title?: BookTitle
+  /** A new title starts in the series the list is filtered by. */
+  defaultSeriesId?: string
 }
 
-export function TitleEditorDialog({ onClose, onSave, series, title }: TitleEditorDialogProps) {
+export function TitleEditorDialog({ defaultSeriesId, onClose, onSave, series, title }: TitleEditorDialogProps) {
   const [name, setName] = useState(title?.name ?? '')
   const [author, setAuthor] = useState(title?.author ?? '')
   const [volumeLabel, setVolumeLabel] = useState(title?.volumeLabel ?? '')
-  const [seriesId, setSeriesId] = useState(title?.seriesId ?? '')
+  const [seriesId, setSeriesId] = useState(title ? title.seriesId ?? '' : defaultSeriesId ?? '')
+  const [seriesSearch, setSeriesSearch] = useState('')
   const [description, setDescription] = useState(title?.description ?? '')
   const [coverImageUrl, setCoverImageUrl] = useState(title?.coverImageUrl ?? '')
   const [imageUpload, setImageUpload] = useState<CloudinaryUploadResultRequest | null>(null)
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
+
+  const remoteSeriesQuery = useSeriesPageQuery({
+    search: seriesSearch.trim() || undefined,
+    isActive: true,
+    page: 1,
+    pageSize: 20,
+  })
+  const selectedSeriesQuery = useSeriesDetailQuery(seriesId)
+  const seriesOptions = useMemo(() => {
+    const merged = new Map<string, BookSeries>()
+    for (const item of remoteSeriesQuery.data?.items ?? series) {
+      if (item.isActive) merged.set(item.id, item)
+    }
+    if (selectedSeriesQuery.data && !merged.has(selectedSeriesQuery.data.id)) {
+      merged.set(selectedSeriesQuery.data.id, selectedSeriesQuery.data)
+    }
+    return [
+      { value: '', label: 'Sách độc lập / chưa gắn bộ' },
+      ...Array.from(merged.values()).map((item) => ({ value: item.id, label: item.name })),
+    ]
+  }, [remoteSeriesQuery.data?.items, selectedSeriesQuery.data, series])
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -57,9 +82,11 @@ export function TitleEditorDialog({ onClose, onSave, series, title }: TitleEdito
     try {
       await onSave({
         author: author.trim() || null,
+        categoryId: title?.categoryId ?? null,
         imageUpload: imageUpload ?? null,
         description: description.trim() || null,
         name: name.trim(),
+        originalPublishYear: title?.originalPublishYear ?? null,
         seriesId: seriesId || null,
         volumeLabel: volumeLabel.trim() || null,
       })
@@ -90,12 +117,11 @@ export function TitleEditorDialog({ onClose, onSave, series, title }: TitleEdito
               <TextField label="Nhãn tập" onChange={(event) => setVolumeLabel(event.target.value)} placeholder="Ví dụ: Tập 1" value={volumeLabel} />
             </div>
             <SelectBox
+              isLoading={remoteSeriesQuery.isFetching}
               label="Thuộc bộ sách"
               onChange={setSeriesId}
-              options={[
-                { value: '', label: 'Sách độc lập / chưa gắn bộ' },
-                ...series.filter((item) => item.isActive).map((item) => ({ value: item.id, label: item.name })),
-              ]}
+              onSearchChange={setSeriesSearch}
+              options={seriesOptions}
               searchPlaceholder="Tìm bộ sách…"
               value={seriesId}
             />

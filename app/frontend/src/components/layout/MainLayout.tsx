@@ -1,7 +1,8 @@
 import React, { useContext, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BreadcrumbItem } from '@/components/common/Breadcrumb';
-import { Sidebar, navLabelFor } from '@/components/layout/Sidebar/Sidebar';
+import { Sidebar } from '@/components/layout/Sidebar/Sidebar';
+import { navLabelFor } from '@/components/layout/Sidebar/navigation';
 import { Header } from '@/components/layout/Header/Header';
 import { Footer } from '@/components/layout/Footer/Footer';
 import { AuthContext } from '@/context/AuthProvider';

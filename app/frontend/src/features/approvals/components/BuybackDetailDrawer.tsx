@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { Button } from '@/components/common'
 import { notify } from '@/components/common/Toast'
+import { useBuybackPolicy } from '@/features/settings/settings.hook'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useBuybackApprovalDetailQuery, useUpdateBuybackStatusMutation } from '../approvals.hook'
 import {
   approvalGeneralStatusMeta,
@@ -16,19 +18,25 @@ export interface BuybackDetailDrawerProps {
   isAdmin: boolean
 }
 
-export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
+export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = (props) => {
+  if (!props.requestId) return null
+  return <BuybackDetailDrawerContent key={props.requestId} {...props} requestId={props.requestId} />
+}
+
+const BuybackDetailDrawerContent: React.FC<BuybackDetailDrawerProps & { requestId: string }> = ({
   requestId,
   onClose,
   currentUserId,
   isAdmin,
 }) => {
   const { data: detail, isLoading, error } = useBuybackApprovalDetailQuery(requestId)
+  const { can } = usePermissions()
+  const { data: buybackPolicy } = useBuybackPolicy(can('Settings.GetBuybackPolicy'))
+  const singleItemLimit = buybackPolicy?.singleItemApprovalLimit
   const updateStatusMutation = useUpdateBuybackStatusMutation()
 
   const [adminReason, setAdminReason] = useState('')
   const [actionError, setActionError] = useState('')
-
-  if (!requestId) return null
 
   const isSelfRequest = Boolean(
     currentUserId && detail?.requestedBy && currentUserId === detail.requestedBy
@@ -90,7 +98,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
                 )}
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                Thẩm định & Duyệt giá thu mua sách cũ vượt hạn mức (&gt; 200.000đ/cuốn)
+                Duyệt giá thu mua vượt hạn mức{singleItemLimit !== undefined ? ` (> ${singleItemLimit.toLocaleString('vi-VN')}đ/cuốn)` : ''}
               </p>
             </div>
             <button
@@ -130,7 +138,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
                     </div>
                     <div>
                       <span className="text-slate-400 block">Tổng tiền chi trả đề xuất</span>
-                      <span className="text-base font-bold text-indigo-700">{formatVnd(detail.totalAmount)}</span>
+                      <span className="text-base font-bold text-slate-900">{formatVnd(detail.totalAmount)}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Người lập phiếu (Thu ngân)</span>
@@ -165,7 +173,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
                           {line.imageUrl ? (
                             <img alt={line.titleName} className="h-full w-full object-cover" src={line.imageUrl} />
                           ) : (
-                            <span className="text-[10px] text-slate-400 text-center px-1">Ảnh bìa</span>
+                            <span className="text-[11px] text-slate-400 text-center px-1">Ảnh bìa</span>
                           )}
                         </div>
 
@@ -177,7 +185,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
                           </div>
                           <div>
                             <span
-                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold border ${
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold border ${
                                 conditionGradeMeta(line.conditionGrade).className
                               }`}
                             >
@@ -212,7 +220,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
                           target="_blank"
                         >
                           <img alt={`Bằng chứng ${idx + 1}`} className="h-full w-full object-cover group-hover:scale-105 transition" src={img} />
-                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+                          <span className="absolute bottom-1 right-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
                             Xem ảnh lớn ↗
                           </span>
                         </a>
@@ -273,7 +281,7 @@ export const BuybackDetailDrawer: React.FC<BuybackDetailDrawerProps> = ({
 
               {isSelfRequest && isAdmin ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  ⚠️ Bạn là người lập yêu cầu thu mua này. Theo quy định kiểm soát tách biệt (Dual Control), một tài khoản Quản lý khác phải phê duyệt.
+                  Bạn lập yêu cầu này nên không tự duyệt được. Cần một Admin khác duyệt.
                 </div>
               ) : isAdmin ? (
                 <div className="space-y-3">

@@ -23,7 +23,7 @@ export function SeriesCoverStack({ imageUrl, name, titleCount }: SeriesCoverStac
         aria-hidden="true"
         className="absolute inset-0 flex items-end justify-end rounded-r-lg bg-white p-2 shadow-[inset_6px_0_8px_-6px_rgba(15,23,42,0.2)] ring-1 ring-slate-200"
       >
-        <span className="text-[10px] font-bold text-slate-600">{`${titleCount ?? 0} tập`}</span>
+        <span className="text-[11px] font-bold text-slate-600">{`${titleCount ?? 0} tập`}</span>
       </div>
 
       <div className="absolute inset-0 origin-left overflow-hidden rounded-lg shadow-md backface-hidden transition-[transform,box-shadow] duration-[450ms] ease-out group-hover:-rotate-y-62 group-hover:shadow-xl group-focus-visible:-rotate-y-62 group-focus-visible:shadow-xl motion-reduce:transition-none motion-reduce:group-hover:rotate-y-0 motion-reduce:group-focus-visible:rotate-y-0">

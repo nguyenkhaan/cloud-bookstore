@@ -5,7 +5,6 @@ import { Button, Card, ConfirmationDialog, SelectBox, TextField } from '@/compon
 import type { SelectOption } from '@/components/common'
 import { notify } from '@/components/common/Toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useCategoriesQuery,
   useCreateCategoryMutation,
@@ -63,11 +62,10 @@ const MIN_STOCK_OPTIONS: SelectOption<string>[] = [
 
 export default function CategoryTreePage() {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogCategories')
-  const canCreate = screenAccess.canUpdate && can('Categories.CreateCategory')
-  const canUpdate = screenAccess.canUpdate && can('Categories.UpdateCategory')
-  const canUpdateStatus = screenAccess.canUpdate && can('Categories.UpdateCategoryStatus')
-  const canDelete = screenAccess.canUpdate && can('Categories.DeleteCategory')
+  const canCreate = can('Categories.CreateCategory')
+  const canUpdate = can('Categories.UpdateCategory')
+  const canUpdateStatus = can('Categories.UpdateCategoryStatus')
+  const canDelete = can('Categories.DeleteCategory')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
@@ -409,7 +407,7 @@ export default function CategoryTreePage() {
                   {node.name}
                 </span>
                 {!node.isActive && (
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
                     Ngừng
                   </span>
                 )}
@@ -630,7 +628,7 @@ export default function CategoryTreePage() {
 
               {!isCreatingNew && activeSelectedNode && hasSubCategoriesOrTitles && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 flex items-center gap-2.5">
-                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-600 text-[10px] font-bold text-amber-700">
+                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-600 text-[11px] font-bold text-amber-700">
                     i
                   </span>
                   <span>
@@ -670,14 +668,16 @@ export default function CategoryTreePage() {
                   ) : (
                     activeSelectedNode && (
                       <>
-                        <Button
-                          disabled={!canUpdateStatus || updateCategoryStatus.isPending}
-                          onClick={() => void handleToggleStatus()}
-                          type="button"
-                          variant="outline"
-                        >
-                          {activeSelectedNode.isActive ? 'Ngừng sử dụng' : 'Kích hoạt lại'}
-                        </Button>
+                        {canUpdateStatus && (
+                          <Button
+                            disabled={updateCategoryStatus.isPending}
+                            onClick={() => void handleToggleStatus()}
+                            type="button"
+                            variant="outline"
+                          >
+                            {activeSelectedNode.isActive ? 'Ngừng sử dụng' : 'Kích hoạt lại'}
+                          </Button>
+                        )}
 
                         {!hasSubCategoriesOrTitles && !isUsingFallback && canDelete && (
                           <Button
@@ -772,7 +772,7 @@ export default function CategoryTreePage() {
             </>
           }
           error={deleteError}
-          message={`Bạn có chắc chắn muốn xóa danh mục "${activeSelectedNode.name}"? Chỉ danh mục trống chưa gắn đầu sách hoặc danh mục con mới có thể xóa.`}
+          message={`Xóa danh mục "${activeSelectedNode.name}"? Chỉ xóa được danh mục chưa có đầu sách và danh mục con.`}
           onClose={() => setConfirmDeleteOpen(false)}
           title={`Xóa ${activeSelectedNode.name}`}
         />

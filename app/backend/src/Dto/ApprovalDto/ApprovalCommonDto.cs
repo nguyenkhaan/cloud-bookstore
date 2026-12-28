@@ -30,4 +30,5 @@ public record ApprovalsOverviewStatsResponse(
     int BuybackPending,
     int DamagePenaltyPending,
     int InventoryAdjustmentPending,
-    int DisposalReversalPending);
+    int DisposalReversalPending,
+    int CashSessionPending = 0);

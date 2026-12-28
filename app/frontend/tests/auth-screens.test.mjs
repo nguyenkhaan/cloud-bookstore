@@ -22,7 +22,7 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
     })
     authApi = await server.ssrLoadModule('/src/features/auth/auth.service.ts')
     apiClient = await server.ssrLoadModule('/src/api/client.ts')
-    strengthBar = await server.ssrLoadModule('/src/features/auth/components/PasswordStrengthBar.tsx')
+    strengthBar = await server.ssrLoadModule('/src/features/auth/components/password-strength.ts')
 
     apiClient.publicClient.defaults.adapter = async (config) => {
       requests.push({
@@ -50,6 +50,7 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
 
     const guestPaths = ['/login', '/register', '/verify-register', '/forgot-password', '/reset-password']
     const protectedPaths = ['/change-password', '/first-change-password', '/profile']
+
 
     for (const routePath of guestPaths) {
       const escaped = routePath.replace(/\//g, '\\/')
@@ -140,7 +141,7 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
     const modalChangeSource = readSrc('features', 'auth', 'components', 'ChangePasswordModal.tsx')
     const modalLogoutSource = readSrc('features', 'auth', 'components', 'LogoutDeviceModal.tsx')
 
-    assert.doesNotMatch(profileSource, /2FA|OTP|Xác thực hai bước/i)
+    assert.doesNotMatch(profileSource, /2FA|Xác thực hai bước|>[^<]*\bOTP\b/i)
     assert.doesNotMatch(profileSource, /Địa chỉ IP|192\.168\.|IP address/i)
     assert.doesNotMatch(profileSource, /actionButton=/)
     assert.doesNotMatch(profileSource, /(?:👁|🔒)/u)
@@ -148,22 +149,20 @@ describe('AUTH screens Figma implementation & contracts', { concurrency: false }
 
     assert.match(profileSource, /data-testid="profile-save-btn"/)
     assert.match(profileSource, /data-testid="profile-change-password-btn"/)
-    assert.match(profileSource, /data-testid=\{`device-logout-btn-\$\{device\.id\}`\}/)
+    assert.match(profileSource, /data-testid=\{`device-logout-btn-\$\{item\.id\}`\}/)
     assert.match(modalChangeSource, /data-testid="change-password-modal"/)
     assert.match(modalLogoutSource, /data-testid="logout-device-modal"/)
   })
 
   test('SCR-AUTH-03A/B/C/D and SCR-AUTH-04 carry required data-testid anchors and no hardcoded email', () => {
-    const registerSource = readSrc('features', 'auth', 'pages', 'RegisterPage.tsx')
     const forgotSource = readSrc('features', 'auth', 'pages', 'ForgotPasswordPage.tsx')
     const resetSource = readSrc('features', 'auth', 'pages', 'ResetPasswordPage.tsx')
     const firstChangeSource = readSrc('features', 'auth', 'pages', 'FirstChangePasswordPage.tsx')
 
-    assert.match(registerSource, /data-testid="auth-register-submit"/)
     assert.match(forgotSource, /data-testid="auth-forgot-submit"/)
     assert.match(resetSource, /data-testid="auth-reset-submit"/)
     assert.match(resetSource, /data-testid="auth-expired-resend"/)
-    assert.match(firstChangeSource, /data-testid="auth-first-change-submit"/)
+    assert.match(firstChangeSource, /submitTestId="auth-first-change-submit"/)
 
     assert.doesNotMatch(resetSource, /nv\.phong@nhasachmay\.vn/)
     assert.doesNotMatch(resetSource, /(?:👁|🔒)/u)

@@ -3,12 +3,12 @@ import type { EditionStockAlertItem } from '../../catalog.type'
 import { formatEditionDisplay, getChannelRestockAmounts } from './stock-alerts.utils'
 
 type StockAlertRestockSuggestionCardProps = {
-  onNavigateBuyback: () => void
+  onCreateRestockReceipt?: (edition: EditionStockAlertItem) => void
   selectedEdition: EditionStockAlertItem
 }
 
 export function StockAlertRestockSuggestionCard({
-  onNavigateBuyback,
+  onCreateRestockReceipt,
   selectedEdition,
 }: StockAlertRestockSuggestionCardProps) {
   const { saleAdd, rentalAdd } = getChannelRestockAmounts(selectedEdition)
@@ -61,14 +61,16 @@ export function StockAlertRestockSuggestionCard({
       </div>
 
       <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950">
-        Chuyển đề xuất thành Phiếu nhập NCC theo ISBN của ấn bản. Chỉ tăng khả dụng khi xác nhận giá bán và hoàn tất nhập.
+        Tạo phiếu nhập cho ấn bản này. Tồn chỉ tăng khi phiếu nhập hoàn tất.
       </div>
 
-      <div>
-        <Button onClick={onNavigateBuyback} type="button" variant="outline">
-          + Thu mua sách cũ theo Bộ →
-        </Button>
-      </div>
+      {onCreateRestockReceipt && (
+        <div>
+          <Button onClick={() => onCreateRestockReceipt(selectedEdition)} type="button" variant="primary">
+            Lập phiếu nhập
+          </Button>
+        </div>
+      )}
     </Card>
   )
 }

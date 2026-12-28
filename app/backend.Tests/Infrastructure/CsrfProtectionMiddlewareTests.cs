@@ -35,10 +35,12 @@ public sealed class CsrfProtectionMiddlewareTests
         Assert.Equal(StatusCodes.Status200OK, status);
     }
 
-    [Fact]
-    public async Task Authorized_endpoint_without_csrf_header_is_rejected_with_csrf_code()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cookie_authenticated_endpoint_without_csrf_header_is_rejected_with_csrf_code(bool isLogout)
     {
-        var context = CreateContext([new AuthorizeAttribute()], csrfHeader: null);
+        var context = CreateContext([isLogout ? new DegradedLogoutEndpointAttribute() : new AuthorizeAttribute()], csrfHeader: null);
         var nextCalled = false;
 
         await CreateMiddleware(() => nextCalled = true).InvokeAsync(context, CreateCsrfService(out _));

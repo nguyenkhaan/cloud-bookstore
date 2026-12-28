@@ -11,12 +11,12 @@ export interface AvatarProps {
 }
 
 const sizeClasses: Record<AvatarSize, string> = {
-    sm: 'h-7 w-7 text-[10px]',
+    sm: 'h-7 w-7 text-[11px]',
     md: 'h-8 w-8 text-xs',
     lg: 'h-10 w-10 text-sm',
 };
 
-export function getInitials(name: string): string {
+function getInitials(name: string): string {
     const initials = name
         .trim()
         .split(/\s+/)

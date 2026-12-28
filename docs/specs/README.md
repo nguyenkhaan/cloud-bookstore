@@ -1,5 +1,7 @@
 # Quy ước đặc tả tính năng
 
+- `PAY-001`: [PayOS Hosted Checkout](./PAY-001-payments-payos-webhooks.md) thay thế [VietQR và webhook ngân hàng](./PAY-001-payments-vietqr-webhooks.md).
+
 Thư mục này dành cho Phase 1 — Specify của SDD. Chưa tạo implementation plan hoặc task tại đây.
 
 ## Một spec cho một lát cắt nghiệp vụ

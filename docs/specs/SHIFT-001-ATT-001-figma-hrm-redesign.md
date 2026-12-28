@@ -12,7 +12,7 @@
 
 ## Goal
 
-Replace the existing UI composition at `/hr/shifts` and `/hr/attendance` with the Figma information hierarchy and interactions, while retaining the application shell, existing Tailwind primitives, route guards, and frontend-only fixture data.
+Use the Figma information hierarchy and interactions at `/hr/shifts` and `/hr/attendance` with the application shell, existing Tailwind primitives, route guards, and shift and attendance APIs.
 
 ## Route and access decision
 
@@ -36,22 +36,23 @@ The personal-attendance feature is not deleted in this slice. Its hidden, denied
 ### `/hr/attendance` — attendance and overall timesheet
 
 - Replace the split Admin/personal pages with one Figma-shaped screen. It includes the actor's current-shift check-in/check-out card, current-period status, operational summary cards, filters, attendance table, and Admin-only administration panels.
-- The check-in/check-out buttons remain local demo state until an API contract exists. UI clearly states that the timestamp is server-time controlled; it must not present a local timestamp edit field.
-- For Admin, the table shows aggregate fixture records and the export/period-administration controls. For Cashier and Inventory, it shows only actor-scoped records and hides aggregate administration controls.
+- The check-in/check-out buttons submit the signed-in employee’s shift ID to the existing API. The card displays the timestamps returned by the server and the outcome of each request. A shift started yesterday can be checked out within the 24-hour window under BR-ATT-005.
+- The table and summary cards use the attendance API. The screen can change the month and status and navigate across results. Admin can filter by employee when granted employee-list access. Cashier and Inventory see their own records. A punch refreshes the table and summary for the active filters.
+- `GET /api/hr/attendance` provides the attendance data for a month. The optional `periodKey` accepts `MM/YYYY` or `YYYY-MM` and defaults to the current month in Vietnam. `employeeId`, `status`, `page` and `pageSize` filter and paginate the records. The summary uses all filtered records before pagination. Admin may read store-wide records. Other roles can read only their own records, subject to the `HrAttendance.List` permission.
 - The month-close/unlock panels from Figma are present only as non-mutating UI affordances. They must not claim to close, unlock, calculate, or pay a payroll period, because canonical `PAYROLL-001` supports pay per shift only.
 
 ## Constraints
 
-- No backend endpoint, generated API contract, or global design system change.
+- Maintain the existing global design system.
 - Do not show screen codes in the UI.
-- Keep missing check-in/check-out as `Thiếu chấm công`; do not infer worked hours.
+- Display `INCOMPLETE` as `Thiếu chấm công` and leave missing check-in/check-out times blank. Display worked time from the API.
 - Use text plus color for statuses, semantic controls, keyboard focus, and responsive layouts at 390px, 768px, and 1440px.
 - Update route, navigation, RBAC-policy, fixture, and structure/behavior tests together.
 
 ## Acceptance criteria
 
 1. `/hr/shifts` matches the Figma weekly scheduling UX inside the existing application shell and preserves role-scoped visibility.
-2. `/hr/attendance` matches the Figma attendance UX, combines current-user check-in with the role-appropriate timesheet view, and keeps all mutations local/demo-only.
+2. `/hr/attendance` combines current-user check-in with the live role-appropriate timesheet. Punch actions respect their API permissions, disable duplicate submissions while pending, and refresh the signed-in employee’s shifts and the displayed timesheet.
 3. `Chấm công cá nhân` is absent from every navigation menu; `/hr/attendance/personal` is denied for Admin, Cashier, and Inventory.
-4. Admin retains access to every relevant HRM-02/HRM-03 control; non-Admin roles never receive another employee's fixture rows in the UI.
+4. Role and API permissions govern the controls and attendance records available to each employee.
 5. Focused tests plus the full frontend test, lint, build, and `git diff --check` pass.

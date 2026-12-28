@@ -90,6 +90,14 @@ Email__UseStartTls
 Email__FrontendBaseUrl
 Email__VerifyEmailPath
 Email__ResetPasswordPath
+PayOS__BaseUrl
+PayOS__TimeoutSeconds
+PayOS__ClientId
+PayOS__ApiKey
+PayOS__ChecksumKey
+PayOS__WebhookUrl
+PayOS__ReturnUrl
+PayOS__CancelUrl
 VITE_API_BASE_URL
 ```
 

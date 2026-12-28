@@ -9,13 +9,14 @@ import { cn } from '@/lib/cn'
 import {
   HR_EMPLOYEE_ROLE_OPTIONS,
   HR_EMPLOYEE_STATUS_OPTIONS,
-} from '../hr-employees.mock'
+} from '../hr-employees.constants'
 import { useUpdateHrEmployeeMutation } from '../hr-employees.hook'
 import type {
   BackendRoleName,
   HrEmployee,
   HrEmployeeStatus,
 } from '../hr-employees.type'
+import { MoneyField } from '@/components/common'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -59,6 +60,9 @@ function EditEmployeeModalForm({
   const emailId = useId()
   const phoneId = useId()
   const jobTitleId = useId()
+  const hourlyRateId = useId()
+  const bankNameId = useId()
+  const bankAccountNumberId = useId()
   const reasonId = useId()
 
   const [fullName, setFullName] = useState(employee.fullName)
@@ -66,12 +70,20 @@ function EditEmployeeModalForm({
   const [phone, setPhone] = useState(employee.phone)
   const [roleCode, setRoleCode] = useState<BackendRoleName>(employee.roleCode)
   const [jobTitle, setJobTitle] = useState(employee.jobTitle ?? '')
+  const [hourlyRateInput, setHourlyRateInput] = useState(
+    employee.hourlyRate > 0 ? String(Math.round(employee.hourlyRate)) : '',
+  )
+  const [bankName, setBankName] = useState(employee.bankName ?? '')
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    employee.bankAccountNumber ?? '',
+  )
   const [status, setStatus] = useState<HrEmployeeStatus>(employee.status)
   const [roleChangeReason, setRoleChangeReason] = useState('')
 
   const [nameError, setNameError] = useState<string | null>(null)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [phoneError, setPhoneError] = useState<string | null>(null)
+  const [hourlyRateError, setHourlyRateError] = useState<string | null>(null)
   const [reasonError, setReasonError] = useState<string | null>(null)
   const [generalError, setGeneralError] = useState<string | null>(null)
 
@@ -107,6 +119,16 @@ function EditEmployeeModalForm({
       : !isValidPhone(trimmedPhone)
         ? 'Số điện thoại phải gồm 9–11 chữ số.'
         : null
+    const trimmedHourlyRate = hourlyRateInput.trim()
+    const parsedHourlyRate =
+      trimmedHourlyRate === '' ? undefined : Number(trimmedHourlyRate)
+    const nextHourlyRateError =
+      trimmedHourlyRate !== '' &&
+      (parsedHourlyRate === undefined ||
+        !Number.isFinite(parsedHourlyRate) ||
+        parsedHourlyRate < 0)
+        ? 'Lương theo giờ phải lớn hơn hoặc bằng 0.'
+        : null
     const nextReasonError =
       isRoleChanged && !trimmedReason
         ? 'Vui lòng nhập lý do đổi vai trò.'
@@ -115,10 +137,17 @@ function EditEmployeeModalForm({
     setNameError(nextNameError)
     setEmailError(nextEmailError)
     setPhoneError(nextPhoneError)
+    setHourlyRateError(nextHourlyRateError)
     setReasonError(nextReasonError)
     setGeneralError(null)
 
-    if (nextNameError || nextEmailError || nextPhoneError || nextReasonError) {
+    if (
+      nextNameError ||
+      nextEmailError ||
+      nextPhoneError ||
+      nextHourlyRateError ||
+      nextReasonError
+    ) {
       return
     }
 
@@ -130,16 +159,15 @@ function EditEmployeeModalForm({
         phone: trimmedPhone,
         roleCode: employee.isRootAdmin ? employee.roleCode : roleCode,
         jobTitle: jobTitle.trim() || undefined,
+        hourlyRate: parsedHourlyRate ?? 0,
+        bankName: bankName.trim() || undefined,
+        bankAccountNumber: bankAccountNumber.trim() || undefined,
         status: employee.isRootAdmin ? employee.status : status,
         roleChangeReason: isRoleChanged ? trimmedReason : undefined,
       })
 
       if (result.roleChanged) {
-        notify.success(
-          result.roleChangeSource === 'api'
-            ? 'Đã lưu thay đổi hồ sơ và cập nhật vai trò qua máy chủ.'
-            : 'Đã lưu thay đổi hồ sơ và vai trò (dữ liệu minh họa).',
-        )
+        notify.success('Đã lưu thay đổi hồ sơ và cập nhật vai trò qua máy chủ.')
       } else {
         notify.success('Đã lưu thay đổi hồ sơ nhân viên.')
       }
@@ -267,6 +295,43 @@ function EditEmployeeModalForm({
               variant="outlined"
             />
 
+            <MoneyField
+              hint={hourlyRateError}
+              id={hourlyRateId}
+              invalid={Boolean(hourlyRateError)}
+              label="Lương theo giờ (VNĐ/giờ)"
+              onValueChange={(digits) => {
+                setHourlyRateInput(digits)
+                if (hourlyRateError) setHourlyRateError(null)
+              }}
+              placeholder="25.000"
+              suffix={<span className="text-sm text-slate-500">đ/giờ</span>}
+              value={hourlyRateInput}
+              variant="outlined"
+            />
+
+            <TextField
+              id={bankNameId}
+              label="Ngân hàng"
+              maxLength={100}
+              onChange={(event) => setBankName(event.target.value)}
+              placeholder="Vietcombank"
+              type="text"
+              value={bankName}
+              variant="outlined"
+            />
+
+            <TextField
+              id={bankAccountNumberId}
+              label="Số tài khoản ngân hàng"
+              maxLength={50}
+              onChange={(event) => setBankAccountNumber(event.target.value)}
+              placeholder="0123456789"
+              type="text"
+              value={bankAccountNumber}
+              variant="outlined"
+            />
+
             <div>
               <span className="mb-1.5 block text-[13px] font-semibold text-slate-700">
                 Trạng thái tài khoản
@@ -290,7 +355,7 @@ function EditEmployeeModalForm({
             >
               <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               <span>
-                RootAdmin không thể bị khóa, xóa hoặc hạ quyền. Đây là tài khoản khôi phục quyền quản trị cao nhất của cửa hàng.
+                Tài khoản quản trị gốc không khóa, xóa hay hạ quyền được.
               </span>
             </div>
           )}

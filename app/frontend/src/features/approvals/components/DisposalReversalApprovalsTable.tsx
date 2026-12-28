@@ -26,7 +26,7 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
     status: statusFilter || undefined,
   }
 
-  const { data: pageResult, isLoading } = useDisposalReversalApprovalsQuery(query)
+  const { data: pageResult, isLoading, isError, refetch } = useDisposalReversalApprovalsQuery(query)
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= (pageResult?.totalPages ?? 1)) {
@@ -67,7 +67,9 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
                 { value: '', label: 'Tất cả trạng thái' },
                 { value: 'PENDING_APPROVAL', label: 'Chờ duyệt' },
                 { value: 'APPROVED', label: 'Đã duyệt' },
+                { value: 'COMPLETED', label: 'Hoàn tất' },
                 { value: 'REJECTED', label: 'Từ chối' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
               ]}
               searchable={false}
               value={statusFilter}
@@ -76,7 +78,7 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
         </div>
 
         <div className="text-xs text-slate-500">
-          Tổng cộng: <strong className="text-slate-900">{pageResult?.totalCount ?? 0}</strong> yêu cầu xuất hủy/đảo hóa đơn
+          Tổng cộng: <strong className="text-slate-900">{isError ? '—' : (pageResult?.totalCount ?? 0)}</strong> yêu cầu xuất hủy/đảo hóa đơn
         </div>
       </div>
 
@@ -104,12 +106,14 @@ export const DisposalReversalApprovalsTable: React.FC<DisposalReversalApprovalsT
                     Đang tải danh sách yêu cầu xuất hủy / đảo hóa đơn...
                   </td>
                 </tr>
+              ) : isError ? (
+                <tr><td className="px-4 py-12 text-center text-rose-700" colSpan={9} role="alert">Không tải được danh sách yêu cầu xuất hủy hoặc đảo hóa đơn. <button type="button" className="underline" onClick={() => void refetch()}>Thử lại</button></td></tr>
               ) : !pageResult?.items || pageResult.items.length === 0 ? (
                 <tr>
                   <td className="px-4 py-12 text-center text-slate-500" colSpan={9}>
                     <p className="font-semibold text-slate-700">Không có yêu cầu xuất hủy hoặc đảo hóa đơn nào</p>
                     <p className="text-[11px] text-slate-400 mt-1">
-                      Các yêu cầu hủy hóa đơn bán lẻ trong 24h hoặc thanh lý sách hư hỏng sẽ xuất hiện tại đây.
+                      Yêu cầu hủy hóa đơn trong 24 giờ và thanh lý sách hỏng sẽ hiện ở đây.
                     </p>
                   </td>
                 </tr>

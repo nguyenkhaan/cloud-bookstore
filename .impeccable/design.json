@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T00:00:00Z",
+  "title": "Design System: Mây Portal",
+  "extensions": {
+    "colorMeta": {
+      "counter-indigo": { "role": "primary", "displayName": "Counter Indigo", "canonical": "#4f46e5", "tonalRamp": ["#1e1b4b", "#312e81", "#3730a3", "#4338ca", "#6366f1", "#a5b4fc", "#c7d2fe", "#eef2ff"] },
+      "counter-indigo-deep": { "role": "primary", "displayName": "Counter Indigo Deep", "canonical": "#4338ca" },
+      "counter-indigo-press": { "role": "primary", "displayName": "Counter Indigo Press", "canonical": "#3730a3" },
+      "counter-indigo-wash": { "role": "primary", "displayName": "Counter Indigo Wash", "canonical": "#eef2ff" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#0f172a", "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#cbd5e1", "#e2e8f0", "#f1f5f9"] },
+      "ink-body": { "role": "neutral", "displayName": "Ink Body", "canonical": "#1e293b" },
+      "ink-muted": { "role": "neutral", "displayName": "Ink Muted", "canonical": "#475569" },
+      "ink-faint": { "role": "neutral", "displayName": "Ink Faint", "canonical": "#64748b" },
+      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "#e2e8f0" },
+      "rule-soft": { "role": "neutral", "displayName": "Rule Soft", "canonical": "#f1f5f9" },
+      "canvas": { "role": "neutral", "displayName": "Canvas", "canonical": "#f8fafc" },
+      "surface": { "role": "neutral", "displayName": "Surface", "canonical": "#ffffff" },
+      "surface-subtle": { "role": "neutral", "displayName": "Surface Subtle", "canonical": "#f1f5f9" },
+      "ledger-green": { "role": "status", "displayName": "Ledger Green", "canonical": "#059669", "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#10b981", "#6ee7b7", "#a7f3d0", "#ecfdf5"] },
+      "ledger-green-wash": { "role": "status", "displayName": "Ledger Green Wash", "canonical": "#ecfdf5" },
+      "caution-amber": { "role": "status", "displayName": "Caution Amber", "canonical": "#d97706", "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#f59e0b", "#fcd34d", "#fde68a", "#fffbeb"] },
+      "caution-amber-wash": { "role": "status", "displayName": "Caution Amber Wash", "canonical": "#fffbeb" },
+      "void-rose": { "role": "status", "displayName": "Void Rose", "canonical": "#e11d48", "tonalRamp": ["#4c0519", "#881337", "#9f1239", "#be123c", "#f43f5e", "#fda4af", "#fecdd3", "#fff1f2"] },
+      "void-rose-wash": { "role": "status", "displayName": "Void Rose Wash", "canonical": "#fff1f2" },
+      "note-sky": { "role": "status", "displayName": "Note Sky", "canonical": "#0369a1", "tonalRamp": ["#082f49", "#0c4a6e", "#075985", "#0369a1", "#0ea5e9", "#7dd3fc", "#bae6fd", "#f0f9ff"] },
+      "note-sky-wash": { "role": "status", "displayName": "Note Sky Wash", "canonical": "#f0f9ff" }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page title", "purpose": "One per screen, in the page header." },
+      "stat-value": { "displayName": "Stat value", "purpose": "Numbers on summary tiles." },
+      "card-title": { "displayName": "Card title", "purpose": "Card and panel headings." },
+      "input": { "displayName": "Input", "purpose": "Typed or scanned values, larger than body so scans are verifiable." },
+      "body": { "displayName": "Body", "purpose": "Default UI text, table cells, buttons, nav." },
+      "label": { "displayName": "Label", "purpose": "Field meta, badges, stat labels, timestamps. The size floor." },
+      "code": { "displayName": "Code", "purpose": "CopyBarcode, ISBN, invoice and document numbers." }
+    },
+    "shadows": [
+      { "name": "shadow-2xs", "value": "0 1px rgb(0 0 0 / 0.05)", "purpose": "Resting cards and filled buttons; a hairline, not a lift." },
+      { "name": "shadow-xs", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "Stat card hover, active nav item." },
+      { "name": "shadow-xl", "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)", "purpose": "Dialogs, popovers and menus only." }
+    ],
+    "motion": [
+      { "name": "duration-fast", "value": "150ms", "purpose": "Color and border transitions on controls." },
+      { "name": "duration-standard", "value": "200ms", "purpose": "Chevron rotation and small state changes." },
+      { "name": "duration-drawer", "value": "300ms", "purpose": "Mobile sidebar slide-in." },
+      { "name": "reduced-motion", "value": "motion-reduce:transition-none", "purpose": "All transitions and decorative animation removed under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action that moves the current task forward.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Thanh toán</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:8px 14px; border-radius:12px; font:600 12px/1.33 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing:-0.01em; border:1px solid transparent; cursor:pointer; transition:background-color 150ms, border-color 150ms, color 150ms; } .ds-btn:focus-visible { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #4f46e5; } .ds-btn-primary { background:#4f46e5; color:#fff; box-shadow:0 1px rgb(0 0 0 / 0.05); } .ds-btn-primary:hover { background:#4338ca; } .ds-btn-primary:active { background:#3730a3; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default button for everything that is not the primary action.",
+      "html": "<button class=\"ds-btn ds-btn-secondary\">Hủy</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:8px 14px; border-radius:12px; font:600 12px/1.33 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing:-0.01em; border:1px solid transparent; cursor:pointer; transition:background-color 150ms, border-color 150ms, color 150ms; } .ds-btn:focus-visible { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #4f46e5; } .ds-btn-secondary { background:#fff; color:#334155; border-color:#e2e8f0; box-shadow:0 1px rgb(0 0 0 / 0.05); } .ds-btn-secondary:hover { background:#f8fafc; color:#0f172a; } .ds-btn-secondary:active { background:#f1f5f9; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive or reversing actions.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Tạo giao dịch đảo</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:8px 14px; border-radius:12px; font:600 12px/1.33 'Plus Jakarta Sans', system-ui, sans-serif; border:1px solid transparent; cursor:pointer; transition:background-color 150ms; } .ds-btn:focus-visible { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #4f46e5; } .ds-btn-danger { background:#e11d48; color:#fff; } .ds-btn-danger:hover { background:#be123c; } .ds-btn-danger:active { background:#9f1239; }"
+    },
+    {
+      "name": "Outlined Input",
+      "kind": "input",
+      "refersTo": "input-outlined",
+      "description": "Form and scan field; 44px tall, 15px value text.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">CopyBarcode</span><span class=\"ds-field-box\"><input class=\"ds-field-input\" placeholder=\"Quét mã bản sách\" /></span></label>",
+      "css": ".ds-field { display:block; font-family:'Plus Jakarta Sans', system-ui, sans-serif; } .ds-field-label { display:block; margin-bottom:6px; font-size:13px; font-weight:600; color:#334155; } .ds-field-box { display:flex; align-items:center; min-height:44px; padding:8px 14px; border:1px solid #e2e8f0; border-radius:12px; background:#fff; transition:border-color 150ms, box-shadow 150ms; } .ds-field-box:focus-within { border-color:#4f46e5; box-shadow:0 0 0 3px rgb(79 70 229 / 0.15); } .ds-field-input { flex:1; min-width:0; border:0; outline:none; background:transparent; font:400 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color:#0f172a; } .ds-field-input::placeholder { color:#94a3b8; font-family:'Plus Jakarta Sans', system-ui, sans-serif; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat white panel defined by a rule, not a shadow.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-head\"><h3 class=\"ds-card-title\">Phiếu thuê #PT-0142</h3><p class=\"ds-card-sub\">Ca thu ngân sáng · 3 bản sách</p></div><p class=\"ds-card-body\">Tiền cọc: 420.000 ₫</p></div>",
+      "css": ".ds-card { background:#fff; border:1px solid rgb(226 232 240 / 0.8); border-radius:16px; padding:20px; box-shadow:0 1px rgb(0 0 0 / 0.05); font-family:'Plus Jakarta Sans', system-ui, sans-serif; } .ds-card-head { margin-bottom:16px; } .ds-card-title { margin:0; font-size:14px; font-weight:700; color:#0f172a; } .ds-card-sub { margin:2px 0 0; font-size:12px; color:#64748b; } .ds-card-body { margin:0; font-size:12px; font-weight:500; color:#1e293b; }"
+    },
+    {
+      "name": "Status Badges",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Pill badges that encode state; color only when it means something.",
+      "html": "<span class=\"ds-badge ds-badge-success\"><span class=\"ds-dot\"></span>Đã thanh toán</span> <span class=\"ds-badge ds-badge-warning\">Chờ duyệt</span> <span class=\"ds-badge ds-badge-danger\">Đã đảo</span> <span class=\"ds-badge ds-badge-brand\">Vàng</span>",
+      "css": ".ds-badge { display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9999px; font:500 11px/1.45 'Plus Jakarta Sans', system-ui, sans-serif; border:1px solid; } .ds-dot { width:6px; height:6px; border-radius:9999px; background:currentColor; } .ds-badge-success { background:#ecfdf5; color:#047857; border-color:rgb(167 243 208 / 0.8); } .ds-badge-warning { background:#fffbeb; color:#b45309; border-color:rgb(253 230 138 / 0.8); } .ds-badge-danger { background:#fff1f2; color:#be123c; border-color:rgb(254 205 211 / 0.8); } .ds-badge-brand { background:#eef2ff; color:#4338ca; border-color:rgb(199 210 254 / 0.8); }"
+    },
+    {
+      "name": "Sidebar Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Sidebar entries; the active one is the only indigo in the sidebar.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-nav-active\" href=\"#\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 5h18M3 12h18M3 19h18\"/></svg>Bán hàng</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 4h16v16H4z\"/></svg>Kho sách</a></nav>",
+      "css": ".ds-nav { display:grid; gap:4px; width:240px; font-family:'Plus Jakarta Sans', system-ui, sans-serif; } .ds-nav-item { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; font-size:12px; font-weight:500; color:#475569; text-decoration:none; transition:background-color 150ms, color 150ms; } .ds-nav-item:hover { background:rgb(241 245 249 / 0.7); color:#0f172a; } .ds-nav-item:focus-visible { outline:none; box-shadow:0 0 0 2px #4f46e5; } .ds-nav-active { background:#eef2ff; color:#4338ca; font-weight:600; box-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05); }"
+    },
+    {
+      "name": "Stat Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Summary tile: small label, large value colored by state.",
+      "html": "<div class=\"ds-stat\"><span class=\"ds-stat-label\">Doanh thu ca</span><div class=\"ds-stat-value\">2.340.000 ₫</div><div class=\"ds-stat-desc\">18 hóa đơn</div></div>",
+      "css": ".ds-stat { width:220px; background:#fff; border:1px solid rgb(226 232 240 / 0.8); border-radius:16px; padding:16px; box-shadow:0 1px rgb(0 0 0 / 0.05); font-family:'Plus Jakarta Sans', system-ui, sans-serif; transition:box-shadow 150ms; } .ds-stat:hover { box-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05); } .ds-stat-label { font-size:11px; font-weight:500; color:#475569; } .ds-stat-value { margin-top:4px; font-size:24px; font-weight:700; letter-spacing:-0.025em; color:#0f172a; } .ds-stat-desc { margin-top:4px; font-size:11px; color:#475569; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Counter",
+    "overview": "Mây Portal is the surface a cashier looks at while a customer waits and a scanner beeps. The interface stays quiet so the transaction can be loud: neutral slate paper, hairline rules, and a single indigo voice reserved for what the staff member should do next. Nothing decorates; everything either informs a decision or gets out of the way.\n\nDensity is a feature, not a compromise. Staff work all shift long on desktop counters and stockroom tablets, so screens pack tables, totals, barcodes and statuses tightly, held together by consistent 12px corners and 1px rules rather than shadows and color blocks. Status color (green for settled, amber for pending, rose for void or error, sky for notes) appears only where a state needs to be read at a glance.\n\nRejected outright: purple or neon gradients and glow, glassmorphism and decorative backdrop blur, emoji in place of icons or inside labels, and text too small to read at a counter or on a tablet.",
+    "keyCharacteristics": [
+      "One accent (Counter Indigo) for primary action, focus and the active nav item.",
+      "Flat, rule-defined surfaces; shadow only for floating layers.",
+      "Compact type built around 12px body and 11px labels, never smaller.",
+      "Monospace for every code a human might read aloud or scan: `CopyBarcode`, ISBN, document numbers.",
+      "Calm motion: color transitions of 150–300ms, all disabled under `prefers-reduced-motion`."
+    ],
+    "rules": [
+      { "name": "The One Voice Rule", "body": "Indigo means \"act here\" or \"you are here\". It is never used for decoration, illustration or large fills.", "section": "colors" },
+      { "name": "The Status Earns Color Rule", "body": "A hue other than slate or indigo must map to a state (settled, pending, void, note). If it does not encode state, it is slate.", "section": "colors" },
+      { "name": "The Readable Counter Rule", "body": "11px is the floor. Text at 9–10px (still present in some badges and stat descriptions) is drift to be raised to 11px when those files are touched.", "section": "typography" },
+      { "name": "The Floating-Only Shadow Rule", "body": "A visible shadow means the element floats above the page (dialog, popover, dropdown). Content that sits in the page uses a border.", "section": "elevation" },
+      { "name": "The No Glass Rule", "body": "Blur is functional only: the header's light backdrop blur behind sticky content and the mobile scrim. Never use frosted panels as decoration.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do reserve Counter Indigo (#4f46e5) for the primary action, focus and the current location.",
+      "Do separate content with 1px Rule (#e2e8f0) borders and the Canvas (#f8fafc) / Surface (#ffffff) step.",
+      "Do set `CopyBarcode`, ISBN and document numbers in monospace.",
+      "Do keep 11px as the smallest text size and 44px as the smallest touch target for chrome and inputs.",
+      "Do map every non-neutral color to a state: green settled, amber pending, rose void/error, sky note.",
+      "Do keep transitions on color, border and shadow only, 150–300ms, disabled under `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't use purple or neon gradients, glow effects or gradient text.",
+      "Don't use glassmorphism or decorative backdrop blur.",
+      "Don't use emoji in labels, buttons, empty states or anywhere icons belong.",
+      "Don't set text at 9–10px.",
+      "Don't put visible shadows on in-page content; `shadow-xl` is for dialogs, popovers and menus only.",
+      "Don't introduce a second accent hue for branding or decoration."
+    ]
+  }
+}

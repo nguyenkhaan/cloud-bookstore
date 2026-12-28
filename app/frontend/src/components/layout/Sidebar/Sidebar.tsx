@@ -3,28 +3,16 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import {
   HeadphonesIcon,
   PanelToggleIcon,
-  ExternalLinkIcon,
   LogoutIcon,
   ChevronDownIcon,
 } from '@/components/common/Icons';
 import { Logo } from '@/components/common/Logo';
 import { AuthContext } from '@/context/AuthProvider';
 import { brand } from '@/lib/brand';
-import { hrPaths } from '@/features/hr/hr.route';
-import {
-  workspaceNavItems,
-  workspaceScreenIds,
-} from '@/features/workspace/workspace.route';
-import { normalizeRoleCode } from '@/features/auth/role';
 import { usePermissions } from '@/hooks/usePermissions';
-import {
-  canReadAccess,
-  resolveEffectiveScreenAccess,
-} from '@/routes/screen-access.policy';
-import type { AppRole } from '@/features/auth/role';
-import type { AccessLevel, ScreenId } from '@/routes/screen-access.policy';
-
-export type NavItem = (typeof workspaceNavItems)[number];
+import { ExternalLink } from 'lucide-react';
+import { DEFAULT_NAV_ITEMS, visibleNavSectionsFor } from './navigation';
+export type { NavItem } from './navigation';
 
 export interface SidebarProps {
   currentPath?: string;
@@ -38,69 +26,6 @@ export interface SidebarProps {
   branchName?: string;
   storeAddress?: string;
   userRole?: string;
-}
-
-const HR_SUB_NAV_ITEMS = [
-  { id: 'hr-employees', label: 'Danh sách nhân viên', href: hrPaths.employees, screenId: 'hrEmployees' },
-  { id: 'hr-shifts', label: 'Phân công ca', href: hrPaths.shifts, screenId: 'hrShifts' },
-  { id: 'hr-attendance', label: 'Chấm công & Lương ca', href: hrPaths.attendance, screenId: 'hrAttendance' },
-  { id: 'hr-requests', label: 'Đơn xét duyệt', href: hrPaths.requests, screenId: 'hrRequests' },
-  { id: 'hr-payroll', label: 'Bảng lương', href: hrPaths.payroll, screenId: 'hrPayroll' },
-  { id: 'hr-payslip', label: 'Phiếu lương', href: hrPaths.payslip, screenId: 'hrPayslip' },
-] as const;
-
-const DEFAULT_NAV_ITEMS = workspaceNavItems;
-
-function getRole(roleCode?: string | null): AppRole | null {
-  return normalizeRoleCode(roleCode) as AppRole | null;
-}
-
-function getItemScreenIds(item: NavItem): readonly ScreenId[] {
-  return workspaceScreenIds[item.id];
-}
-
-function resolveAccess(
-  screenId: ScreenId,
-  role: AppRole | null,
-  permissionCodes: ReadonlySet<string>,
-  permissionStatus: 'loading' | 'ready' | 'error',
-): AccessLevel {
-  return resolveEffectiveScreenAccess(screenId, role, permissionCodes, permissionStatus);
-}
-
-function hasReadableScreen(
-  screenIds: readonly ScreenId[],
-  role: AppRole | null,
-  permissionCodes = new Set<string>(),
-  permissionStatus: 'loading' | 'ready' | 'error' = 'ready',
-): boolean {
-  return role !== null && screenIds.some((screenId) =>
-    canReadAccess(resolveAccess(screenId, role, permissionCodes, permissionStatus)),
-  );
-}
-
-export function canAccessNavItem(id: string, roleCode?: string): boolean {
-  const role = getRole(roleCode);
-  const item = DEFAULT_NAV_ITEMS.find((candidate) => candidate.id === id);
-  return item ? hasReadableScreen(getItemScreenIds(item), role) : false;
-}
-
-export function visibleNavItemIdsFor(roleCode?: string): string[] {
-  const role = getRole(roleCode);
-  return DEFAULT_NAV_ITEMS
-    .filter((item) => hasReadableScreen(getItemScreenIds(item), role))
-    .map((item) => item.id);
-}
-
-export function visibleHrSubNavItemIdsFor(roleCode?: string): string[] {
-  const role = getRole(roleCode);
-  return HR_SUB_NAV_ITEMS
-    .filter((item) => hasReadableScreen([item.screenId], role))
-    .map((item) => item.id);
-}
-
-export function navLabelFor(id: string): string {
-  return workspaceNavItems.find((item) => item.id === id)?.label ?? 'Hệ thống';
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -118,25 +43,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const auth = useContext(AuthContext);
   const inRouterContext = useInRouterContext();
   const effectiveRole = userRoleCode ?? userRole ?? auth?.session?.user?.roleCode;
-  const role = getRole(effectiveRole);
   const permissions = usePermissions();
   const permissionStatus = permissions.isError
     ? 'error'
     : permissions.isPending
       ? 'loading'
       : 'ready';
-  const [isHrExpanded, setIsHrExpanded] = useState(
-    currentPath === 'hr' || activeHref.startsWith('/hr'),
-  );
-
-  const visibleNavItems = DEFAULT_NAV_ITEMS.filter(
-    (item) => hasReadableScreen(
-      getItemScreenIds(item),
-      role,
-      permissions.permissionCodes,
-      permissionStatus,
-    ),
-  );
+  // Explicit open/closed choices per entry; an untouched entry follows whether it is the current workspace.
+  const [expanded, setExpanded] = useState<Partial<Record<string, boolean>>>({});
+  const visibleSections = visibleNavSectionsFor(effectiveRole, permissions.permissionCodes, permissionStatus);
 
   const handleSignOut = () => {
     onSignOut?.();
@@ -163,126 +78,112 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="my-2 h-px bg-slate-200" />
         )}
 
-        {!isCollapsed ? (
-          <div className="px-2 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-600">
-            Không gian làm việc
-          </div>
-        ) : (
-          <div className="h-2" />
-        )}
-
-        <nav aria-label="Điều hướng chính" className="space-y-1">
-          {visibleNavItems.map((item) => {
-            const isActive = currentPath === item.id;
-            const Icon = item.icon;
-            const isHrGroup = item.id === 'hr';
-
-            return (
-              <div key={item.id} className="space-y-1">
-                <button
-                  type="button"
-                  aria-expanded={isHrGroup && !isCollapsed ? isHrExpanded : undefined}
-                  onClick={() => {
-                    if (isHrGroup && !isCollapsed) {
-                      setIsHrExpanded((prev) => !prev);
-                      if (currentPath !== 'hr') {
-                        onNavigate?.(item.id);
-                      }
-                      return;
-                    }
-                    onNavigate?.(item.id);
-                  }}
-                  title={isCollapsed ? item.label : undefined}
-                  className={`group flex w-full cursor-pointer items-center rounded-xl px-3 py-2.5 text-xs font-medium transition-all ${
-                    isActive
-                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
-                  } ${isCollapsed ? 'justify-center px-0' : 'justify-between'}`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex items-center justify-center transition-colors ${
-                        isActive ? 'text-indigo-700' : 'text-slate-600 group-hover:text-slate-800'
-                      }`}
+        <nav aria-label="Điều hướng chính" className="space-y-4">
+          {visibleSections.map((section) => (
+            <div key={section.id} className="space-y-1">
+              {section.label && !isCollapsed && (
+                <div className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  {section.label}
+                </div>
+              )}
+              {section.label && isCollapsed && <div className="mx-auto my-1 h-px w-8 bg-slate-200" aria-hidden="true" />}
+              {section.entries.map((entry) => {
+                const base = DEFAULT_NAV_ITEMS.find((candidate) => candidate.id === entry.item);
+                if (!base) return null;
+                const label = entry.label ?? base.label;
+                const Icon = base.icon;
+                const isActive = currentPath === entry.item;
+                const children = entry.children ?? [];
+                const hasChildren = children.length > 0 && !isCollapsed;
+                const isExpanded = hasChildren && (expanded[entry.item] ?? isActive);
+                const submenuId = `sidebar-${entry.item}-submenu`;
+                return (
+                  <div key={entry.item} className="space-y-1">
+                    <button
+                      type="button"
+                      aria-expanded={hasChildren ? isExpanded : undefined}
+                      aria-controls={hasChildren ? submenuId : undefined}
+                      aria-current={isActive && !hasChildren ? 'page' : undefined}
+                      onClick={() => {
+                        if (hasChildren) {
+                          setExpanded((prev) => ({ ...prev, [entry.item]: !isExpanded }));
+                          if (!isActive) onNavigate?.(entry.item);
+                          return;
+                        }
+                        onNavigate?.(entry.item);
+                      }}
+                      title={isCollapsed ? label : undefined}
+                      className={`group flex min-h-11 w-full cursor-pointer items-center rounded-xl px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                        isActive
+                          ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                          : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
+                      } ${isCollapsed ? 'justify-center px-0' : 'justify-between'}`}
                     >
-                      <Icon size={19} />
-                    </div>
-                    {!isCollapsed && <span>{item.label}</span>}
+                      <span className="flex items-center gap-3">
+                        <span className={`flex items-center justify-center transition-colors ${isActive ? 'text-indigo-700' : 'text-slate-600 group-hover:text-slate-800'}`}>
+                          <Icon size={19} />
+                        </span>
+                        {!isCollapsed && <span>{label}</span>}
+                      </span>
+                      {hasChildren && (
+                        <ChevronDownIcon size={14} className={`transition-transform duration-200 motion-reduce:transition-none ${isExpanded ? 'rotate-180' : ''}`} />
+                      )}
+                    </button>
+
+                    {isExpanded && (
+                      <div
+                        id={submenuId}
+                        className="ml-4 space-y-0.5 border-l border-slate-200 pl-3"
+                        data-testid={entry.item === 'hr' ? 'sidebar-hr-submenu' : `sidebar-${entry.item}-submenu`}
+                      >
+                        {children.map((child) => {
+                          const isChildActive = activeHref === child.href || activeHref.startsWith(`${child.href}/`);
+                          const itemClass = `flex min-h-9 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                            isChildActive
+                              ? 'bg-indigo-50/90 font-semibold text-indigo-700'
+                              : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
+                          }`;
+                          if (child.external) {
+                            return (
+                              <a key={child.id} className={itemClass} href={child.href} target="_blank" rel="noopener noreferrer">
+                                {child.label}
+                                <ExternalLink aria-hidden="true" className="size-3" />
+                                <span className="sr-only">(mở cửa sổ mới)</span>
+                              </a>
+                            );
+                          }
+                          if (inRouterContext) {
+                            return (
+                              <Link key={child.id} aria-current={isChildActive ? 'page' : undefined} className={itemClass} to={child.href}>
+                                {child.label}
+                              </Link>
+                            );
+                          }
+                          return (
+                            <a key={child.id} aria-current={isChildActive ? 'page' : undefined} className={itemClass} href={child.href}>
+                              {child.label}
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  {isHrGroup && !isCollapsed && (
-                    <ChevronDownIcon
-                      size={14}
-                      className={`transition-transform duration-200 ${
-                        isHrExpanded ? 'rotate-180' : ''
-                      }`}
-                    />
-                  )}
-                </button>
-
-                {isHrGroup && !isCollapsed && isHrExpanded && (
-                  <div className="ml-4 space-y-0.5 border-l border-slate-200 pl-3" data-testid="sidebar-hr-submenu">
-                    {HR_SUB_NAV_ITEMS.filter((sub) => hasReadableScreen(
-                      [sub.screenId],
-                      role,
-                      permissions.permissionCodes,
-                      permissionStatus,
-                    )).map((sub) => {
-                      const isSubActive =
-                        activeHref === sub.href ||
-                        activeHref.startsWith(`${sub.href}/`);
-                      const itemClass = `flex min-h-[36px] w-full items-center rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
-                        isSubActive
-                          ? 'bg-indigo-50/90 font-semibold text-indigo-700'
-                          : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
-                      }`;
-
-                      if (inRouterContext) {
-                        return (
-                          <Link
-                            key={sub.id}
-                            aria-current={isSubActive ? 'page' : undefined}
-                            className={itemClass}
-                            to={sub.href}
-                          >
-                            {sub.label}
-                          </Link>
-                        );
-                      }
-
-                      return (
-                        <a
-                          key={sub.id}
-                          aria-current={isSubActive ? 'page' : undefined}
-                          className={itemClass}
-                          href={sub.href}
-                        >
-                          {sub.label}
-                        </a>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 
       <div className="p-4 border-t border-slate-100 bg-white">
         {!isCollapsed && (
-          <div className="mb-3 rounded-2xl border border-indigo-100/80 bg-linear-to-b from-indigo-50/60 to-indigo-50/20 p-3.5 shadow-2xs">
+          <div className="mb-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
             <div className="flex items-start gap-2.5">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-600">
                 <HeadphonesIcon size={15} />
               </div>
               <div>
-                <a
-                  href="mailto:bookstore@gmail.com"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 transition-colors hover:text-indigo-700"
-                >
-                  <span>Liên hệ trợ giúp</span>
-                  <ExternalLinkIcon size={11} />
-                </a>
+                <span className="mt-1 block text-[11px] font-semibold text-slate-700">Cần hỗ trợ? Liên hệ quản trị viên cửa hàng.</span>
               </div>
             </div>
           </div>

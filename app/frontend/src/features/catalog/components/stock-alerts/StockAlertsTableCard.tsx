@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react'
-import { Card, SelectBox } from '@/components/common'
+import { Button, Card, SelectBox } from '@/components/common'
 import type { SelectOption } from '@/components/common'
 import type { EditionStockAlertItem } from '../../catalog.type'
 import {
@@ -13,42 +13,57 @@ import {
 
 type StockAlertsTableCardProps = {
   channelFilter: ChannelFilter
-  filteredItems: EditionStockAlertItem[]
+  currentPage: number
+  filteredCount: number
+  isError: boolean
   isLoading: boolean
   onChangeChannelFilter: (value: ChannelFilter) => void
+  onChangePage: (nextPage: number) => void
   onChangeSearch: (value: string) => void
   onChangeSeverityFilter: (value: AlertSeverity) => void
   onChangeSupplierFilter: (value: string) => void
+  onRetry: () => void
   onSelectRow: (item: EditionStockAlertItem) => void
+  pageItems: EditionStockAlertItem[]
   search: string
   selectedEditionId?: string | null
   severityFilter: AlertSeverity
   supplierFilter: string
   supplierFilterOptions: SelectOption<string>[]
   totalCount: number
+  totalPages: number
 }
 
 export function StockAlertsTableCard({
   channelFilter,
-  filteredItems,
+  currentPage,
+  filteredCount,
+  isError,
   isLoading,
   onChangeChannelFilter,
+  onChangePage,
   onChangeSearch,
   onChangeSeverityFilter,
   onChangeSupplierFilter,
+  onRetry,
   onSelectRow,
+  pageItems,
   search,
   selectedEditionId,
   severityFilter,
   supplierFilter,
   supplierFilterOptions,
   totalCount,
+  totalPages,
 }: StockAlertsTableCardProps) {
   return (
     <Card className="overflow-hidden" padding="none">
       <div className="space-y-4 p-6">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">Danh sách cần bổ sung theo Ấn bản</h2>
+          <span className="text-xs text-slate-500">
+            Khớp bộ lọc: <strong className="text-slate-900">{filteredCount}</strong> / {totalCount} ấn bản
+          </span>
         </div>
 
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px_160px]">
@@ -113,14 +128,27 @@ export function StockAlertsTableCard({
                   Đang tải dữ liệu cảnh báo tồn kho...
                 </td>
               </tr>
-            ) : filteredItems.length === 0 ? (
+            ) : isError ? (
+              <tr>
+                <td className="px-6 py-10 text-center text-rose-700" colSpan={7}>
+                  Không tải được danh sách cảnh báo tồn kho.{' '}
+                  <button
+                    className="font-bold underline hover:text-rose-900"
+                    onClick={onRetry}
+                    type="button"
+                  >
+                    Thử lại
+                  </button>
+                </td>
+              </tr>
+            ) : pageItems.length === 0 ? (
               <tr>
                 <td className="px-6 py-10 text-center text-slate-500" colSpan={7}>
                   Không có ấn bản nào khớp theo bộ lọc hiện tại.
                 </td>
               </tr>
             ) : (
-              filteredItems.map((item) => {
+              pageItems.map((item) => {
                 const isSelected = selectedEditionId === item.editionId
                 const { saleAdd, rentalAdd } = getChannelRestockAmounts(item)
                 return (
@@ -176,16 +204,34 @@ export function StockAlertsTableCard({
         </table>
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
-        <span>
-          Hiển thị {filteredItems.length} trong tổng số {totalCount} ấn bản
-        </span>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-50 font-bold text-indigo-700">
-            1
+      {!isLoading && !isError && filteredCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
+          <span>
+            Trang <strong className="text-slate-900">{currentPage}</strong> / {totalPages} · Hiển thị{' '}
+            <strong className="text-slate-900">{pageItems.length}</strong> / {filteredCount} ấn bản
           </span>
+          <div className="flex items-center gap-2">
+            <Button
+              disabled={currentPage <= 1}
+              onClick={() => onChangePage(Math.max(1, currentPage - 1))}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Trang trước
+            </Button>
+            <Button
+              disabled={currentPage >= totalPages}
+              onClick={() => onChangePage(Math.min(totalPages, currentPage + 1))}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Trang sau
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </Card>
   )
 }

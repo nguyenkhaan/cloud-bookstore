@@ -20,9 +20,6 @@ public record ResolvedBuybackLineInput(
 
 public static class CustomerBuybackHelper
 {
-    public const long SingleItemApprovalLimit = 200_000L;
-    public const long SlipTotalApprovalLimit = 1_000_000L;
-    public const long DefaultDrawerBalance = 6_065_000L;
     public const string ApprovalAuditEntityType = "BUYBACK_APPROVAL";
 
     public static (string Name, string Phone) ValidateSeller(string? rawName, string? rawPhone)
@@ -111,56 +108,52 @@ public static class CustomerBuybackHelper
             throw new BadRequestException("Phiếu thu mua sách cũ phải có ít nhất 1 cuốn sách.");
         }
 
-        var editions = await (from e in dbContext.Editions.AsNoTracking()
-                              where e.IsActive
-                              join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
-                              select new { Edition = e, Title = t })
-            .ToListAsync(cancellationToken);
-
-        if (editions.Count == 0)
-        {
-            throw new BadRequestException("Hệ thống chưa có ấn bản sách hoạt động để liên kết thu mua.");
-        }
-
-        var result = new List<ResolvedBuybackLineInput>(lines.Count);
-
         foreach (var line in lines)
         {
+            if (!line.EditionId.HasValue || line.EditionId.Value == Guid.Empty)
+            {
+                throw new BadRequestException(
+                    "Mỗi dòng thu mua bắt buộc phải chọn một ấn bản hợp lệ (PDR-005 / BR-BUY-005).");
+            }
+
             if (line.AgreedBuyPrice <= 0)
             {
                 throw new BadRequestException("Giá mua thỏa thuận thực tế của mỗi cuốn phải lớn hơn 0.");
+            }
+
+            if (line.ExpectedSellingPrice < 0)
+            {
+                throw new BadRequestException("Giá bán dự kiến không được âm.");
             }
 
             if (line.Quantity is <= 0 or > 100)
             {
                 throw new BadRequestException("Số lượng mỗi dòng thu mua phải từ 1 đến 100 cuốn.");
             }
+        }
 
-            var matched = editions.FirstOrDefault(x => line.EditionId.HasValue && x.Edition.Id == line.EditionId.Value);
+        var requestedEditionIds = lines
+            .Select(l => l.EditionId!.Value)
+            .Distinct()
+            .ToList();
 
-            if (matched is null && !string.IsNullOrWhiteSpace(line.Isbn))
+        var editionsById = await (from e in dbContext.Editions.AsNoTracking()
+                                  where e.IsActive && requestedEditionIds.Contains(e.Id)
+                                  join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
+                                  select new { Edition = e, Title = t })
+            .ToDictionaryAsync(x => x.Edition.Id, cancellationToken);
+
+        var result = new List<ResolvedBuybackLineInput>(lines.Count);
+
+        foreach (var line in lines)
+        {
+            if (!editionsById.TryGetValue(line.EditionId!.Value, out var matched))
             {
-                var cleanIsbn = line.Isbn.Trim().Replace("-", "").Replace(" ", "");
-                matched = editions.FirstOrDefault(x =>
-                    x.Edition.Isbn != null &&
-                    x.Edition.Isbn.Replace("-", "").Replace(" ", "").Contains(cleanIsbn, StringComparison.OrdinalIgnoreCase));
+                throw new BadRequestException(
+                    $"Không tìm thấy ấn bản hoạt động với mã '{line.EditionId}'. Vui lòng chọn hoặc đăng ký ấn bản trước khi thu mua.");
             }
 
-            if (matched is null && !string.IsNullOrWhiteSpace(line.TitleName))
-            {
-                var q = line.TitleName.Trim().ToLowerInvariant();
-                matched = editions.FirstOrDefault(x =>
-                    x.Title.Name.ToLowerInvariant().Contains(q) ||
-                    q.Contains(x.Title.Name.ToLowerInvariant()));
-            }
-
-            matched ??= editions[0];
-
-            var expectedSelling = line.ExpectedSellingPrice > 0
-                ? line.ExpectedSellingPrice
-                : Math.Max(matched.Edition.CoverPrice, Math.Round((decimal)line.AgreedBuyPrice * 1.4m / 1000m) * 1000m > 0
-                    ? (long)(Math.Round((decimal)line.AgreedBuyPrice * 1.4m / 1000m) * 1000m)
-                    : line.AgreedBuyPrice + 20000L);
+            var expectedSelling = line.ExpectedSellingPrice > 0 ? line.ExpectedSellingPrice : 0L;
 
             var displayTitle = !string.IsNullOrWhiteSpace(line.TitleName)
                 ? line.TitleName.Trim()
@@ -168,7 +161,7 @@ public static class CustomerBuybackHelper
                     ? matched.Title.Name
                     : $"{matched.Title.Name} - {matched.Title.VolumeLabel}");
 
-            var note = BuildEncodedConditionNote(displayTitle, expectedSelling, line.ConditionNote);
+            var note = string.IsNullOrWhiteSpace(line.ConditionNote) ? null : line.ConditionNote.Trim();
 
             result.Add(new ResolvedBuybackLineInput(
                 matched.Edition,
@@ -193,25 +186,28 @@ public static class CustomerBuybackHelper
             throw new BadRequestException("Vui lòng nhập ISBN hoặc tên sách để tra cứu.");
         }
 
-        var clean = rawQuery.Trim().Replace("-", "").Replace(" ", "");
-        var qLower = rawQuery.Trim().ToLowerInvariant();
+        var candidates = from e in dbContext.Editions.AsNoTracking()
+                         where e.IsActive
+                         join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
+                         select new { Edition = e, Title = t };
 
-        var rows = await (from e in dbContext.Editions.AsNoTracking()
-                          where e.IsActive
-                          join t in dbContext.Titles.AsNoTracking() on e.TitleId equals t.Id
-                          select new { Edition = e, Title = t })
-            .ToListAsync(cancellationToken);
-
-        var matched = rows.FirstOrDefault(x =>
-            (x.Edition.Isbn != null && x.Edition.Isbn.Replace("-", "").Replace(" ", "").Contains(clean, StringComparison.OrdinalIgnoreCase)) ||
-            x.Title.Name.ToLowerInvariant().Contains(qLower));
+        // A full ISBN must match exactly (B8): a partial or mistyped number never selects another edition.
+        var matched = IsbnHelper.TryNormalizeAndValidate(rawQuery, out var isbn)
+            ? await candidates
+                .Where(x => x.Edition.Isbn != null && x.Edition.Isbn.Replace("-", "").Replace(" ", "").ToUpper() == isbn)
+                .OrderBy(x => x.Title.Name).ThenBy(x => x.Edition.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+            : await candidates
+                .Where(x => x.Title.Name.ToLower().Contains(rawQuery.Trim().ToLower()))
+                .OrderBy(x => x.Title.Name).ThenBy(x => x.Edition.Id)
+                .FirstOrDefaultAsync(cancellationToken);
 
         if (matched is null)
         {
             throw new NotFoundException($"Không tìm thấy ấn bản nào khớp với '{rawQuery}'.");
         }
 
-        var cover = matched.Edition.CoverPrice > 0 ? matched.Edition.CoverPrice : 65000L;
+        var cover = matched.Edition.CoverPrice > 0 ? matched.Edition.CoverPrice : 0L;
         var fullTitle = string.IsNullOrWhiteSpace(matched.Title.VolumeLabel)
             ? matched.Title.Name
             : $"{matched.Title.Name} - {matched.Title.VolumeLabel}";
@@ -332,18 +328,24 @@ public static class CustomerBuybackHelper
             .OrderByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var openSession = await dbContext.CashSessions.AsNoTracking()
-            .Where(s => s.Status == CashSessionStatus.OPEN)
-            .OrderByDescending(s => s.OpenedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        var drawerBefore = openSession?.OpeningBalance is > 0
-            ? openSession.OpeningBalance + 5_000_000L
-            : DefaultDrawerBalance;
         var method = payment?.Method ?? PaymentMethod.CASH;
-        var drawerAfter = method == PaymentMethod.CASH
-            ? Math.Max(0L, drawerBefore - receipt.TotalAmount)
-            : drawerBefore;
+        var policy = await BuybackPolicyHelper.ReadAsync(dbContext, cancellationToken);
+
+        // A cash payout preview is only meaningful against the open drawer, before the slip is paid.
+        long? drawerBefore = null;
+        long? drawerAfter = null;
+        if (receipt.Status != ApprovalStatus.COMPLETED)
+        {
+            var openSession = await dbContext.CashSessions.AsNoTracking()
+                .Where(s => s.Status == CashSessionStatus.OPEN)
+                .OrderByDescending(s => s.OpenedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (openSession is not null)
+            {
+                drawerBefore = (await CashSessionBalanceHelper.CalculateAsync(dbContext, openSession, cancellationToken)).TheoreticalBalance;
+                drawerAfter = method == PaymentMethod.CASH ? drawerBefore - receipt.TotalAmount : drawerBefore;
+            }
+        }
 
         var lineResponses = lines.Select(l =>
         {
@@ -360,20 +362,21 @@ public static class CustomerBuybackHelper
                 : "Sách thu mua";
 
             var expectedSelling = sampleCopy?.SellingPrice
+                ?? l.ExpectedSellingPrice
                 ?? encodedSelling
-                ?? Math.Max(edInfo?.Edition.CoverPrice ?? 0L, l.UnitCost + 20000L);
+                ?? 0L;
 
             return new CustomerBuybackLineResponse(
                 l.Id,
                 l.EditionId,
-                customTitle ?? fallbackTitle,
+                l.DisplayTitle ?? customTitle ?? fallbackTitle,
                 edInfo?.Edition.Isbn,
                 l.ConditionGrade,
                 edInfo?.Edition.CoverPrice ?? 0L,
                 l.UnitCost,
                 expectedSelling,
                 l.Quantity,
-                l.UnitCost > SingleItemApprovalLimit,
+                l.UnitCost > policy.SingleItemApprovalLimit,
                 barcodes,
                 sampleCopy?.Status);
         }).ToList();
@@ -406,7 +409,9 @@ public static class CustomerBuybackHelper
 
     public static string BuildEncodedConditionNote(string titleName, long expectedSellingPrice, string? userNote)
     {
-        var basePart = $"TITLE:{titleName}|SELL:{expectedSellingPrice}";
+        var basePart = expectedSellingPrice > 0
+            ? $"TITLE:{titleName}|SELL:{expectedSellingPrice}"
+            : $"TITLE:{titleName}";
         return string.IsNullOrWhiteSpace(userNote) ? basePart : $"{basePart}|NOTE:{userNote.Trim()}";
     }
 

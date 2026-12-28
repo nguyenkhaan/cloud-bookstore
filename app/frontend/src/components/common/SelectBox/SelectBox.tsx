@@ -20,6 +20,8 @@ export type SelectBoxProps<T extends string> = {
   searchable?: boolean
   hideLabel?: boolean
   testId?: string
+  onSearchChange?: (query: string) => void
+  isLoading?: boolean
 }
 
 type MenuPosition = { left: number; width: number; top?: number; bottom?: number }
@@ -54,6 +56,8 @@ export function SelectBox<T extends string>({
   searchable = true,
   hideLabel = false,
   testId,
+  onSearchChange,
+  isLoading = false,
 }: SelectBoxProps<T>) {
   const baseId = useId()
   const labelId = `${baseId}-label`
@@ -72,14 +76,15 @@ export function SelectBox<T extends string>({
   const [portalTarget, setPortalTarget] = useState<Element | null>(null)
 
   const visibleOptions = useMemo(
-    () => (searchable ? filterOptions(options, query) : options),
-    [options, query, searchable],
+    () => (searchable && !onSearchChange ? filterOptions(options, query) : options),
+    [onSearchChange, options, query, searchable],
   )
   const selectedOption = options.find((option) => option.value === value)
 
   const open = () => {
     if (disabled) return
     setQuery('')
+    onSearchChange?.('')
     setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)))
     setIsOpen(true)
   }
@@ -204,7 +209,7 @@ export function SelectBox<T extends string>({
     }
   }
 
-  const resultLabel = `${visibleOptions.length} kết quả`
+  const resultLabel = isLoading ? 'Đang tìm…' : `${visibleOptions.length} kết quả`
 
   return (
     <div
@@ -278,7 +283,9 @@ export function SelectBox<T extends string>({
                 aria-label={`Tìm trong ${label}`}
                 className="min-w-0 flex-1 bg-transparent text-[13px] text-indigo-950 outline-none placeholder:text-slate-500"
                 onChange={(event) => {
-                  setQuery(event.target.value)
+                  const next = event.target.value
+                  setQuery(next)
+                  onSearchChange?.(next)
                   setActiveIndex(0)
                 }}
                 onKeyDown={handleSearchKeyDown}
@@ -320,7 +327,9 @@ export function SelectBox<T extends string>({
             })}
           </ul>
 
-          {options.length === 0 ? (
+          {isLoading && options.length === 0 ? (
+            <p className="px-3 pt-2 pb-4 text-center text-[13px] text-slate-600">Đang tìm kiếm…</p>
+          ) : options.length === 0 ? (
             <div className="px-3 pt-2 pb-4 text-center text-[13px] text-slate-600">
               <p>{emptyMessage}</p>
               {emptyHint && <p className="mt-1 text-[11px] text-slate-600">{emptyHint}</p>}

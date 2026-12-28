@@ -44,7 +44,7 @@ const variantClasses: Record<BadgeVariant, { container: string; dot: string }> =
 };
 
 const sizeClasses: Record<BadgeSize, string> = {
-  xs: 'px-1.5 py-0.5 text-[10px] font-bold rounded-full gap-1',
+  xs: 'px-1.5 py-0.5 text-[11px] font-bold rounded-full gap-1',
   sm: 'px-2 py-0.5 text-[11px] font-medium rounded-full gap-1.5',
   md: 'px-3 py-1 text-xs font-semibold rounded-full gap-1.5',
 };

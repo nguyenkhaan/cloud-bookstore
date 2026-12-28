@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { notify } from '@/components/common/Toast'
+import { CreateAdjustmentModal } from '@/features/approvals/components/CreateAdjustmentModal'
+import { buildDiscrepancyRowsFromCopies, toSelectedInventoryCopy } from '../components/inventory-check/inventory-check.utils'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, Card, ConfirmationDialog } from '@/components/common'
 import { BarcodeLabelsPrintModal } from '@/components/common/BarcodeLabel/BarcodeLabelsPrintModal'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import { catalogPaths } from '../catalog.route'
 import { useCopyQuery, useCreateCopyLabelMutation, useDeleteCopyMutation, useEditionQuery, useTitleQuery, useUpdateCopyMutation, useUpdateCopyStatusMutation } from '../catalog.hook'
 import { availabilityLabel, formatVnd } from '../catalog.presentation'
@@ -18,12 +20,12 @@ export default function CopyDetailPage() {
   const { copyId = '' } = useParams()
   const navigate = useNavigate()
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogCopyDetail')
-  const canUpdateCopy = screenAccess.canUpdate && can('BookCopies.UpdateBookCopy')
-  const canDeleteCopy = screenAccess.canUpdate && can('BookCopies.DeleteBookCopy')
-  const canUpdateStatus = screenAccess.canUpdate && can('BookCopies.UpdateBookCopyStatus')
-  const canCreateLabel = screenAccess.canUpdate && can('BookCopies.CreateBookCopyLabel')
-  const [dialog, setDialog] = useState<'edit' | 'delete' | 'print' | null>(null)
+  const canUpdateCopy = can('BookCopies.UpdateBookCopy')
+  const canDeleteCopy = can('BookCopies.DeleteBookCopy')
+  const canUpdateStatus = can('BookCopies.UpdateBookCopyStatus')
+  const canCreateLabel = can('BookCopies.CreateBookCopyLabel')
+  const canRequestAdjustment = can('InventoryAdjustmentRequests.CreateRequest')
+  const [dialog, setDialog] = useState<'edit' | 'delete' | 'print' | 'adjust' | null>(null)
   const [actionError, setActionError] = useState('')
   const copyQuery = useCopyQuery(copyId)
   const copy = copyQuery.data
@@ -33,6 +35,11 @@ export default function CopyDetailPage() {
   const updateStatus = useUpdateCopyStatusMutation()
   const deleteCopy = useDeleteCopyMutation()
   const createLabel = useCreateCopyLabelMutation()
+
+  // Built only for copies that can still be corrected by hand (not sold, rented or disposed).
+  const adjustmentRows = copy
+    ? buildDiscrepancyRowsFromCopies([toSelectedInventoryCopy({ ...copy, titleName: titleQuery.data?.name ?? copy.titleName, volumeLabel: titleQuery.data?.volumeLabel ?? copy.volumeLabel })])
+    : []
 
   if (copyQuery.isLoading) return <CatalogWorkspace title="Bản sách vật lý"><LoadingRows /></CatalogWorkspace>
   if (!copy || copyQuery.error) return <CatalogWorkspace title="Bản sách vật lý"><ErrorState message="Không tìm thấy bản sách yêu cầu." /></CatalogWorkspace>
@@ -58,7 +65,7 @@ export default function CopyDetailPage() {
   }
 
   return <CatalogWorkspace
-    action={<div className="flex flex-wrap gap-2">{canCreateLabel && <Button onClick={handlePrintLabel} variant="outline">In tem Barcode</Button>}{canUpdateCopy && <Button onClick={() => setDialog('edit')} variant="secondary">Chỉnh sửa</Button>}{canDeleteCopy && <Button onClick={() => { setActionError(''); setDialog('delete') }} variant="outline">Xóa</Button>}{canUpdateStatus && canDiscontinue && <Button disabled={updateStatus.isPending} onClick={() => void handleDiscontinue()} variant="ghost">Ngừng sử dụng</Button>}</div>}
+    action={<div className="flex flex-wrap gap-2">{canCreateLabel && <Button onClick={handlePrintLabel} variant="outline">In tem Barcode</Button>}{canUpdateCopy && <Button onClick={() => setDialog('edit')} variant="secondary">Chỉnh sửa</Button>}{canRequestAdjustment && adjustmentRows.length > 0 && <Button onClick={() => setDialog('adjust')} variant="outline">Lập đề nghị điều chỉnh</Button>}{canDeleteCopy && <Button onClick={() => { setActionError(''); setDialog('delete') }} variant="outline">Xóa</Button>}{canUpdateStatus && canDiscontinue && <Button disabled={updateStatus.isPending} onClick={() => void handleDiscontinue()} variant="ghost">Ngừng sử dụng</Button>}</div>}
     title={copy.copyBarcode}>
     {actionError && <p className="text-sm text-rose-700" role="alert">{actionError}</p>}
     <Card padding="none"><div className="flex flex-col gap-5 p-5 sm:flex-row">
@@ -72,7 +79,7 @@ export default function CopyDetailPage() {
       </div>
     </div></Card>
     {dialog === 'edit' && canUpdateCopy && <CopyEditorDialog copy={copy} editionId={copy.editionId} editionImageUrl={copy.editionImageUrl || editionQuery.data?.coverImageUrl} onClose={() => setDialog(null)} onSave={async (request) => { await updateCopy.mutateAsync({ copyId, request: request as UpdateCopyRequest }) }} />}
-    {dialog === 'delete' && canDeleteCopy && <ConfirmationDialog actions={<><Button onClick={() => setDialog(null)} variant="ghost">Hủy</Button><Button loading={deleteCopy.isPending} onClick={() => void handleDelete()} variant="danger">Xóa bản sách</Button></>} error={actionError} message="Chỉ xóa hẳn bản chưa có lịch sử bán, thuê hoặc kiểm kê. Nếu đã có lịch sử, hãy ngừng sử dụng; bản đã bán tự không còn khả dụng." onClose={() => setDialog(null)} title={`Xóa ${copy.copyBarcode}`} />}
+    {dialog === 'delete' && canDeleteCopy && <ConfirmationDialog actions={<><Button onClick={() => setDialog(null)} variant="ghost">Hủy</Button><Button loading={deleteCopy.isPending} onClick={() => void handleDelete()} variant="danger">Xóa bản sách</Button></>} error={actionError} message="Chỉ xóa được bản chưa từng bán, thuê hay kiểm kê. Bản đã có lịch sử thì ngừng sử dụng." onClose={() => setDialog(null)} title={`Xóa ${copy.copyBarcode}`} />}
     {dialog === 'print' && (
       <BarcodeLabelsPrintModal
         batchCode={copy.copyBarcode}
@@ -89,7 +96,18 @@ export default function CopyDetailPage() {
         title={`In tem CopyBarcode (${copy.copyBarcode})`}
       />
     )}
-  </CatalogWorkspace>
+  {dialog === 'adjust' && canRequestAdjustment && (
+      <CreateAdjustmentModal
+        initialRows={adjustmentRows}
+        isOpen
+        onClose={() => setDialog(null)}
+        onSuccess={() => {
+          notify.success('Đã gửi đề nghị điều chỉnh cho Admin duyệt.')
+          setDialog(null)
+        }}
+      />
+    )}
+    </CatalogWorkspace>
 }
 
 function Detail({ label, value }: { label: string; value: string }) {

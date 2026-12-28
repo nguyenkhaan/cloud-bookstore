@@ -19,6 +19,9 @@ public class BookTitlesController(TitleService titleService) : ControllerBase
     private const string StaffRoles =
         $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}";
 
+    private const string WriteRoles =
+        $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
+
     [HttpGet]
     [Permission($"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}")]
     [ProducesResponseType<PagedResult<TitleResponse>>(StatusCodes.Status200OK)]
@@ -99,7 +102,7 @@ public class BookTitlesController(TitleService titleService) : ControllerBase
     }
 
     [HttpPut("{id:guid}/image")]
-    [Permission(StaffRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<TitleResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -116,7 +119,7 @@ public class BookTitlesController(TitleService titleService) : ControllerBase
     }
 
     [HttpDelete("{id:guid}/image")]
-    [Permission(StaffRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteTitleImage(

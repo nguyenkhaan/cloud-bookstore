@@ -33,7 +33,7 @@ before(async () => {
   reportsRoutes = await server.ssrLoadModule('/src/features/reports/reports.route.ts')
   reportsExport = await server.ssrLoadModule('/src/features/reports/reports.export.ts')
   reportsPresentation = await server.ssrLoadModule('/src/features/reports/reports.presentation.ts')
-  sidebarModule = await server.ssrLoadModule('/src/components/layout/Sidebar/Sidebar.tsx')
+  sidebarModule = await server.ssrLoadModule('/src/components/layout/Sidebar/navigation.ts')
 })
 
 after(async () => {
@@ -155,7 +155,7 @@ test('OOXML .xlsx exporters produce valid ZIP workbooks and sanitize formula inj
           documentCount: 10,
           revenueAmount: 70000000,
           expenseAmount: null,
-          paymentChannelLabel: 'Tiền mặt / VietQR',
+          paymentChannelLabel: 'Tiền mặt / PayOS',
           statusLabel: 'Đã hoàn tất',
         },
       ],

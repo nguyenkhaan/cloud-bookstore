@@ -71,7 +71,7 @@ test('series cards provide separate edit and delete controls', () => {
   assert.match(actions, /Ảnh bìa/)
   assert.match(actions, /import \{ Button, ConfirmationDialog, TextField \} from '@\/components\/common'/)
   assert.match(actions, /<ConfirmationDialog/)
-  assert.match(actions, /message=\{`Chỉ có thể xóa bộ sách/)
+  assert.match(actions, /message=\{`Chỉ xóa được bộ/)
   assert.match(actions, /actions=\{<>/)
   assert.match(confirmation, /message: string/)
   assert.match(confirmation, /actions: ReactNode/)

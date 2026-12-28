@@ -7,6 +7,7 @@ import type {
   UploadOwnerType,
   UploadSignatureResponse,
 } from './upload.type'
+import { shrinkImage } from './shrink-image'
 
 const UPLOAD_SIGNATURE_ENDPOINT = '/uploads/signature'
 
@@ -86,8 +87,9 @@ export async function uploadImage(ownerType: UploadOwnerType, file: File): Promi
   const invalid = validateImageFile(file)
   if (invalid) throw new UploadError(400, invalid)
 
-  const signature = await requestUploadSignature(ownerType)
-  const result = await uploadToCloudinary(signature, file)
+  // Shrinking runs while the signature request is in flight.
+  const [signature, upload] = await Promise.all([requestUploadSignature(ownerType), shrinkImage(file)])
+  const result = await uploadToCloudinary(signature, upload)
 
   return {
     imageUpload: {

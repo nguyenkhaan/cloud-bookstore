@@ -106,6 +106,7 @@ export type BookTitle = {
   name: string
   volumeLabel: string | null
   author: string | null
+  originalPublishYear?: number | null
   description: string | null
   coverImageUrl: string | null
   isActive: boolean
@@ -113,9 +114,18 @@ export type BookTitle = {
   editionCount?: number
 }
 
+export type MetadataSource = NonNullable<components['schemas']['MetadataSource']>
+export type IsbnLookupCandidate = components['schemas']['IsbnLookupCandidateDto']
+export type IsbnLookupResponse = components['schemas']['IsbnLookupResponse']
+export type AvailableCopySearchItem = components['schemas']['AvailableCopySearchItemResponse']
+export type EditionAvailabilityDetail = components['schemas']['EditionAvailabilityDetailResponse']
+export type AvailableCopy = components['schemas']['AvailableCopyResponse']
+export type TransactionChannel = 'SALE' | 'RENTAL'
+
 export type BookEdition = {
   id: string
   titleId: string
+  titleName?: string | null
   isbn: string | null
   editionStatement: string | null
   printingStatement: string | null
@@ -126,6 +136,7 @@ export type BookEdition = {
   minStockSale?: number
   minStockRental?: number
   coverImageUrl: string | null
+  metadataSource?: MetadataSource | null
   isActive: boolean
 }
 
@@ -144,10 +155,32 @@ export type BookCopy = {
   imageUrl?: string | null
   editionImageUrl?: string | null
   receiptLineId?: string
+  isbn?: string | null
+  publisher?: string | null
+  titleId?: string
   titleName?: string | null
   volumeLabel?: string | null
+  author?: string | null
+  seriesId?: string | null
+  seriesName?: string | null
+  categoryId?: string | null
+  categoryName?: string | null
   editionStatement?: string | null
   publishYear?: number | null
+  createdAt?: string | null
+}
+
+export type BookCopyListFilters = {
+  copyBarcode?: string
+  name?: string
+  categoryId?: string
+  seriesId?: string
+  titleId?: string
+  editionId?: string
+  status?: CopyStatus
+  availability?: CopyAvailability
+  page?: number
+  pageSize?: number
 }
 
 export type CreateSeriesRequest = Pick<BookSeries, 'name' | 'description'> & {
@@ -157,12 +190,15 @@ export type CreateSeriesRequest = Pick<BookSeries, 'name' | 'description'> & {
 export type UpdateSeriesRequest = Pick<components['schemas']['UpdateBookSeriesRequest'], 'name' | 'description'>
 
 export type SaveTitleRequest = Pick<BookTitle, 'name' | 'seriesId' | 'volumeLabel' | 'author' | 'description'> & {
+  categoryId?: string | null
+  originalPublishYear?: number | null
   imageUpload?: CloudinaryUploadResultRequest | null
 }
 export type CreateTitleRequest = SaveTitleRequest
 export type UpdateTitleRequest = SaveTitleRequest
 
 export type CreateEditionRequest = Pick<BookEdition, 'titleId' | 'isbn' | 'editionStatement' | 'printingStatement' | 'format' | 'publisher' | 'publishYear' | 'coverPrice'> & {
+  metadataSource?: MetadataSource | null
   imageUpload?: CloudinaryUploadResultRequest | null
 }
 export type UpdateEditionRequest = {
@@ -175,6 +211,7 @@ export type UpdateEditionRequest = {
   coverPrice?: number
   minStockSale?: number
   minStockRental?: number
+  metadataSource?: MetadataSource | null
   isActive?: boolean
   imageUpload?: CloudinaryUploadResultRequest | null
 }
@@ -264,12 +301,32 @@ export type BookCopyLabelResponse = {
   generatedAt: string
 }
 
+export type SeriesListFilters = {
+  search?: string
+  isActive?: boolean
+  page?: number
+  pageSize?: number
+}
+
 export type TitleListFilters = {
   search?: string
   seriesId?: string
   categoryId?: string
   author?: string
   isActive?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export type EditionListFilters = {
+  search?: string
+  isbn?: string
+  titleId?: string
+  publisher?: string
+  publishYear?: number
+  isActive?: boolean
+  page?: number
+  pageSize?: number
 }
 
 export type StockReceiptStatus =
@@ -488,9 +545,37 @@ export type StockOutDetail = {
   history: StockOutHistoryItem[]
 }
 
+export type PagedCatalogResult<T> = {
+  items: T[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
+  hasPreviousPage: boolean
+  hasNextPage: boolean
+}
+
 export type StockOutListFilters = {
   search?: string
   status?: StockReceiptStatus
   page?: number
   pageSize?: number
 }
+
+export type InventoryCountStatus = components['schemas']['InventoryCountStatus']
+
+export type InventoryCountListFilters = {
+  search?: string
+  status?: InventoryCountStatus | ''
+  page?: number
+  pageSize?: number
+}
+
+export type CreateInventoryCountRequest = components['schemas']['CreateInventoryCountRequest']
+export type ScanInventoryCountLineRequest = Omit<components['schemas']['ScanInventoryCountLineRequest'], 'observedStatus'> & {
+  observedStatus?: 'AVAILABLE' | 'DAMAGED' | null
+}
+export type CloseInventoryCountRequest = components['schemas']['CloseInventoryCountRequest']
+export type InventoryCountLineItem = components['schemas']['InventoryCountLineResponse']
+export type InventoryCountSummary = components['schemas']['InventoryCountSummaryResponse']
+export type InventoryCountDetail = components['schemas']['InventoryCountDetailResponse']

@@ -1,3 +1,4 @@
+using backend.src.Configurations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using backend.src.Dto.AuditLogDto;
@@ -15,13 +16,13 @@ namespace backend.src.Controllers;
 public class SuppliersController(SupplierService supplierService) : ControllerBase
 {
     private const string ReadRoles =
-        $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)},{nameof(RoleName.CASHIER)}";
+        $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
 
     private const string WriteRoles =
         $"{nameof(RoleName.ADMIN)},{nameof(RoleName.INVENTORY_MANAGER)}";
 
     [HttpGet]
-    [Authorize(Roles = ReadRoles)]
+    [Permission(ReadRoles)]
     [ProducesResponseType<PagedResult<SupplierResponse>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<SupplierResponse>>> GetSuppliers(
         [FromQuery] SupplierQuery query,
@@ -32,7 +33,7 @@ public class SuppliersController(SupplierService supplierService) : ControllerBa
     }
 
     [HttpGet("stats")]
-    [Authorize(Roles = ReadRoles)]
+    [Permission(ReadRoles)]
     [ProducesResponseType<SupplierStatsResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<SupplierStatsResponse>> GetStats(CancellationToken cancellationToken)
     {
@@ -41,7 +42,7 @@ public class SuppliersController(SupplierService supplierService) : ControllerBa
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = ReadRoles)]
+    [Permission(ReadRoles)]
     [ProducesResponseType<SupplierResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SupplierResponse>> GetSupplierById(
@@ -53,7 +54,7 @@ public class SuppliersController(SupplierService supplierService) : ControllerBa
     }
 
     [HttpPost]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<SupplierResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -66,7 +67,7 @@ public class SuppliersController(SupplierService supplierService) : ControllerBa
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<SupplierResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -81,7 +82,7 @@ public class SuppliersController(SupplierService supplierService) : ControllerBa
     }
 
     [HttpPatch("{id:guid}/status")]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType<SupplierResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SupplierResponse>> UpdateSupplierStatus(
@@ -94,7 +95,7 @@ public class SuppliersController(SupplierService supplierService) : ControllerBa
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = WriteRoles)]
+    [Permission(WriteRoles)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

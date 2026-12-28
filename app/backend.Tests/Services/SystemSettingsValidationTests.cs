@@ -77,27 +77,129 @@ public sealed class SystemSettingsValidationTests
         await using var db = CreateDbContext();
         await SeedAsync(db);
         var actor = Guid.NewGuid();
-        var tier = ValidTier("silver") with
+        var regular = ValidTier("regular") with
         {
             MinSpend = 0,
             MaxBooks = 1,
+            MaxRentalDays = 1,
+            RentDiscountPct = 0,
+            SaleDiscountPct = 0
+        };
+        var silver = ValidTier("silver") with
+        {
+            MinSpend = 1_000_000,
+            MaxBooks = 2,
+            MaxRentalDays = short.MaxValue,
+            RentDiscountPct = rentDiscount,
+            SaleDiscountPct = saleDiscount
+        };
+        var gold = ValidTier("gold") with
+        {
+            MinSpend = 3_000_000,
+            MaxBooks = 3,
             MaxRentalDays = short.MaxValue,
             RentDiscountPct = rentDiscount,
             SaleDiscountPct = saleDiscount
         };
         var service = new SystemSettingsService(db, TimeProvider.System, new EphemeralDataProtectionProvider(), new(db));
 
-        var result = await service.UpdateMembershipPolicyAsync(new([tier], "updated reason"), actor);
+        var result = await service.UpdateMembershipPolicyAsync(new([regular, silver, gold], "updated reason"), actor);
 
         var updated = Assert.Single(result.Tiers, t => t.Name == "SILVER");
-        Assert.Equal(tier.MinSpend, updated.MinSpend);
-        Assert.Equal(tier.MaxBooks, updated.MaxBooks);
-        Assert.Equal(tier.MaxRentalDays, updated.MaxRentalDays);
-        Assert.Equal(tier.RentDiscountPct, updated.RentDiscountPct);
-        Assert.Equal(tier.SaleDiscountPct, updated.SaleDiscountPct);
+        Assert.Equal(silver.MinSpend, updated.MinSpend);
+        Assert.Equal(silver.MaxBooks, updated.MaxBooks);
+        Assert.Equal(silver.MaxRentalDays, updated.MaxRentalDays);
+        Assert.Equal(silver.RentDiscountPct, updated.RentDiscountPct);
+        Assert.Equal(silver.SaleDiscountPct, updated.SaleDiscountPct);
         Assert.Equal("updated reason", result.ChangeReason);
         Assert.Equal(actor, (await db.SystemSettings.SingleAsync()).UpdatedBy);
         Assert.Equal(3, result.Tiers.Count);
+    }
+
+    [Fact]
+    public async Task UpdateMembershipPolicy_rejects_invalid_tier_ordering_without_changes()
+    {
+        await using var db = CreateDbContext();
+        await SeedAsync(db);
+        var service = new SystemSettingsService(db, TimeProvider.System, new EphemeralDataProtectionProvider(), new(db));
+
+        var regular = ValidTier("REGULAR") with { MinSpend = 0, MaxBooks = 3, MaxRentalDays = 14, RentDiscountPct = 0, SaleDiscountPct = 0 };
+        var silver = ValidTier("SILVER") with { MinSpend = 1_000_000, MaxBooks = 5, MaxRentalDays = 21, RentDiscountPct = 5, SaleDiscountPct = 5 };
+        var gold = ValidTier("GOLD") with { MinSpend = 3_000_000, MaxBooks = 8, MaxRentalDays = 30, RentDiscountPct = 10, SaleDiscountPct = 10 };
+
+        var invalidSets = new[]
+        {
+            // REGULAR.MinSpend != 0
+            new[] { regular with { MinSpend = 100_000 }, silver, gold },
+            // SILVER.MinSpend >= GOLD.MinSpend
+            new[] { regular, silver with { MinSpend = 3_000_000 }, gold },
+            // Decreasing MaxBooks
+            new[] { regular, silver with { MaxBooks = 2 }, gold },
+            // Decreasing MaxRentalDays
+            new[] { regular, silver, gold with { MaxRentalDays = 15 } },
+            // Decreasing RentDiscountPct
+            new[] { regular, silver with { RentDiscountPct = 12 }, gold },
+            // Decreasing SaleDiscountPct
+            new[] { regular, silver, gold with { SaleDiscountPct = 3 } },
+        };
+
+        foreach (var set in invalidSets)
+        {
+            await Assert.ThrowsAsync<BadRequestException>(() =>
+                service.UpdateMembershipPolicyAsync(new(set, "invalid ordering"), Guid.NewGuid()));
+            await Assert.ThrowsAsync<BadRequestException>(() =>
+                service.PreviewMembershipPolicyImpactAsync(new(set)));
+        }
+
+        Assert.False(db.ChangeTracker.HasChanges());
+    }
+
+    [Fact]
+    public async Task PreviewAndUpdateMembershipPolicy_recalculates_existing_customer_tiers_and_audits()
+    {
+        await using var db = CreateDbContext();
+        await SeedAsync(db);
+        var regularTier = await db.MembershipTiers.SingleAsync(t => t.Name == MembershipTierName.REGULAR);
+        var silverTier = await db.MembershipTiers.SingleAsync(t => t.Name == MembershipTierName.SILVER);
+        var goldTier = await db.MembershipTiers.SingleAsync(t => t.Name == MembershipTierName.GOLD);
+
+        var c1 = new CustomerModel { Id = Guid.NewGuid(), FullName = "Khách 1", Phone = "0901111111", TierId = regularTier.Id, EligibleSpend = 500_000 };
+        var c2 = new CustomerModel { Id = Guid.NewGuid(), FullName = "Khách 2", Phone = "0902222222", TierId = silverTier.Id, EligibleSpend = 1_500_000 };
+        var c3 = new CustomerModel { Id = Guid.NewGuid(), FullName = "Khách 3", Phone = "0903333333", TierId = goldTier.Id, EligibleSpend = 2_500_000 };
+        db.Customers.AddRange(c1, c2, c3);
+        await db.SaveChangesAsync();
+
+        var service = new SystemSettingsService(db, TimeProvider.System, new EphemeralDataProtectionProvider(), new(db));
+
+        // New thresholds: Silver >= 400k (c1 upgrades), Gold >= 4M (c3 downgrades), c2 stays Silver
+        var newTiers = new[]
+        {
+            ValidTier("REGULAR") with { MinSpend = 0, MaxBooks = 3, MaxRentalDays = 14, RentDiscountPct = 0, SaleDiscountPct = 0 },
+            ValidTier("SILVER") with { MinSpend = 400_000, MaxBooks = 5, MaxRentalDays = 21, RentDiscountPct = 5, SaleDiscountPct = 5 },
+            ValidTier("GOLD") with { MinSpend = 4_000_000, MaxBooks = 8, MaxRentalDays = 30, RentDiscountPct = 10, SaleDiscountPct = 10 },
+        };
+
+        // Preview does not mutate DB
+        var preview = await service.PreviewMembershipPolicyImpactAsync(new(newTiers));
+        Assert.Equal(3, preview.TotalCustomers);
+        Assert.Equal(2, preview.AffectedCustomers);
+        Assert.Equal(1, preview.UpgradedCount);
+        Assert.Equal(1, preview.DowngradedCount);
+        Assert.Equal(0, preview.RegularCount);
+        Assert.Equal(3, preview.SilverCount);
+        Assert.Equal(0, preview.GoldCount);
+        Assert.Equal(regularTier.Id, (await db.Customers.AsNoTracking().SingleAsync(c => c.Id == c1.Id)).TierId);
+
+        // Save recalculates all customer tiers in DB + audits
+        await service.UpdateMembershipPolicyAsync(new(newTiers, "Điều chỉnh ngưỡng Bạc/Vàng"), Guid.NewGuid());
+        Assert.Equal(silverTier.Id, (await db.Customers.AsNoTracking().SingleAsync(c => c.Id == c1.Id)).TierId);
+        Assert.Equal(silverTier.Id, (await db.Customers.AsNoTracking().SingleAsync(c => c.Id == c2.Id)).TierId);
+        Assert.Equal(silverTier.Id, (await db.Customers.AsNoTracking().SingleAsync(c => c.Id == c3.Id)).TierId);
+
+        var audit = await db.AuditLogs.SingleAsync(a => a.Action == "SETTINGS_MEMBERSHIP_UPDATED");
+        Assert.Contains("\"recalculatedCustomers\":2", audit.AfterData);
+        Assert.Contains("\"upgradedCount\":1", audit.AfterData);
+        Assert.Contains("\"downgradedCount\":1", audit.AfterData);
     }
 
     [Fact]

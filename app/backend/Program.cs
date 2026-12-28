@@ -7,11 +7,10 @@ using Microsoft.Extensions.Options;
 using backend.src.Exceptions;
 using backend.src.Configurations;
 using backend.src.Infrastructure;
-using backend.src.Models.Enums;
+using backend.src.Infrastructure.BookMetadata;
+using backend.src.Infrastructure.PayOs;
 using backend.src.Scripts;
 using backend.src.Services;
-using backend.src.Bases.Enums;
-using System.IdentityModel.Tokens.Jwt;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -53,7 +52,6 @@ builder.Services.AddCors(options =>
             .WithOrigins(authCookieSettings.AllowedOrigins)
             .WithHeaders(
                 "Content-Type",
-                "Authorization",
                 "Accept",
                 authCookieSettings.CsrfHeaderName
             )
@@ -72,8 +70,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiHandlerException>();
 builder.Services.AddOpenApi(options =>
 {
-    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
-    options.AddOperationTransformer<BearerSecurityOperation>();
+    options.AddDocumentTransformer<CookieSecuritySchemeTransformer>();
+    options.AddOperationTransformer<CookieSecurityOperation>();
 });
 
 builder.Services
@@ -144,91 +142,10 @@ builder.Services
         };
         options.Events = new JwtBearerEvents
         {
-            OnMessageReceived = context =>
-            {
-                var selection = AuthTokenSelector.Select(
-                    context.Request,
-                    authCookieSettings.AccessCookieName);
-                if (selection.AccessCookiePresent)
-                {
-                    context.HttpContext.Items[AuthTokenSelector.CookieAuthenticationItem] = true;
-                    if (string.IsNullOrWhiteSpace(selection.Token))
-                    {
-                        context.Fail("Access cookie is invalid.");
-                        return Task.CompletedTask;
-                    }
-
-                    context.Token = selection.Token;
-                    return Task.CompletedTask;
-                }
-
-                if (!string.IsNullOrWhiteSpace(selection.Token))
-                {
-                    context.Token = selection.Token;
-                }
-
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = async context =>
-            {
-                var jti = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-                if (string.IsNullOrWhiteSpace(jti))
-                {
-                    context.Fail("Token JTI is missing.");
-                    return;
-                }
-                var tokenStore = context.HttpContext.RequestServices.GetRequiredService<TokenJtiStore>();
-                try
-                {
-                    if (!await tokenStore.IsActiveAsync(jti, TokenType.ACCESS, context.HttpContext.RequestAborted))
-                    {
-                        context.Fail("Token has been revoked.");
-                        return;
-                    }
-
-                    var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-                    if (!Guid.TryParse(subject, out var employeeId))
-                    {
-                        context.Fail("Token subject is invalid.");
-                        return;
-                    }
-                    //Getting role name 
-                    var jwtRoleValue = context.Principal?
-                        .FindFirst("role")?
-                        .Value;
-                    var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                    //Lay them va so sanh voi role name ben trong database nua de co the nam duoc ro hon
-                    var employee = await dbContext.Employees
-                        .AsNoTracking()
-                        .Include(employee => employee.Role)
-                        .SingleOrDefaultAsync(item => item.Id == employeeId, context.HttpContext.RequestAborted);
-                    if (employee is null ||
-                        employee.Status != backend.src.Models.Enums.EmployeeStatus.ACTIVE ||
-                        employee.LockoutEndUtc > DateTime.UtcNow)
-                    {
-                        context.Fail("Account is unavailable.");
-                        return;
-                    }
-                    if (!Enum.TryParse<RoleName>(
-                        jwtRoleValue,
-                        ignoreCase: true,
-                        out var jwtRole))
-                    {
-                        context.Fail("Token role is invalid.");
-                        return;
-                    }
-                    if (employee.Role.RoleName != jwtRole)
-                    {
-                        context.Fail("Account role has been changed");
-                        return;
-                    }
-
-                }
-                catch (Exception)
-                {
-                    context.Fail("Token state is unavailable.");
-                }
-            }
+            OnMessageReceived = context => AuthTokenSelector.HandleMessageReceived(context, authCookieSettings.AccessCookieName),
+            OnChallenge = AuthTokenSelector.HandleChallenge,
+            OnTokenValidated = context => context.HttpContext.RequestServices
+                .GetRequiredService<AccessTokenValidation>().ValidateAsync(context)
         };
     });
 builder.Services.AddAuthorization(options => options.AddPolicy(PermissionAttribute.PolicyName,
@@ -260,27 +177,81 @@ builder.Services.AddDataProtection().SetApplicationName("CloudBookstore");
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<EmployeeService>();
+builder.Services.AddScoped<HrRequestService>();
+builder.Services.AddScoped<HrShiftService>();
+builder.Services.AddScoped<HrPayrollService>();
+builder.Services.AddScoped<HrPayslipService>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<UploadIntentService>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<StockReceiptService>();
 builder.Services.AddScoped<StockOutService>();
+builder.Services.AddScoped<InventoryCountService>();
 builder.Services.AddScoped<CustomerBuybackService>();
 builder.Services.AddScoped<BookSeriesService>();
 builder.Services.AddScoped<TitleService>();
 builder.Services.AddScoped<EditionService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddOptions<BookMetadataOptions>()
+    .BindConfiguration(BookMetadataOptions.SectionName)
+    .Validate(options => Uri.TryCreate(options.GoogleBooksBaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+        "BookMetadata:GoogleBooksBaseUrl must be an absolute HTTP(S) URL.")
+    .Validate(options => Uri.TryCreate(options.OpenLibraryBaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+        "BookMetadata:OpenLibraryBaseUrl must be an absolute HTTP(S) URL.")
+    .Validate(options => options.TimeoutSeconds is >= 1 and <= 30, "BookMetadata:TimeoutSeconds must be between 1 and 30.")
+    .Validate(options => options.CacheMinutes is >= 0 and <= 1440, "BookMetadata:CacheMinutes must be between 0 and 1440.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IBookMetadataProviderClient, BookMetadataHttpClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<BookMetadataOptions>>().Value;
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+    })
+    .RedactLoggedHeaders(_ => true)
+    .RemoveAllLoggers();
+builder.Services.AddScoped<BookMetadataLookupService>();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<AccessTokenValidation>();
 builder.Services.AddScoped<BookCopyService>();
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<MembershipService>();
+builder.Services.AddScoped<RentalService>();
+builder.Services.AddScoped<SaleService>();
+builder.Services.AddScoped<CashSessionService>();
+builder.Services.AddScoped<PaymentService>();
+builder.Services.AddOptions<PayOsOptions>().Bind(builder.Configuration.GetSection("PayOS"))
+    .Validate(options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+        "PayOS:BaseUrl must be an absolute HTTP(S) URL.")
+    .Validate(options => options.TimeoutSeconds is > 0 and <= 60, "PayOS:TimeoutSeconds must be between 1 and 60.")
+    .Validate(options => string.IsNullOrWhiteSpace(options.WebhookUrl) ||
+        (Uri.TryCreate(options.WebhookUrl.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0),
+        "PayOS:WebhookUrl must be an absolute HTTP(S) URL without userinfo.")
+    .Validate(options => string.IsNullOrWhiteSpace(options.ReturnUrl) ||
+        (Uri.TryCreate(options.ReturnUrl.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0),
+        "PayOS:ReturnUrl must be an absolute HTTP(S) URL without userinfo.")
+    .Validate(options => string.IsNullOrWhiteSpace(options.CancelUrl) ||
+        (Uri.TryCreate(options.CancelUrl.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0),
+        "PayOS:CancelUrl must be an absolute HTTP(S) URL without userinfo.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IPayOsClient, PayOsHttpClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<PayOsOptions>>().Value;
+        client.BaseAddress = new Uri(options.BaseUrl.Trim().TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => PayOsSocketsHandler.Create())
+    .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<InventoryAdjustmentService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.BuybackApprovalService>();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.DamagePenaltyApprovalService>();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.DisposalReversalApprovalService>();
 builder.Services.AddScoped<backend.src.Services.ApprovalServices.ApprovalsOverviewService>();
+builder.Services.AddScoped<backend.src.Services.ApprovalServices.ApprovalsInboxService>();
 builder.Services.AddScoped<backend.src.Services.ReportServices.ReportsService>();
 //Dependency Injection -> builder.Services.AddScoped<AuthService>();
 var app = builder.Build();

@@ -419,6 +419,14 @@ public class AuditLogService(AppDbContext dbContext, IHttpContextAccessor? httpC
                 .Where(s => ids.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, s => s.InvoiceNo ?? $"INV-{s.Id.ToString("N")[..6].ToUpperInvariant()}", cancellationToken));
 
+        await LoadAsync<CashSessionModel>(["cash_session"], async ids =>
+            await dbContext.CashSessions.AsNoTracking().Where(s => ids.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => CashSessionBalanceHelper.GetSessionCode(s.Id), cancellationToken));
+
+        await LoadAsync<CashSessionAdjustmentModel>(["cash_session_adjustment"], async ids =>
+            await dbContext.CashSessionAdjustments.AsNoTracking().Where(a => ids.Contains(a.Id))
+                .ToDictionaryAsync(a => a.Id, a => a.AdjustmentNo, cancellationToken));
+
         await LoadAsync<RentalSlipModel>(["rentalslip", "rental_slip"], async ids =>
             await dbContext.RentalSlips.AsNoTracking()
                 .Where(s => ids.Contains(s.Id))
@@ -429,10 +437,30 @@ public class AuditLogService(AppDbContext dbContext, IHttpContextAccessor? httpC
                 .Where(c => ids.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, c => $"{c.FullName} ({c.Phone})", cancellationToken));
 
-        await LoadAsync<EmployeeModel>(["employee", "employees"], async ids =>
+        await LoadAsync<EmployeeModel>(["employee", "employees", "employeemodel"], async ids =>
             await dbContext.Employees.AsNoTracking()
                 .Where(e => ids.Contains(e.Id))
                 .ToDictionaryAsync(e => e.Id, e => e.FullName, cancellationToken));
+
+        await LoadAsync<HrRequestModel>(["hr_request", "hrrequest"], async ids =>
+            await dbContext.HrRequests.AsNoTracking()
+                .Where(request => ids.Contains(request.Id))
+                .ToDictionaryAsync(request => request.Id, request => request.RequestCode, cancellationToken));
+
+        await LoadAsync<PayrollPeriodModel>(["payroll_period", "payrollperiod"], async ids =>
+            await dbContext.PayrollPeriods.AsNoTracking()
+                .Where(period => ids.Contains(period.Id))
+                .ToDictionaryAsync(period => period.Id, period => $"{period.PayrollCode} · {period.PeriodKey}", cancellationToken));
+
+        await LoadAsync<PayrollAdjustmentModel>(["payroll_adjustment", "payrolladjustment"], async ids =>
+            await dbContext.PayrollAdjustments.AsNoTracking()
+                .Where(adjustment => ids.Contains(adjustment.Id))
+                .ToDictionaryAsync(adjustment => adjustment.Id, adjustment => adjustment.AdjustmentCode, cancellationToken));
+
+        await LoadAsync<PayslipDisputeModel>(["payslip_dispute", "payslipdispute"], async ids =>
+            await dbContext.PayslipDisputes.AsNoTracking()
+                .Where(dispute => ids.Contains(dispute.Id))
+                .ToDictionaryAsync(dispute => dispute.Id, dispute => dispute.DisputeCode, cancellationToken));
 
         return result;
     }

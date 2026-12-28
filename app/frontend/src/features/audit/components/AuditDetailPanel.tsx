@@ -33,7 +33,7 @@ export const AuditDetailPanel: React.FC<AuditDetailPanelProps> = ({
     return (
       <Card>
         <p className="py-12 text-center text-sm text-slate-500">
-          Chọn một dòng nhật ký ở bảng trên để xem đối chiếu Trước / Sau và thông tin thiết bị.
+          Chưa chọn dòng nhật ký.
         </p>
       </Card>
     )

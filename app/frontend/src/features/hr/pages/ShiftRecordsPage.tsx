@@ -9,19 +9,19 @@ import { hrPaths } from '../hr.route'
 export default function ShiftRecordsPage() {
   const navigate = useNavigate()
   const auth = useContext(AuthContext)
-  const currentUser = auth?.session?.user ?? { name: 'Khách', role: 'Nhân viên', roleCode: undefined }
-  const isAdminView = currentUser.roleCode === 'ADMIN'
+  const currentUser = auth?.session?.user
+  const isAdminView = currentUser?.roleCode === 'ADMIN'
 
   return (
     <MainLayout
-      breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Nhân sự & tiền lương', to: hrPaths.root }, { label: 'Lập lịch phân ca' }]}
+      breadcrumbs={[ { label: 'Nhân sự & tiền lương', to: hrPaths.root }, { label: 'Lập lịch phân ca' }]}
       currentPath="hr"
       onNavigate={(item) => { const path = workspacePathFor(item); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
       pageTitle="Lập lịch phân ca làm việc"
       user={currentUser}
     >
-      <WeeklyRoster actorName={currentUser.name} isAdminView={isAdminView} />
+      <WeeklyRoster isAdminView={isAdminView} />
     </MainLayout>
   )
 }

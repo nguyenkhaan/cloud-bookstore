@@ -23,7 +23,7 @@ public class ApprovalsOverviewService(AppDbContext dbContext)
             .AsNoTracking()
             .CountAsync(r => r.SourceType == StockReceiptSourceType.CUSTOMER_BUYBACK &&
                              r.NeedsApproval &&
-                             r.Status == ApprovalStatus.APPROVED, cancellationToken);
+                             (r.Status == ApprovalStatus.APPROVED || r.Status == ApprovalStatus.COMPLETED), cancellationToken);
 
         var buybackRejected = await dbContext.StockReceipts
             .AsNoTracking()
@@ -63,21 +63,29 @@ public class ApprovalsOverviewService(AppDbContext dbContext)
             .AsNoTracking()
             .CountAsync(r => r.Status == InventoryAdjustmentStatus.REJECTED || r.Status == InventoryAdjustmentStatus.CANCELLED, cancellationToken);
 
-        var disposalReversalLogs = await dbContext.AuditLogs
+        var approvalRequestCounts = await dbContext.ApprovalRequests
             .AsNoTracking()
-            .Where(a => a.EntityType == DisposalReversalApprovalService.AuditEntityType)
-            .Select(a => a.Action)
+            .GroupBy(a => a.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
-        var reversalPending = disposalReversalLogs.Count(a => a == "REVERSAL_CREATED");
-        var reversalTotal = disposalReversalLogs.Count;
-        var reversalApproved = disposalReversalLogs.Count(a => a == "REVERSAL_APPROVED");
-        var reversalRejected = disposalReversalLogs.Count(a => a == "REVERSAL_REJECTED");
+        var reversalPending = approvalRequestCounts.Where(x => x.Status == ApprovalStatus.PENDING_APPROVAL).Sum(x => x.Count);
+        var reversalApproved = approvalRequestCounts.Where(x => x.Status is ApprovalStatus.APPROVED or ApprovalStatus.COMPLETED).Sum(x => x.Count);
+        var reversalRejected = approvalRequestCounts.Where(x => x.Status is ApprovalStatus.REJECTED or ApprovalStatus.CANCELLED).Sum(x => x.Count);
+        var reversalTotal = approvalRequestCounts.Sum(x => x.Count);
 
-        var totalPending = buybackPending + damagePending + inventoryPending + reversalPending;
-        var totalAll = buybackTotal + damageTotal + inventoryTotal + reversalTotal;
-        var totalApproved = buybackApproved + damageApproved + inventoryApproved + reversalApproved;
-        var totalRejected = buybackRejected + damageRejected + inventoryRejected + reversalRejected;
+        var cashVariancePending = await dbContext.CashSessions.AsNoTracking().CountAsync(x => x.Status == CashSessionStatus.PENDING_VARIANCE_APPROVAL, cancellationToken);
+        var cashVarianceApproved = await dbContext.CashSessions.AsNoTracking().CountAsync(x => x.VarianceDecision == CashVarianceDecision.APPROVED, cancellationToken);
+        var cashVarianceRejected = await dbContext.CashSessions.AsNoTracking().CountAsync(x => x.VarianceDecision == CashVarianceDecision.REJECTED, cancellationToken);
+        var cashAdjustmentCounts = await dbContext.CashSessionAdjustments.AsNoTracking().GroupBy(x => x.Status)
+            .Select(x => new { Status = x.Key, Count = x.Count() }).ToListAsync(cancellationToken);
+        var cashPending = cashVariancePending + cashAdjustmentCounts.Where(x => x.Status == CashAdjustmentStatus.PENDING_APPROVAL).Sum(x => x.Count);
+        var cashApproved = cashVarianceApproved + cashAdjustmentCounts.Where(x => x.Status == CashAdjustmentStatus.APPROVED).Sum(x => x.Count);
+        var cashRejected = cashVarianceRejected + cashAdjustmentCounts.Where(x => x.Status == CashAdjustmentStatus.REJECTED).Sum(x => x.Count);
+        var totalPending = buybackPending + damagePending + inventoryPending + reversalPending + cashPending;
+        var totalAll = buybackTotal + damageTotal + inventoryTotal + reversalTotal + cashPending + cashApproved + cashRejected;
+        var totalApproved = buybackApproved + damageApproved + inventoryApproved + reversalApproved + cashApproved;
+        var totalRejected = buybackRejected + damageRejected + inventoryRejected + reversalRejected + cashRejected;
 
         return new ApprovalsOverviewStatsResponse(
             totalAll,
@@ -87,7 +95,8 @@ public class ApprovalsOverviewService(AppDbContext dbContext)
             buybackPending,
             damagePending,
             inventoryPending,
-            reversalPending
+            reversalPending,
+            cashPending
         );
     }
 }

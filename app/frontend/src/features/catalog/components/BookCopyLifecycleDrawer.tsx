@@ -13,7 +13,6 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/common'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useScreenAccess } from '@/hooks/useScreenAccess'
 import {
   useCopyHistoryQuery,
   useCopyQuery,
@@ -117,9 +116,8 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
   onClose,
 }) => {
   const { can } = usePermissions()
-  const screenAccess = useScreenAccess('catalogCopyDetail')
-  const canCreateLabel = screenAccess.canUpdate && can('BookCopies.CreateBookCopyLabel')
-  const canUpdateShelf = screenAccess.canUpdate && can('BookCopies.UpdateBookCopyShelf')
+  const canCreateLabel = can('BookCopies.CreateBookCopyLabel')
+  const canUpdateShelf = can('BookCopies.UpdateBookCopyShelf')
   const canMutate = canCreateLabel || canUpdateShelf
 
   const copyQuery = useCopyQuery(copyId ?? '')
@@ -135,14 +133,15 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
 
   const copy = copyQuery.data ?? initialCopy
 
-  useEffect(() => {
-    if (!copyId) return
+  const [previousCopy, setPreviousCopy] = useState({ id: copyId, shelf: copy?.shelfCode })
+  if (previousCopy.id !== copyId || previousCopy.shelf !== copy?.shelfCode) {
+    setPreviousCopy({ id: copyId, shelf: copy?.shelfCode })
     setIsShelfFormOpen(false)
     setShelfError('')
     setShelfReason('')
     setPrintedLabel(null)
     setNewShelfCode(copy?.shelfCode ?? '')
-  }, [copyId, copy?.shelfCode])
+  }
 
   useEffect(() => {
     if (!copyId) return
@@ -349,9 +348,10 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
 
                       {item.eventType === 'INVENTORY_CHECK' && (
                         <>
-                          <p className="font-semibold text-slate-900">
-                            {meta?.shelfCode ? `Khớp kệ ${meta.shelfCode}` : item.summary}
-                          </p>
+                          <p className="font-semibold text-slate-900">{item.summary}</p>
+                          {meta?.shelfCode && (
+                            <p className="text-slate-500">Kệ ghi nhận: {meta.shelfCode}</p>
+                          )}
                           {item.reason && <p className="text-slate-600">Ghi chú: {item.reason}</p>}
                         </>
                       )}
@@ -472,7 +472,7 @@ export const BookCopyLifecycleDrawer: React.FC<BookCopyLifecycleDrawerProps> = (
             </div>
           ) : (
             <p className="text-center text-xs text-slate-500">
-              Chế độ chỉ đọc (chỉ Quản trị viên / Quản lý kho được tái in tem hoặc chuyển vị trí kệ).
+              Chỉ xem. Admin và Quản lý kho mới in lại tem hay đổi kệ được.
             </p>
           )}
         </div>

@@ -126,7 +126,6 @@ public static class StockReceiptValidator
 
     public static ResolvedReceiptLinePricing ResolveLinePricing(
         StockReceiptLineModel line,
-        EditionModel edition,
         IReadOnlyList<CompleteStockReceiptLinePricingRequest> pricingOverrides)
     {
         var lineOverride = pricingOverrides.FirstOrDefault(p =>
@@ -134,29 +133,38 @@ public static class StockReceiptValidator
             (!p.LineId.HasValue && p.EditionId.HasValue && p.EditionId.Value == line.EditionId));
 
         var availability = lineOverride?.Availability ?? line.Availability;
-        var defaultSelling = edition.CoverPrice > 0
-            ? edition.CoverPrice
-            : (line.UnitCost > 0 ? line.UnitCost : 50000L);
-        var sellingPrice = lineOverride?.SellingPrice ?? defaultSelling;
-
-        if (sellingPrice <= 0)
+        if (lineOverride?.SellingPrice is not > 0)
         {
-            throw new BadRequestException("Giá bán niêm yết phải lớn hơn 0.");
+            throw new BadRequestException(
+                "Vui lòng nhập giá bán niêm yết lớn hơn 0 cho tất cả dòng sách trước khi hoàn tất phiếu nhập (BR-INV-001).");
         }
 
-        long? rentalRate = lineOverride?.RentalRate;
+        var sellingPrice = lineOverride.SellingPrice.Value;
+        long? rentalRate = null;
+
         if (availability != BookChannelAvailability.SALE_ONLY)
         {
-            rentalRate ??= Math.Max(2000L, (sellingPrice / 15 / 500) * 500);
-            if (rentalRate <= 0)
+            if (lineOverride.RentalRate is not > 0)
             {
-                throw new BadRequestException("Giá thuê/ngày phải lớn hơn 0 khi bản sách cho phép thuê.");
+                throw new BadRequestException(
+                    "Vui lòng nhập đơn giá thuê/ngày lớn hơn 0 cho các dòng sách cho phép thuê (PDR-010).");
             }
+
+            rentalRate = lineOverride.RentalRate.Value;
+        }
+        else if (lineOverride.RentalRate.HasValue)
+        {
+            if (lineOverride.RentalRate.Value < 0)
+            {
+                throw new BadRequestException("Đơn giá thuê/ngày không được âm.");
+            }
+
+            rentalRate = lineOverride.RentalRate.Value > 0 ? lineOverride.RentalRate.Value : null;
         }
 
-        var shelfCode = string.IsNullOrWhiteSpace(lineOverride?.ShelfCode)
+        var shelfCode = string.IsNullOrWhiteSpace(lineOverride.ShelfCode)
             ? null
-            : lineOverride!.ShelfCode!.Trim();
+            : lineOverride.ShelfCode.Trim();
 
         return new ResolvedReceiptLinePricing(sellingPrice, rentalRate, availability, shelfCode);
     }

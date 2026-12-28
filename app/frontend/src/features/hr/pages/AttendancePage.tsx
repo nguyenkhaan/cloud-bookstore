@@ -9,19 +9,19 @@ import { hrPaths } from '../hr.route'
 export default function AttendancePage() {
   const navigate = useNavigate()
   const auth = useContext(AuthContext)
-  const currentUser = auth?.session?.user ?? { name: 'Khách', role: 'Nhân viên', roleCode: undefined }
-  const isAdminView = currentUser.roleCode === 'ADMIN'
+  const currentUser = auth?.session?.user
+  const isAdminView = currentUser?.roleCode === 'ADMIN'
 
   return (
     <MainLayout
-      breadcrumbs={[{ label: 'Không gian làm việc' }, { label: 'Nhân sự & tiền lương', to: hrPaths.root }, { label: 'Chấm công' }]}
+      breadcrumbs={[ { label: 'Nhân sự & tiền lương', to: hrPaths.root }, { label: 'Chấm công' }]}
       currentPath="hr"
       onNavigate={(item) => { const path = workspacePathFor(item); if (path) navigate(path) }}
       onSignOut={auth?.signOut}
       pageTitle="Điểm danh & Bảng chấm công"
       user={currentUser}
     >
-      <IntegratedAttendanceWorkspace actorName={currentUser.name} isAdminView={isAdminView} />
+      <IntegratedAttendanceWorkspace key={auth?.session?.user?.id} isAdminView={isAdminView} />
     </MainLayout>
   )
 }

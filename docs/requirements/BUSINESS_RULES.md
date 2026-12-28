@@ -79,7 +79,7 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-RENT-003 | Proposed | Chặn thuê mới khi khách có phiếu quá hạn, nghĩa vụ chưa thanh toán hoặc vượt hạn mức hạng. |
 | BR-RENT-004 | Accepted | Cọc mỗi bản bằng 100% giá bán thực tế và phải được xác nhận đủ trước khi giao sách. |
 | BR-RENT-005 | Accepted | Giảm giá thành viên không áp dụng cho cọc. |
-| BR-RENT-006 | Accepted | Phí thuê và phí gia hạn được tính theo thời gian thực tế, thu khi trả sách. |
+| BR-RENT-006 | Accepted | Phí thuê và phí gia hạn tính theo thời gian thực tế đã giữ (làm tròn lên theo block 24 giờ, tối thiểu 1 ngày, bắt buộc `BookCopy.RentalRate > 0`), làm tròn tiền về số nguyên VNĐ và thu khi trả sách (`PDR-003`, `PDR-010`). |
 | BR-RENT-007 | Accepted | Chỉ gia hạn khi phiếu còn hạn, tại quầy, tối đa 2 lần và mỗi lần tối đa 7 ngày. |
 | BR-RENT-008 | Proposed | Một phiếu nhiều bản phải trả toàn bộ trong một lần; MVP không trả từng phần. |
 
@@ -90,11 +90,11 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-RETURN-001 | Proposed | Chỉ quyết toán khi tất cả bản đã quét hoặc được đánh dấu Mất theo quyền phù hợp. |
 | BR-RETURN-002 | Accepted | Phí thuê, gia hạn, phạt và bồi thường được khấu trừ vào cọc trước khi hoàn phần còn lại. |
 | BR-RETURN-003 | Proposed | Nếu cọc không đủ, phiếu chờ thanh toán bổ sung và chỉ hoàn tất khi nghĩa vụ bằng không. |
-| BR-LATE-001 | Proposed | Có thời gian miễn phạt 2 giờ sau hạn trả. |
-| BR-LATE-002 | Proposed | Sau thời gian miễn phạt, ngày trễ được làm tròn lên. |
-| BR-LATE-003 | Proposed | Phạt quá hạn mỗi ngày bằng 150% đơn giá thuê/ngày và không vượt giá bán thực tế của bản. |
-| BR-DAMAGE-001 | Open | Mức hư hỏng và tỷ lệ bồi thường do cấu hình; cần giải quyết `OQ-004`. |
-| BR-LOST-001 | Proposed | Với bản mất, cửa hàng giữ toàn bộ cọc của bản đó và không thu thêm giá trị sách lần hai. |
+| BR-LATE-001 | Accepted | Có thời gian miễn phạt theo cấu hình `SCR-SYS-01` (mặc định 2 giờ sau hạn trả) (`PDR-010`). |
+| BR-LATE-002 | Accepted | Sau thời gian miễn phạt, số ngày trễ được làm tròn lên theo từng block 24 giờ (`PDR-010`). |
+| BR-LATE-003 | Accepted | Phạt quá hạn mỗi ngày bằng tỷ lệ phạt cấu hình (mặc định 150%) nhân đơn giá thuê/ngày, làm tròn số nguyên VNĐ, không áp giảm giá hạng và không vượt giá bán thực tế của bản (`PDR-010`). |
+| BR-DAMAGE-001 | Accepted | Khung mức hư hỏng và tỷ lệ bồi thường chuẩn đọc từ cấu hình `SCR-SYS-01` (`SystemSettingsService`); hư hỏng ngoài khung phải qua Admin phê duyệt (`DamagePenaltyApprovalService`); mọi bản hư hỏng sau khi trả chuyển về trạng thái `DAMAGED` (`PDR-010`). |
+| BR-LOST-001 | Accepted | Với bản mất, cửa hàng giữ 100% tiền cọc của bản đó (`BookCopy → LOST`), không tính thêm phí thuê, phí gia hạn hay phạt quá hạn cho cuốn mất; các cuốn khác cùng phiếu vẫn tính bình thường (`PDR-010`). |
 
 ## Thành viên
 
@@ -114,13 +114,15 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
 | BR-PAY-001 | Proposed | Giao dịch tiền mặt phải liên kết với ca thu ngân đang mở. |
-| BR-PAY-002 | Proposed | Mỗi VietQR có số tiền, mã tham chiếu duy nhất và thời hạn 15 phút. |
-| BR-PAY-003 | Proposed | Chỉ webhook hợp lệ, đúng tham chiếu và đủ số tiền mới hoàn tất chứng từ. |
+| BR-PAY-002 | Accepted | Mỗi link PayOS có số tiền, mã đơn duy nhất và thời hạn mặc định 15 phút (cấu hình từ 5 đến 60 phút). |
+| BR-PAY-003 | Accepted | Tất toán tự động chỉ từ webhook PayOS hợp lệ, khớp mã đơn, mã link và số tiền. |
 | BR-PAY-004 | Proposed | Webhook trùng không tạo giao dịch trùng; sự kiện đến muộn/sai lệch chuyển sang đối soát. |
 | BR-PAY-005 | Accepted | API ngân hàng không được dùng để tự động chuyển tiền ra. |
-| BR-CASH-001 | Proposed | Số dư lý thuyết = đầu ca + thu tiền mặt − chi tiền mặt ± điều chỉnh được duyệt. |
-| BR-CASH-002 | Proposed | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
+| BR-CASH-001 | Accepted | Số dư lý thuyết = đầu ca + thu tiền mặt - chi tiền mặt ± điều chỉnh được duyệt. |
+| BR-CASH-002 | Accepted | Tiền chuyển khoản không làm thay đổi số dư tiền mặt của két. |
 | BR-CASH-003 | Accepted | Chênh lệch cuối ca cần giải trình; mọi ngoại lệ hoặc điều chỉnh két cần Admin duyệt. |
+| BR-CASH-004 | Accepted | Khoản chi tiền mặt gắn với ca đang mở không được vượt số dư lý thuyết hiện tại của két. |
+| BR-CASH-005 | Accepted | Cửa hàng có một két tiền mặt chung; tại một thời điểm chỉ có một ca két đang mở hoặc chờ duyệt chênh lệch (quyết định 2026-12-22, P7). |
 
 ## Nhân sự, chấm công và lương
 
@@ -129,16 +131,22 @@ Khung giá gợi ý kế thừa từ tài liệu cũ:
 | BR-HR-001 | Proposed | Hồ sơ nhân viên đã phát sinh dữ liệu phải chuyển trạng thái, không xóa vật lý. |
 | BR-ATT-001 | Accepted | Một bản ghi công là một ca/lần làm; một nhân viên có thể có nhiều ca trong một ngày, phân biệt bằng thứ tự ca. |
 | BR-ATT-002 | Accepted | Ca có đủ check-in và check-out mới tính giờ công; thiếu một đầu được ghi nhận là thiếu chấm công. |
+| BR-ATT-005 | Accepted | OQ-010. Mỗi người chỉ chấm ca của mình qua phiên đăng nhập, lấy giờ máy chủ. Vào ca đúng ngày làm (giờ Việt Nam), không mở hai ca cùng lúc. Được ra ca qua ngày trong tối đa 24 giờ từ lúc vào, giữ ngày công ban đầu. Quá hạn phải giải trình. |
 | BR-ATT-003 | Accepted | Mọi sửa chấm công cần lý do, Admin duyệt và lưu giá trị trước/sau. |
-| BR-PAYROLL-001 | Accepted | Lương được ghi nhận và duyệt theo từng ca; không có bảng công hoặc bảng lương theo kỳ trong MVP. |
+| BR-PAYROLL-001 | Superseded by BR-PAYROLL-004 / PDR-009 | Quy tắc MVP lịch sử: lương được ghi nhận và duyệt theo từng ca; không có bảng công hoặc bảng lương theo kỳ. PDR-009 đã mở rộng phạm vi sang bảng lương theo kỳ. |
 | BR-PAYROLL-002 | Accepted | Admin duyệt điều chỉnh lương ca; điều chỉnh thủ công phải có lý do. |
 | BR-PAYROLL-003 | Accepted | Hệ thống chỉ ghi nhận chi lương; không tự động chuyển tiền qua ngân hàng. |
+| BR-HR-004 | Accepted | Admin tạo tài khoản nhân viên trực tiếp; tài khoản bắt đầu ở trạng thái `INVITED` và được kích hoạt bằng liên kết thiết lập mật khẩu dùng một lần gửi qua email. Không dùng whitelist hoặc tự đăng ký (PDR-009). |
+| BR-HR-005 | Accepted | Tài khoản RootAdmin được bảo vệ khỏi khóa, thu hồi và hạ quyền; Admin không thể tự khóa, thu hồi hoặc hạ quyền tài khoản của mình (PDR-009). |
+| BR-ATT-004 | Accepted | Yêu cầu nghỉ, đổi ca và giải trình chấm công được lưu có lịch sử; chỉ Admin duyệt, không được tự duyệt yêu cầu của chính mình, và chỉ yêu cầu giải trình được duyệt mới điều chỉnh bản ghi công (PDR-009). |
+| BR-PAYROLL-004 | Accepted | Hệ thống hỗ trợ tổng hợp bảng lương theo kỳ, điều chỉnh có audit và phê duyệt Admin; không tự động chuyển tiền ra (PDR-009). |
+| BR-PAYROLL-005 | Accepted | Với mỗi ca, tối đa 300 phút làm việc thực tế được tính vào lương cơ bản; phút vượt 300 được tính vào tăng ca. Tổng phút của từng nhóm trong kỳ được quy đổi sang giờ và nhân đơn giá giờ, riêng tăng ca nhân thêm hệ số 1,5. Làm tròn đến đồng sau khi tính từng khoản tiền. |
 
 ## Tích hợp và cấu hình
 
 | ID | Trạng thái | Quy tắc |
 | --- | --- | --- |
-| BR-INT-001 | Accepted | VietQR/webhook, Zalo và Google Books/Open Library là tích hợp thật trong MVP. |
+| BR-INT-001 | Accepted | PayOS Hosted Checkout/webhook, Zalo và Google Books/Open Library là tích hợp thật trong MVP. |
 | BR-INT-002 | Accepted | Khi tích hợp lỗi, dùng fallback tiền mặt, nhập sách thủ công hoặc gửi lại thông báo. |
 | BR-INT-003 | Proposed | Lỗi gửi thông báo không rollback giao dịch nghiệp vụ đã hoàn tất. |
 | BR-CONFIG-001 | Accepted | Thay đổi cấu hình lưu giá trị cũ/mới, người thực hiện, lý do, thời điểm và effectiveAt ngay khi lưu trong cùng lần commit; không ghi secret plaintext (ADR-007, quyết định 2A ngày 2026-11-20). |
