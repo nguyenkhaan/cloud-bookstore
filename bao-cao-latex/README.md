@@ -8,7 +8,7 @@
 
 - `main.tex`: lề, font, cỡ chữ, tiêu đề, mục lục và số trang.
 - `content.tex`: toàn bộ phần thân báo cáo, bảng và vị trí hình. Có thể sửa trực tiếp bằng LaTeX thông thường.
-- `main.pdf`: PDF đã biên dịch; cập nhật 29/12/2026 thêm trang “Bảng đóng góp” ngay sau mục lục, năm thành viên trên bìa đều 50%.
+- `main.pdf`: PDF đã biên dịch; cập nhật 29/12/2026 thêm trang “Bảng đóng góp” ngay sau mục lục, năm thành viên đều 20%, sau mỗi tên có `(MSSV - lớp)`. Nguyễn Khả An và Phan Thế Phong thuộc SE100.R11; ba thành viên còn lại thuộc SE100.R12.
 - `assets/cover.pdf`: nguyên trang bìa của bản trước, gồm khung, logo trường và toàn bộ chữ. `main.tex` đặt thêm link GitHub dưới danh sách sinh viên khi biên dịch.
 - `assets/images/`: các PNG gốc từ DOCX. Giữ cả tệp logo gốc; phần thân dùng 57 hình, bìa dùng nguyên trang PDF.
 - `assets/fonts/`: font Times New Roman đi kèm để không phải tìm font trên máy khác.

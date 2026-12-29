@@ -2,6 +2,8 @@
 
 ## REPORT-LATEX-004 — Bảng đóng góp và liên kết GitHub
 
+- Bổ sung mới nhất ngày 29/12/2026: đổi mỗi người thành 20% và thêm `(MSSV - lớp)` sau tên trong bảng đóng góp. MSSV lấy từ bìa; Nguyễn Khả An và Phan Thế Phong thuộc SE100.R11, ba người còn lại thuộc SE100.R12. Biên dịch lại và kiểm tra đủ năm dòng, lớp/MSSV, tổng 100%, mục lục và các trang khác giữ nguyên.
+- Kiểm chứng bản bổ sung: XeLaTeX 120 trang, không lỗi/cảnh báo/tràn hộp; đã xem ảnh trang đóng góp và kiểm tra tự động đủ năm dòng đúng tên/MSSV/lớp, mỗi người 20%, tổng 100%. Mục lục không đổi; lớp chữ của cả 119 trang ngoài bảng đóng góp khớp bản trước sửa. Không chạy kiểm tra ứng dụng vì chỉ sửa tài liệu.
 - Yêu cầu được người dùng giao ngày 29/12/2026: thêm một trang “Bảng đóng góp” ngay sau mục lục, hai cột “Họ và tên” / “Phần trăm đóng góp”, năm thành viên trên bìa đều 50%; thêm URL remote GitHub dưới danh sách sinh viên trên bìa.
 - Phạm vi: `bao-cao-latex/main.tex`, PDF biên dịch, README và `docs/plans/todo.md`; không thay đổi ứng dụng, không có Feature ID ứng dụng áp dụng. Chồng dòng liên kết bằng LaTeX lên tài nguyên bìa hiện có để giữ khung/logo; dùng bảng kẻ ô và font của báo cáo.
 - Kiểm chứng: biên dịch XeLaTeX đến khi mục lục ổn định; xác nhận trang mới, đủ năm tên và năm giá trị 50%, liên kết có thể nhấp; xem ảnh bìa/trang đóng góp và đối chiếu nội dung các trang thân báo cáo với PDF trước sửa.
