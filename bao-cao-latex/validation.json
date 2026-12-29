@@ -1,0 +1,15 @@
+{
+  "pages": 102,
+  "source_paragraphs": 2275,
+  "matched_pdf_paragraphs": 2275,
+  "missing_paragraphs": [],
+  "missing_headings": [],
+  "tables": 44,
+  "split_row_continuations": 6,
+  "body_images": 57,
+  "overflow_lines": [],
+  "blank_pages": [],
+  "orphan_heading_candidates": [],
+  "cover_mean_channel_error_at_144dpi": 0.0,
+  "cover_changed_channels_over_16_percent": 0.0
+}
